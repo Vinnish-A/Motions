@@ -13,3 +13,5 @@
 木头人、专注力和丢手绢的可走空间由 Three.js 代码生成，表内 JS 就是当前几何的可编辑来源。重构时从中提取房间尺寸、碰撞体、出入口、各轮机位、灯光、角色锚点和道具交互，再移植到可独立预览的 fixture。游戏服务器从本目录的 `img/` 提供场景、脸部和特效文件，保留现有 URL。共享合成素材另见 [跳脸和护栏](img/scare/)、[越界手和发束](img/breach/)、[实时房间](img/real/)与[剧情场景](img/scene/)。
 
 迁移素材沿用原始来源与许可，见 [Momo v5 素材署名](CREDITS-momo-v5.md)。
+
+旧直播的真人虹膜贴图可在 Motions 下运行 `python tools/make_iris_real.py` 重建，脚本使用 Legacy 中的原始 UV 贴图。
