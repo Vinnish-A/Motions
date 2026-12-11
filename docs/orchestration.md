@@ -78,3 +78,40 @@ motionLab.trace()                               // 导出完整节点树与帧�
 1. `Performer._fillBase(dt)`：若存在 `this.basePoseHook`，委托编排器的持久姿态合成器生成基础姿态（站立/行走/下蹲/离桌坐姿不被拉回默认写字坐姿）；`desk_stream` 单动作模式下 `basePoseHook === null`，行为与上游完全一致。
 2. `Performer.update(dt)`：在 `rig.update(P, dt)` 之前调用可选 `this.orchestrationDriveHook?.(P, dt)`。
 3. `Performer._stop(layer, completed)`：将 `inst.ctx.completed = completed` 传入模组 `end(ctx)`，并在 `page_turn` / `page_turn_q` 中仅当 `c.completed !== false` 时才推进页码，修复被打断仍翻页的副作用风险。
+
+## 6. Phase 2 与 Phase 3 连续运动流、极简 DSL 与反应式抢占引擎
+
+### 6.1 三阶段引擎演进路线
+
+| 阶段 | 核心能力与解决的问题 | 关键模块 |
+|---|---|---|
+| **Phase 1** | 确定性 `60 Hz` 三态分离（`desired / observed / committed`）、50 项分段原语、资源锁仲裁、双骨腿 IK 与 Swing-Twist 解剖关节活动度限位 | `executor.js`、`base-skill.js`、`joint-constraints.js`、`leg-ik.js` |
+| **Phase 2** | **消除“节点间定格”与“系统割裂”**：新增 `flow` 连续重叠节点（无冲突通道按 `overlap` 提前预热协同）、$C^1$ 速度保持五次最小加加速度姿态桥接（`ContinuityBridge`）、60 Hz 全时活体呼吸/发丝/窗帘微动循环，以及将全部 `desk_stream` 动作模组与直播互动/导演控制统一纳入编排器的 7 项连续技能（扩展至 **57 项技能**） | `continuity-bridge.js`、`studio-director-skills.js`、`preview.js` |
+| **Phase 3** | **解决手写嵌套 JSON 繁琐与实时交互打断**：新增 `steps` 紧凑简写宏编译器与 `motionLab.dsl()` 链式构建器，以及 `motionLab.triggerSignal()` 实时信号反应式抢占（通过 $C^1$ 动量交接平滑切入弹幕/惊雷/查手机/窗帘异变/五段式突脸，结束后自动续接原写字状态） | `dsl.js`、`live-stream-reactive-flow.json`、`curtain-juon-gonjiam-director.json` |
+
+### 6.2 Phase 3 紧凑 `steps` 简写与链式 DSL 示例
+
+无需手写深层嵌套 `root` 树，直接书写紧凑步骤即可自动编译为 `flow` 连续重叠执行树：
+
+```json
+{
+  "id": "live_stream_reactive_flow",
+  "fixture": "desk_stream",
+  "flow": true,
+  "overlap": 0.24,
+  "steps": [
+    "write(0.9)",
+    "react_danmaku(warm)",
+    "touch_phone(2)",
+    "react_sound(window, startle)",
+    "resume_activity"
+  ]
+}
+```
+
+或在控制台/脚本中通过链式 API 实时驱动与抢占：
+
+```js
+motionLab.dsl('my_scene').in('desk_stream').flow(0.24).write(0.8).danmaku('aloof').thunder('light').recover().run();
+motionLab.triggerSignal('danmaku', { tone: 'warm' }); // 任意时刻 C1 平滑抢占并自动续写
+```

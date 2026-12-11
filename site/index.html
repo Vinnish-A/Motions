@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Motions · 寞寞 VRM 动作与任务编排台</title>
+  <title>Motions · 寞寞 VRM 连续动作、恐怖异变与 Phase 3 反应式编排台</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
   <script type="importmap">
@@ -21,7 +21,7 @@
   <main>
     <header>
       <h1>Motions</h1>
-      <span>寞寞 VRM 动作、三态神态与确定性任务编排台</span>
+      <span>寞寞 VRM 连续动作引擎 (Phase 3) · 三态神态 · 恐怖异变与反应式编排台</span>
     </header>
     <div class="workspace">
       <div class="viewport" id="viewport" aria-label="直播间动作预览">
@@ -47,7 +47,7 @@
 
         <div class="mode-tabs mt-sm" role="tablist" aria-label="工作台模式">
           <button id="tab-legacy" type="button" role="tab" aria-selected="true" class="tab-active">单动作与神态</button>
-          <button id="tab-orch" type="button" role="tab" aria-selected="false">任务编排</button>
+          <button id="tab-orch" type="button" role="tab" aria-selected="false">任务编排 (Phase 3)</button>
         </div>
 
         <div id="panel-legacy">
@@ -71,9 +71,32 @@
             </label>
           </div>
 
+          <div class="settings sub-grid mt-sm">
+            <label>恐怖表情/异变
+              <select id="horror-mode">
+                <option value="none">无（正常神态）</option>
+                <option value="subtle_mismatch">轻拍失配（笑眼分离）</option>
+                <option value="tracking_glitch">面部跟踪故障（错位撕裂）</option>
+                <option value="black_face">局部黑脸遮蔽（噬光黑洞）</option>
+                <option value="gonjiam_possessed">《昆池岩》漆黑满瞳·夜视鬼语</option>
+                <option value="juon_kayako">《咒怨》血丝下三白·脱臼尖啸</option>
+                <option value="juon_blood_tears">《咒怨》真人血丝虹膜凝视</option>
+              </select>
+            </label>
+            <label>窗帘后藏脸/异变
+              <select id="curtain-horror">
+                <option value="none">无（缩短窗帘常态）</option>
+                <option value="slit_peek">扒缝半脸死盯（《咒怨》）</option>
+                <option value="cloth_press">布后贴脸凸起轮廓</option>
+                <option value="window_figure">雨夜窗外黑影</option>
+                <option value="both">窗帘扒缝 + 窗外黑影</option>
+              </select>
+            </label>
+          </div>
+
           <div class="eye-tuning">
             <label class="range-row" for="eye-intensity">
-              <span>神态/眼部强度</span>
+              <span>神态/恐怖强度</span>
               <output id="eye-intensity-out">0.75</output>
             </label>
             <input id="eye-intensity" type="range" min="0" max="1" step="0.05" value="0.75">
@@ -91,7 +114,7 @@
             <button id="fixture-reset" type="button" title="重置场景与种子">重置</button>
           </div>
 
-          <label for="plan-select" class="mt-sm">内置计划示例</label>
+          <label for="plan-select" class="mt-sm">内置计划示例（含 Phase 2/3 连续流 DSL）</label>
           <select id="plan-select"></select>
 
           <div class="dynamics-grid mt-sm" role="group" aria-label="动态强度与关节限位">
@@ -117,12 +140,13 @@
             </label>
           </div>
 
-          <label for="plan-json" class="mt-sm">结构化 JSON 计划</label>
+          <label for="plan-json" class="mt-sm">计划定义（支持 Phase 3 `steps` 简写或标准 JSON）</label>
           <textarea id="plan-json" rows="6" spellcheck="false"></textarea>
 
           <div class="orch-actions">
             <button id="plan-run" type="button" class="btn-accent">执行计划</button>
             <button id="plan-validate" type="button">校验</button>
+            <button id="plan-expand-dsl" type="button" title="将 steps 简写编译展开为完整 flow 树">展开 DSL</button>
             <button id="plan-cancel" type="button" disabled>取消</button>
             <button id="plan-trace" type="button">导出记录</button>
           </div>
@@ -133,11 +157,25 @@
           </label>
         </div>
 
+        <div class="reactive-box" role="group" aria-label="实时反应式事件注入">
+          <span class="reactive-title">实时事件注入（Phase 3 C1 无缝抢占与自动续写）</span>
+          <div class="reactive-bar">
+            <button type="button" data-signal="danmaku">弹幕互动</button>
+            <button type="button" data-signal="thunder">雨夜惊雷</button>
+            <button type="button" data-signal="phone">滑屏查手机</button>
+            <button type="button" data-signal="curtain_peek">窗帘扒缝</button>
+            <button type="button" data-signal="gonjiam_climax">昆池岩突脸</button>
+            <button type="button" data-signal="recover">恢复日常</button>
+          </div>
+        </div>
+
         <div class="settings mt-sm">
           <label>视角
             <select id="view">
               <option value="front">直播镜头</option>
               <option value="desk_closeup">全屏同桌近景</option>
+              <option value="gonjiam_closeup">《昆池岩》近距夜视突脸</option>
+              <option value="host_pov">主播第一人称桌面</option>
               <option value="face_front">正脸眼部特写</option>
               <option value="three_quarter">三分之四视角</option>
               <option value="profile">侧面轮廓</option>
@@ -168,7 +206,7 @@
         <output id="time" aria-label="动作时间">0.00 s</output>
 
         <section id="observed-section" hidden aria-labelledby="observed-heading">
-          <h2 id="observed-heading">实测状态与骨骼限位 (Observed)</h2>
+          <h2 id="observed-heading">实测状态、连续速度与骨骼限位 (Observed)</h2>
           <pre id="observed-readout" class="readout"></pre>
         </section>
 

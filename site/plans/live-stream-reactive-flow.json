@@ -1,0 +1,17 @@
+{
+  "id": "live_stream_reactive_flow",
+  "version": 2,
+  "title": "示例 7 · 连续流直播互动（弹幕扫屏打字→滑屏查手机→惊雷抚胸缓气续写）",
+  "fixture": "desk_stream",
+  "flow": true,
+  "overlap": 0.24,
+  "dynamics": { "speed": 1.0, "intensity": 1.0 },
+  "steps": [
+    "write(0.9)",
+    "react_danmaku(warm)",
+    "touch_phone(2)",
+    "react_sound(window, startle)",
+    "resume_activity",
+    "write(0.8)"
+  ]
+}

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { EyeStateController } from './eye-state.js';
+import { HORROR_MODES, HorrorController } from './horror/horror-controller.js';
 import { probeBodyProfile } from './orchestration/body-profile.js';
 import { PlanExecutor } from './orchestration/executor.js';
 import { KNOWN_PREDICATES } from './orchestration/predicates.js';
@@ -35,34 +36,98 @@ export const MODEL_VARIANTS = {
   },
 };
 
+function buildNotebookSpreadTexture() {
+  const cv = document.createElement('canvas');
+  cv.width = 1024;
+  cv.height = 730;
+  const c = cv.getContext('2d');
+
+  c.fillStyle = '#ece4d3';
+  c.fillRect(0, 0, cv.width, cv.height);
+
+  const mid = cv.width / 2;
+  const g = c.createLinearGradient(mid - 36, 0, mid + 36, 0);
+  g.addColorStop(0, 'rgba(90, 78, 64, 0)');
+  g.addColorStop(0.45, 'rgba(80, 68, 56, 0.14)');
+  g.addColorStop(0.5, 'rgba(58, 48, 40, 0.24)');
+  g.addColorStop(0.55, 'rgba(80, 68, 56, 0.14)');
+  g.addColorStop(1, 'rgba(90, 78, 64, 0)');
+  c.fillStyle = g;
+  c.fillRect(mid - 36, 0, 72, cv.height);
+
+  c.strokeStyle = 'rgba(116, 134, 158, 0.30)';
+  c.lineWidth = 1.6;
+  for (let y = 74; y < cv.height - 34; y += 28) {
+    c.beginPath();
+    c.moveTo(28, y);
+    c.lineTo(mid - 22, y);
+    c.moveTo(mid + 22, y);
+    c.lineTo(cv.width - 28, y);
+    c.stroke();
+  }
+  c.strokeStyle = 'rgba(176, 118, 112, 0.26)';
+  c.lineWidth = 1.4;
+  c.beginPath();
+  c.moveTo(28, 54);
+  c.lineTo(mid - 22, 54);
+  c.moveTo(mid + 22, 54);
+  c.lineTo(cv.width - 28, 54);
+  c.stroke();
+
+  const tex = new THREE.CanvasTexture(cv);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 4;
+  return tex;
+}
+
 function addDesk(scene) {
   const { notebook } = cfg;
   const paper = new THREE.Group();
   paper.position.set(notebook.x, notebook.top, notebook.z);
   paper.rotation.y = notebook.rotY;
-  const pages = new THREE.Mesh(
-    new THREE.BoxGeometry(notebook.w, 0.012, notebook.d),
-    new THREE.MeshStandardMaterial({ color: 0xe7dfcc }),
+
+  const cover = new THREE.Mesh(
+    new THREE.BoxGeometry(notebook.w + 0.014, 0.0026, notebook.d + 0.012),
+    new THREE.MeshStandardMaterial({ color: 0x384657, roughness: 0.78 }),
   );
-  pages.position.y = -0.006;
+  cover.position.y = -0.0107;
+  paper.add(cover);
+
+  const pageSideMat = new THREE.MeshStandardMaterial({ color: 0xdfd6c3, roughness: 0.9 });
+  const pageTopMat = new THREE.MeshStandardMaterial({ map: buildNotebookSpreadTexture(), roughness: 0.88 });
+  const pages = new THREE.Mesh(
+    new THREE.BoxGeometry(notebook.w, 0.0096, notebook.d),
+    [pageSideMat, pageSideMat, pageTopMat, pageSideMat, pageSideMat, pageSideMat],
+  );
+  pages.position.y = -0.0048;
   paper.add(pages);
+
   const spine = new THREE.Mesh(
-    new THREE.BoxGeometry(0.002, 0.001, notebook.d),
-    new THREE.MeshBasicMaterial({ color: 0xb1a797 }),
+    new THREE.BoxGeometry(0.0024, 0.001, notebook.d),
+    new THREE.MeshBasicMaterial({ color: 0xa69b8a }),
   );
   paper.add(spine);
+
+  const ribbon = new THREE.Mesh(
+    new THREE.BoxGeometry(0.009, 0.0008, 0.042),
+    new THREE.MeshStandardMaterial({ color: 0x8b3e42, roughness: 0.65 }),
+  );
+  ribbon.position.set(0.008, -0.0112, notebook.d / 2 + 0.016);
+  ribbon.rotation.y = 0.18;
+  paper.add(ribbon);
+
   scene.add(paper);
   return paper;
 }
 
 export async function createPreview(viewport, player, onClip, initialModelId = 'momo') {
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
   renderer.localClippingEnabled = true;
   renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio));
   viewport.append(renderer.domElement);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x283644);
-  const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.03, 25);
+  const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.02, 25);
   const streamCamera = camera.clone();
   streamCamera.position.set(...cfg.camera.pos);
   streamCamera.lookAt(...cfg.camera.look);
@@ -82,9 +147,11 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
   key.position.set(0.35, 2.4, 1.3);
   const rim = new THREE.DirectionalLight(0x9cb4f0, 0.65);
   rim.position.set(-0.8, 1.8, -0.9);
-  const lamp = new THREE.PointLight(0xffdfb3, 0.075, 0.85);
-  lamp.position.set(0.24, 1.41, -0.08);
-  scene.add(hemi, key, rim, lamp);
+  const lamp = new THREE.PointLight(0xffdfb3, 0.09, 1.05);
+  lamp.position.set(0.22, 1.38, 0.20);
+  const monitorLight = new THREE.PointLight(0x7ca6dc, 0.035, 0.72);
+  monitorLight.position.set(0.38, 1.24, 0.16);
+  scene.add(hemi, key, rim, lamp, monitorLight);
 
   const legacyRoomGroup = buildRoom(cfg.desk);
   scene.add(legacyRoomGroup);
@@ -107,6 +174,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
   let perf = null;
   let ink = null;
   let eyeController = null;
+  let horrorController = null;
   let bodyProfile = null;
   const skillRegistry = createSkillRegistry();
   let world = null;
@@ -122,18 +190,36 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
   const env = {
     cfg,
     points: {
-      monitor: new THREE.Vector3(0.5, 1.28, 0.3),
-      window: new THREE.Vector3(-0.98, 1.62, -1.39),
+      monitor: new THREE.Vector3(0.56, 1.23, 0.14),
+      window: new THREE.Vector3(-0.98, 1.54, -1.39),
+      curtain: new THREE.Vector3(-0.54, 1.54, -1.34),
       phone: new THREE.Vector3(...cfg.phone.pos),
       keyboard: new THREE.Vector3(...cfg.keyboard),
     },
-    camPos: () => new THREE.Vector3(...cfg.camera.pos),
+    camPos: () => camera.position.clone(),
     phoneLight() { if (rig) rig.phoneFlare = 1; },
     showVolumeSlider(value, completed) {
       player.animateVolume(value, completed);
       if (value != null) knobPosition = player.knobPosition();
     },
     volumeTarget,
+    setView: (v) => setView(v),
+    getView: () => currentView,
+    setCurtainHorror: (mode, intensity = 0.95) => {
+      return legacyRoomGroup.userData?.setCurtainHorror?.(mode, intensity);
+    },
+    setHorrorMode: (mode, opts = {}) => {
+      if (!horrorController) return null;
+      return horrorController.setMode(mode, opts);
+    },
+    setBlackout: (on) => {
+      if (!horrorController) return false;
+      return horrorController.setBlackout(on);
+    },
+    resetHorror: () => {
+      legacyRoomGroup.userData?.setCurtainHorror?.('none', 0.9);
+      horrorController?.reset();
+    },
     onClip,
   };
 
@@ -173,6 +259,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     if (on) {
       perf.orchestrationDriveHook = (P, dt) => {
         executor.stepPreRig(dt);
+        world.continuity?.applyPreRig(P, dt, { ensureMicroLife: true, simTime: world.simTime });
         world.joints.applyPreRig(P, world);
       };
     } else {
@@ -183,6 +270,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
   async function mountModel(modelId) {
     const variant = MODEL_VARIANTS[modelId] || MODEL_VARIANTS.momo;
     const prevEyeCfg = eyeController ? eyeController.snapshot() : null;
+    const prevHorrorCfg = horrorController ? horrorController.snapshot() : null;
     const prevFixture = world ? world.fixtureId : 'desk_stream';
     const prevDynamics = world ? world.getDynamics() : null;
     const prevDebug = world?.debug?.group?.visible || false;
@@ -197,6 +285,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
       if (world.debug?.group) scene.remove(world.debug.group);
     }
     if (rig) {
+      if (horrorController) horrorController.dispose();
       if (eyeController) eyeController.dispose();
       for (const obj of [rig.vrm.scene, rig.pen, rig.mug, rig.cup2, rig.phone, rig.phoneShadow, rig.page]) {
         if (obj) scene.remove(obj);
@@ -233,13 +322,28 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     });
     for (const [evt, fn] of perfListeners) perf.on(evt, fn);
 
-    // Mount EyeStateController first so WorldState's leg & post-IK joint solvers chain after it
     eyeController = new EyeStateController(rig, env);
     if (prevEyeCfg) {
       eyeController.setState({
         mode: prevEyeCfg.mode,
         intensity: prevEyeCfg.intensity,
         detachedSmile: prevEyeCfg.detachedSmile,
+      });
+    }
+
+    horrorController = new HorrorController({
+      rig,
+      scene,
+      camera,
+      viewport,
+      roomGroup: legacyRoomGroup,
+      lights: { hemi, key, rim, lamp, monitorLight },
+      onViewRequest: setView,
+    });
+    if (prevHorrorCfg && prevHorrorCfg.mode !== 'none') {
+      horrorController.setMode(prevHorrorCfg.mode, {
+        intensity: prevHorrorCfg.intensity,
+        blackout: prevHorrorCfg.blackout,
       });
     }
 
@@ -270,11 +374,32 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
   }
 
   function render() {
+    // Keep `gonjiam_closeup` locked dynamically 22.5 cm in front of Momo's actual 3D nose bridge!
+    if (currentView === 'gonjiam_closeup' && rig) {
+      const head = rig.nb('head');
+      if (head) {
+        head.updateWorldMatrix(true, false);
+        const hPos = head.getWorldPosition(new THREE.Vector3());
+        camera.fov = 48;
+        camera.position.set(hPos.x, hPos.y + 0.042, hPos.z + 0.375);
+        camera.lookAt(hPos.x, hPos.y + 0.024, hPos.z + 0.04);
+        camera.updateProjectionMatrix();
+        if (horrorController && horrorController.dvLight.intensity > 0) {
+          horrorController.dvLight.position.copy(camera.position).add(new THREE.Vector3(0.03, 0.04, 0.02));
+          horrorController.dvLight.target.position.copy(hPos).add(new THREE.Vector3(0, -0.01, 0.04));
+          horrorController.dvLight.target.updateMatrixWorld();
+        }
+      }
+    }
     renderer.render(scene, camera);
+    horrorController?.afterRender(renderer.domElement);
   }
 
   function setLighting(preset = 'stream') {
     currentLighting = preset === 'rain_night' ? 'rain_night' : 'stream';
+    const activeHorror = horrorController && horrorController.mode !== 'none' ? horrorController.snapshot() : null;
+    if (activeHorror) horrorController.setMode('none');
+
     if (currentLighting === 'rain_night') {
       scene.background.setHex(0x151e2a);
       hemi.color.setHex(0x7892bf);
@@ -287,9 +412,10 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
       rim.intensity = 0.72;
       rim.position.set(-1.15, 1.72, -1.15);
       lamp.color.setHex(0xffd29e);
-      lamp.intensity = 0.125;
-      lamp.distance = 1.15;
-      lamp.position.set(0.24, 1.41, -0.04);
+      lamp.intensity = 0.145;
+      lamp.distance = 1.25;
+      lamp.position.set(0.22, 1.38, 0.22);
+      monitorLight.intensity = 0.07;
     } else {
       scene.background.setHex(0x283644);
       hemi.color.setHex(0xb5c3dc);
@@ -302,9 +428,17 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
       rim.intensity = 0.65;
       rim.position.set(-0.8, 1.8, -0.9);
       lamp.color.setHex(0xffdfb3);
-      lamp.intensity = 0.075;
-      lamp.distance = 0.85;
-      lamp.position.set(0.24, 1.41, -0.08);
+      lamp.intensity = 0.09;
+      lamp.distance = 1.05;
+      lamp.position.set(0.22, 1.38, 0.20);
+      monitorLight.intensity = 0.035;
+    }
+    legacyRoomGroup.userData.setLighting?.(currentLighting);
+    if (activeHorror) {
+      horrorController.setMode(activeHorror.mode, {
+        intensity: activeHorror.intensity,
+        blackout: activeHorror.blackout,
+      });
     }
     render();
     return currentLighting;
@@ -315,17 +449,25 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     viewport.dataset.view = currentView;
 
     const inRoomFixture = Boolean(world && world.fixtureId !== 'desk_stream');
+    const isHostPov = currentView === 'host_pov';
+    if (legacyRoomGroup.userData?.camTripod) {
+      legacyRoomGroup.userData.camTripod.visible = isHostPov;
+    }
+
     if (!inRoomFixture) {
       const isFullBody = currentView === 'full_body';
       legacyRoomGroup.visible = !isFullBody;
       legacyPaperGroup.visible = !isFullBody;
       if (rig) {
-        setWardrobeClip(!isFullBody);
+        rig.vrm.scene.visible = !isHostPov;
+        setWardrobeClip(!isFullBody && !isHostPov);
         if (rig.mug) rig.mug.visible = !isFullBody;
         if (rig.phone) rig.phone.visible = !isFullBody;
         if (rig.pen) rig.pen.visible = !isFullBody || perf?.P?.penHeld > 0.5;
       }
       if (ink?.mesh) ink.mesh.visible = !isFullBody;
+    } else if (rig) {
+      rig.vrm.scene.visible = !isHostPov;
     }
 
     if (currentView === 'desk') {
@@ -336,6 +478,15 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
       camera.fov = 25;
       camera.position.set(0, 1.445, 0.96);
       camera.lookAt(0, 1.345, 0.03);
+    } else if (currentView === 'gonjiam_closeup') {
+      camera.fov = 48;
+      camera.position.set(0, 1.455, 0.395);
+      camera.lookAt(0, 1.435, 0.04);
+    } else if (currentView === 'host_pov') {
+      // Stage 5 (`docs/momo-scare-orchestration.md`): Streamer first-person POV behind the desk!
+      camera.fov = 52;
+      camera.position.set(0, 1.39, -0.04);
+      camera.lookAt(0.05, 1.07, 0.54);
     } else if (currentView === 'face_front') {
       camera.fov = 21;
       camera.position.set(0, 1.432, 0.62);
@@ -376,13 +527,24 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     camera.updateProjectionMatrix();
     deskEdge.setFromCoplanarPoints(camera.position, leftEdge, rightEdge);
     if (deskEdge.distanceToPoint(aboveDesk) < 0) deskEdge.negate();
+    if (horrorController && horrorController.dvLight.intensity > 0 && rig) {
+      const head = rig.nb('head');
+      if (head) {
+        const hPos = head.getWorldPosition(new THREE.Vector3());
+        horrorController.dvLight.position.copy(camera.position).add(new THREE.Vector3(0.03, 0.04, 0.02));
+        horrorController.dvLight.target.position.copy(hPos).add(new THREE.Vector3(0, -0.01, 0.04));
+        horrorController.dvLight.target.updateMatrixWorld();
+      }
+    }
     render();
+    return currentView;
   }
 
   function update(dt) {
     const runningPlan = Boolean(executor?.currentRun && !executor.currentRun.settled);
     if (runningPlan && !perf.orchestrationDriveHook) setOrchestrationLoopActive(true);
     perf.update(dt);
+    legacyRoomGroup.userData?.tickCurtainHorror?.(dt);
     if (world && (world.orchestrationActive || runningPlan)) {
       world.postRigStep(dt);
     }
@@ -392,7 +554,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
         setOrchestrationLoopActive(false);
       }
     }
-    ink.update(perf.P.penHeld >= 0.999 && !rig.frozen);
+    ink.update(perf.P.penHeld >= 0.999 && !rig.frozen && currentView !== 'host_pov');
     rig.phoneFlare = Math.max(0, (rig.phoneFlare || 0) - dt * 2);
   }
 
@@ -416,12 +578,16 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     get rig() { return rig; },
     get ink() { return ink; },
     get eyeController() { return eyeController; },
+    get horrorController() { return horrorController; },
     get bodyProfile() { return bodyProfile; },
     get world() { return world; },
     get executor() { return executor; },
     get modelId() { return currentModelId; },
     get lighting() { return currentLighting; },
     get view() { return currentView; },
+    get legacyRoomGroup() { return legacyRoomGroup; },
+    get storySlots() { return legacyRoomGroup.userData?.storySlots || {}; },
+    horrorModes: HORROR_MODES,
     skillRegistry,
     fixtures: FIXTURE_PRESETS,
     predicates: [...KNOWN_PREDICATES],
@@ -439,6 +605,27 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
       const snap = eyeController.setState(opts);
       render();
       return snap;
+    },
+    setHorrorMode(mode, opts = {}) {
+      const snap = horrorController.setMode(mode, opts);
+      if (opts.applyPose !== false && perf) {
+        perf.update(1 / 120);
+      }
+      render();
+      return snap;
+    },
+    setBlackout(on) {
+      const b = horrorController.setBlackout(on);
+      render();
+      return b;
+    },
+    setCurtainHorror(mode, intensity = 0.95) {
+      const snap = legacyRoomGroup.userData?.setCurtainHorror?.(mode, intensity);
+      render();
+      return snap;
+    },
+    getCurtainHorror() {
+      return legacyRoomGroup.userData?.getCurtainHorror?.() || { mode: 'none', intensity: 0 };
     },
     setOrchestrationLoopActive,
     update,
