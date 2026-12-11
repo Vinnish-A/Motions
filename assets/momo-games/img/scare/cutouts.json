@@ -1,0 +1,43 @@
+{
+ "peek_top": {
+  "edge": "bottom",
+  "note": "the bottom row is the edge she peeks over; put it flush on the element's top edge",
+  "size": [
+   502,
+   449
+  ]
+ },
+ "peek_top_void": {
+  "edge": "bottom",
+  "note": "the bottom row is the edge she peeks over; put it flush on the element's top edge",
+  "size": [
+   511,
+   457
+  ]
+ },
+ "peek_side": {
+  "edge": "left",
+  "note": "the left column is the edge she leans out from; mirror with scaleX(-1) for a right edge",
+  "size": [
+   295,
+   662
+  ]
+ },
+ "peek_side_void": {
+  "edge": "left",
+  "note": "the left column is the edge she leans out from; mirror with scaleX(-1) for a right edge",
+  "size": [
+   292,
+   658
+  ]
+ },
+ "hand_edge": {
+  "edge": "top",
+  "edge_y": 0.376,
+  "note": "edge_y: fraction of the height where the element's top edge goes; fingers above it rest on the edge, below it they are in front",
+  "size": [
+   354,
+   385
+  ]
+ }
+}

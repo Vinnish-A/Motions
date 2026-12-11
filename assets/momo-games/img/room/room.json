@@ -1,0 +1,209 @@
+{
+ "size": [
+  1920,
+  1080
+ ],
+ "note": "All four room images (night, dusk, day, endcard) share this layout; coordinates are image px at 1920x1080. Multiply by (displayWidth/1920) to place overlays. Measured on room_night.jpg; dusk/day edges match night within 2 px.",
+ "files": {
+  "night": "room_night.jpg",
+  "dusk": "room_dusk.jpg",
+  "day": "room_day.jpg",
+  "endcard": "room_endcard.jpg"
+ },
+ "desk_far_edge_y": 886,
+ "desk_far_edge_note": "Horizontal line where the main desk top meets the wall/chair; measured 886 at x 450-650 and 1450-1900 (hidden behind the textbooks at x<330). Blockout projection of (y=1.0, z=0.03) gives 885.4 (708.3 in the 1536x864 blockout), so the 3D occluder needs no change. Right of the chair (x 1237-1920) an L-shaped side return of the desk rises behind this line to about y 745; the lamp and monitor stand on it.",
+ "window": {
+  "glass_bbox": [
+   0,
+   0,
+   538,
+   438
+  ],
+  "panes_bbox": [
+   [
+    0,
+    0,
+    261,
+    435
+   ],
+   [
+    272,
+    0,
+    538,
+    438
+   ]
+  ],
+  "panes_inner": [
+   [
+    21,
+    0,
+    245,
+    433
+   ],
+   [
+    287,
+    0,
+    529,
+    436
+   ]
+  ],
+  "panes_poly": [
+   [
+    [
+     1,
+     0
+    ],
+    [
+     246,
+     0
+    ],
+    [
+     260,
+     434
+    ],
+    [
+     20,
+     434
+    ]
+   ],
+   [
+    [
+     273,
+     0
+    ],
+    [
+     530,
+     0
+    ],
+    [
+     538,
+     437
+    ],
+    [
+     287,
+     437
+    ]
+   ]
+  ],
+  "mullion_x": [
+   247,
+   272
+  ],
+  "glass_colour_night": "#122141",
+  "note": "Clip rain to panes_poly (the frame and mullion are not glass). The glass is a plain dark-blue gradient with a faint treeline in the bottom third (y 300-434). The window top is cut off by the frame edge, so rain should enter from y<0."
+ },
+ "chair_back": [
+  667,
+  293,
+  1237,
+  873
+ ],
+ "chair_note": "Empty office-chair back, rounded top corners; its stem shows between y 870 and the desk line. She sits in front of it, covering x ~680-1240 below her shoulders.",
+ "mug": [
+  312,
+  888,
+  492,
+  1080
+ ],
+ "mug_opening": {
+  "centre": [
+   383,
+   905
+  ],
+  "rx": 68,
+  "ry": 16,
+  "note": "steam origin; the mug runs off the bottom edge"
+ },
+ "phone": [
+  1458,
+  983,
+  1622,
+  1080
+ ],
+ "phone_screen": [
+  1468,
+  990,
+  1612,
+  1080
+ ],
+ "phone_note": "Face up, screen dark, rotated ~15 deg, bottom edge cut by the frame. For phoneLight() brighten the screen quad.",
+ "monitor": [
+  1484,
+  371,
+  1920,
+  773
+ ],
+ "monitor_back_panel": [
+  1490,
+  375,
+  1920,
+  640
+ ],
+ "monitor_glow_anchor": {
+  "edge_top": [
+   [
+    1490,
+    372
+   ],
+   [
+    1920,
+    400
+   ]
+  ],
+  "edge_right": [
+   1920,
+   372,
+   1920,
+   640
+  ],
+  "note": "We see the monitor's back; its screen faces her. The cold glow spills from its top edge onto the wall (y 300-380) and from under it onto the side desk. Pulse a cool blue (#7c8cff-ish, additive) around these edges."
+ },
+ "lamp_shade": [
+  1204,
+  267,
+  1357,
+  416
+ ],
+ "lamp_bulb": [
+  1251,
+  376
+ ],
+ "lamp_pool_desk": [
+  760,
+  890,
+  1300,
+  1000
+ ],
+ "notebook": [
+  663,
+  971,
+  1375,
+  1080
+ ],
+ "hair_tie": [
+  1704,
+  1007,
+  1807,
+  1049
+ ],
+ "side_desk_surface": [
+  1237,
+  745,
+  1920,
+  886
+ ],
+ "light_hints": {
+  "lamp_lit_wall": "#edba78",
+  "lamp_desk_pool": "#cd843f",
+  "monitor_spill_wall": "#76758b",
+  "wall_in_shadow": "#5e4d46",
+  "chair_fabric": "#362e2c",
+  "note": "Sampled from room_night.jpg. Her night grade should sit between the lamp-lit wall and the shadow wall: a warm key from the viewer's right, a cool edge from the monitor side."
+ },
+ "plates": {
+  "night": "room_night_plate.jpg",
+  "dusk": "room_dusk_plate.jpg",
+  "day": "room_day_plate.jpg"
+ },
+ "plates_note": "same rooms with the drawn mug and its shadow painted out (art/v5/images/_scripts/mug_plate.py; draws night_1, dusk_4, day_1); shown while she holds the 3D mug"
+}

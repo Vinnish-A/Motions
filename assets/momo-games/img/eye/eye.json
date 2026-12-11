@@ -1,0 +1,38 @@
+{
+ "size": [
+  1200,
+  500
+ ],
+ "source": "art/v5/images/eye/eye_a.png (GPT Image gen) + raw_closed_a.png (edit, eye ellipse composited onto the base, colour-matched); crop (305, 118, 1265, 518) scaled x1.25; blood painted procedurally (eye_build.py + blood.py) because the relay refuses blood edits; one static grain layer shared by all frames",
+ "frames": [
+  "eye_open",
+  "eye_closed",
+  "eye_bleed_1",
+  "eye_bleed_2",
+  "eye_bleed_3",
+  "eye_closed_bleed_1",
+  "eye_closed_bleed_2",
+  "eye_closed_bleed_3"
+ ],
+ "note": "eye_closed_bleed_N = the blink frame to use while eye_bleed_N is showing (blood that is below the lashes stays)",
+ "iris_centre_px": [
+  588,
+  228
+ ],
+ "eye_box_px": [
+  300,
+  84,
+  906,
+  365
+ ],
+ "drop_exit_bottom_edge_px": [
+  579,
+  500
+ ],
+ "drop_trail_width_px_at_exit": 10.6,
+ "blood_colour_hint": {
+  "core": "#2a0405",
+  "edge": "#5a0b0c",
+  "highlight": "rgba(200,205,215,0.5) thin streak"
+ }
+}

@@ -1,0 +1,98 @@
+{
+ "size": [
+  1920,
+  1080
+ ],
+ "note": "atmos creep states (1 curtain held open, 2 face pressed into it, 5 shape in the window) and background figures; rect = [x0, y0, x1, y1] in plate px",
+ "states": {
+  "1": 1,
+  "2": 2,
+  "3": 2,
+  "4": 2,
+  "5": 5,
+  "6": 5,
+  "7": 5,
+  "8": 5
+ },
+ "night": {
+  "plates": {
+   "1": "room_night_c1.jpg",
+   "2": "room_night_c2.jpg",
+   "5": "room_night_c5.jpg"
+  },
+  "platesPhone": {
+   "5": "room_night_c5m.jpg"
+  },
+  "figs": {
+   "window": {
+    "file": "fig_window_night.png",
+    "rect": [
+     284,
+     217,
+     530,
+     449
+    ]
+   },
+   "curtain": {
+    "file": "fig_curtain_night.png",
+    "rect": [
+     544,
+     35,
+     612,
+     473
+    ]
+   },
+   "corner": {
+    "file": "fig_corner_night.png",
+    "rect": [
+     0,
+     79,
+     224,
+     888
+    ]
+   }
+  },
+  "outs": {
+   "1": "room_night_c1_out.jpg",
+   "2": "room_night_c2_out.jpg",
+   "5": "room_night_c2_out.jpg"
+  }
+ },
+ "day": {
+  "plates": {
+   "1": "room_day_c1.jpg",
+   "2": "room_day_c2.jpg",
+   "5": "room_day_c5.jpg"
+  },
+  "platesPhone": {},
+  "figs": {
+   "window": {
+    "file": "fig_window_day.png",
+    "rect": [
+     277,
+     218,
+     537,
+     456
+    ]
+   },
+   "curtain": {
+    "file": "fig_curtain_day.png",
+    "rect": [
+     542,
+     35,
+     612,
+     473
+    ]
+   },
+   "corner": {
+    "file": "fig_corner_day.png",
+    "rect": [
+     0,
+     81,
+     227,
+     888
+    ]
+   }
+  }
+ }
+}
