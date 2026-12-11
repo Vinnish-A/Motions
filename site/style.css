@@ -107,3 +107,8 @@ section { margin-top: .9rem; border-top: 1px solid var(--outline); }
 }
 .viewport:not([data-view="front"]) .stream-badge,
 .viewport:not([data-view="front"]) .stream-controls { visibility: hidden; }
+
+.reactive-box { margin-top: .65rem; padding: .48rem .55rem; border: 1px solid var(--outline); border-radius: .45rem; background: rgba(20, 30, 40, .55); }
+.reactive-box .reactive-title { display: block; font-size: .76rem; color: var(--muted); margin-bottom: .38rem; }
+.reactive-bar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35rem; }
+.reactive-bar button { min-height: 1.85rem; padding: .2rem .35rem; font-size: .78rem; }

@@ -1,0 +1,27 @@
+{
+  "id": "curtain_juon_gonjiam_director",
+  "version": 2,
+  "title": "示例 8 · 《咒怨》窗帘扒缝藏脸→跟踪故障黑脸→《昆池岩》手电满瞳突脸→主播第一人称",
+  "fixture": "desk_stream",
+  "flow": true,
+  "overlap": 0.22,
+  "dynamics": { "speed": 1.0, "intensity": 1.0 },
+  "steps": [
+    "write(0.75)",
+    { "do": "curtain_anomaly", "mode": "slit_peek", "intensity": 0.98, "duration": 0.85 },
+    { "do": "react_sound", "source": "curtain", "tier": "light" },
+    { "do": "horror_state", "mode": "subtle_mismatch", "duration": 0.85 },
+    { "do": "curtain_anomaly", "mode": "both", "intensity": 1.0, "duration": 0.55 },
+    { "do": "horror_state", "mode": "tracking_glitch", "duration": 0.95 },
+    { "do": "horror_state", "mode": "black_face", "duration": 0.85 },
+    { "do": "camera_cut", "blackout": true, "duration": 0.55 },
+    { "do": "horror_state", "mode": "gonjiam_possessed", "view": "gonjiam_closeup", "blackout": false, "duration": 1.25 },
+    { "do": "horror_state", "mode": "juon_kayako", "intensity": 1.05, "duration": 0.95 },
+    { "do": "camera_cut", "blackout": true, "duration": 0.28 },
+    { "do": "horror_state", "mode": "none", "duration": 0.16 },
+    { "do": "curtain_anomaly", "mode": "none", "duration": 0.20 },
+    { "do": "camera_cut", "view": "host_pov", "blackout": false, "duration": 1.15 },
+    { "do": "camera_cut", "view": "front", "blackout": false, "duration": 0.25 },
+    "resume_activity"
+  ]
+}

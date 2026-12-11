@@ -1,5 +1,6 @@
 // Plan Schema & Static Capability/Resource Validator (Spec §5.1, §5.2).
 // Supports synchronous & phase-triggered overlapping choreography (`parallel` and `synchronize` with `startWhen`).
+import { compilePlanInput } from './dsl.js';
 import { validatePredicateAst } from './predicates.js';
 import { ResourceManager } from './resources.js';
 
@@ -16,6 +17,7 @@ export const ALLOWED_NODE_TYPES = new Set([
   'fallback',
   'checkpoint',
   'synchronize',
+  'flow',
 ]);
 
 const MAX_PLAN_DEPTH = 16;
@@ -88,10 +90,21 @@ function validateStartWhen(sw, path) {
   return errors;
 }
 
-export function validatePlan(plan, { skillRegistry, world, bodyProfile } = {}) {
+export function validatePlan(rawPlan, { skillRegistry, world, bodyProfile } = {}) {
   const errors = [];
   const warnings = [];
 
+  if (!rawPlan || (typeof rawPlan !== 'object' && typeof rawPlan !== 'string')) {
+    return { valid: false, errors: ['plan: 计划必须是 JSON 对象或 DSL 定义'], warnings };
+  }
+  let plan = rawPlan;
+  try {
+    if (Array.isArray(rawPlan) || typeof rawPlan === 'string' || (rawPlan && Array.isArray(rawPlan.steps) && !rawPlan.root)) {
+      plan = compilePlanInput(rawPlan);
+    }
+  } catch (err) {
+    return { valid: false, errors: [`plan.dsl: ${err.message}`], warnings };
+  }
   if (!plan || typeof plan !== 'object' || Array.isArray(plan)) {
     return { valid: false, errors: ['plan: 计划必须是 JSON 对象'], warnings };
   }
@@ -120,7 +133,7 @@ export function validatePlan(plan, { skillRegistry, world, bodyProfile } = {}) {
         return typeof def.resources === 'function' ? def.resources(node.args || {}) : (def.resources || []);
       }
     }
-    if (node.type === 'sequence' && Array.isArray(node.children) && node.children.length > 0) {
+    if ((node.type === 'sequence' || node.type === 'flow') && Array.isArray(node.children) && node.children.length > 0) {
       return node.children.flatMap((ch) => collectStaticResources(ch));
     }
     if ((node.type === 'parallel' || node.type === 'synchronize') && Array.isArray(node.children)) {
@@ -171,10 +184,14 @@ export function validatePlan(plan, { skillRegistry, world, bodyProfile } = {}) {
     }
 
     switch (node.type) {
-      case 'sequence': {
+      case 'sequence':
+      case 'flow': {
         if (!Array.isArray(node.children) || node.children.length === 0) {
-          errors.push(`${path}.children: sequence 必须包含至少 1 个子节点`);
+          errors.push(`${path}.children: ${node.type} 必须包含至少 1 个子节点`);
         } else {
+          if (node.overlap != null && (typeof node.overlap !== 'number' || node.overlap < 0 || node.overlap > 0.55)) {
+            errors.push(`${path}.overlap: 连续重叠比例必须在 [0, 0.55] 内`);
+          }
           node.children.forEach((ch, idx) => visit(ch, `${path}.children[${idx}]`, depth + 1));
         }
         break;
