@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Motions · VRM 动作与任务编排台</title>
+  <title>Motions · 寞寞 VRM 动作与任务编排台</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
   <script type="importmap">
@@ -21,7 +21,7 @@
   <main>
     <header>
       <h1>Motions</h1>
-      <span>VRM 动作与任务编排台</span>
+      <span>寞寞 VRM 动作、三态神态与确定性任务编排台</span>
     </header>
     <div class="workspace">
       <div class="viewport" id="viewport" aria-label="直播间动作预览">
@@ -38,9 +38,15 @@
           </div>
         </div>
       </div>
-      <aside aria-label="动作控制">
-        <div class="mode-tabs" role="tablist" aria-label="工作台模式">
-          <button id="tab-legacy" type="button" role="tab" aria-selected="true" class="tab-active">单动作</button>
+      <aside aria-label="动作与模型控制">
+        <label for="model">角色模型</label>
+        <select id="model" disabled>
+          <option value="momo">寞寞精修正式版 (momo-aloof.vrm)</option>
+          <option value="baseline">原始基线对照 (placeholder.vrm)</option>
+        </select>
+
+        <div class="mode-tabs mt-sm" role="tablist" aria-label="工作台模式">
+          <button id="tab-legacy" type="button" role="tab" aria-selected="true" class="tab-active">单动作与神态</button>
           <button id="tab-orch" type="button" role="tab" aria-selected="false">任务编排</button>
         </div>
 
@@ -48,6 +54,34 @@
           <label for="action">动作</label>
           <select id="action" disabled></select>
           <p class="description" id="description"></p>
+
+          <div class="settings sub-grid">
+            <label>光照
+              <select id="lighting">
+                <option value="stream">普通直播灯光</option>
+                <option value="rain_night">雨夜冷窗光</option>
+              </select>
+            </label>
+            <label>眼部状态
+              <select id="eye-state">
+                <option value="daily">日常温柔·疏离</option>
+                <option value="gaze">同桌凝视</option>
+                <option value="anomaly">异常渐进</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="eye-tuning">
+            <label class="range-row" for="eye-intensity">
+              <span>神态/眼部强度</span>
+              <output id="eye-intensity-out">0.75</output>
+            </label>
+            <input id="eye-intensity" type="range" min="0" max="1" step="0.05" value="0.75">
+            <label class="check-row">
+              <input id="detached-smile" type="checkbox">
+              <span>嘴角微笑·眼部保持平静（笑眼分离）</span>
+            </label>
+          </div>
         </div>
 
         <div id="panel-orch" hidden>
@@ -99,14 +133,19 @@
           </label>
         </div>
 
-        <div class="settings">
+        <div class="settings mt-sm">
           <label>视角
             <select id="view">
               <option value="front">直播镜头</option>
+              <option value="desk_closeup">全屏同桌近景</option>
+              <option value="face_front">正脸眼部特写</option>
+              <option value="three_quarter">三分之四视角</option>
+              <option value="profile">侧面轮廓</option>
               <option value="desk">斜上方</option>
-              <option value="room">全身广角</option>
-              <option value="court">球场高仰角</option>
-              <option value="side">侧面检查</option>
+              <option value="full_body">全身比例</option>
+              <option value="room">书房全身广角</option>
+              <option value="court">球场/拳馆机位</option>
+              <option value="side">窗侧检查</option>
               <option value="top">俯视路径</option>
             </select>
           </label>
