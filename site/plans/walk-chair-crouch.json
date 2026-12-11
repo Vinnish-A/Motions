@@ -1,0 +1,55 @@
+{
+  "id": "walk_chair_and_crouch",
+  "title": "示例 2：全身绕障步行、下蹲起立与推拉挪椅入座 (Case A & C1 & C2)",
+  "version": 1,
+  "fixture": "study_room",
+  "root": {
+    "type": "sequence",
+    "nodeId": "ac_root",
+    "children": [
+      { "type": "skill", "nodeId": "ac_pause", "id": "pause_activity" },
+      { "type": "skill", "nodeId": "ac_put_pen", "id": "put_pen_if_held" },
+      { "type": "skill", "nodeId": "ac_clear_chair", "id": "clear_seat_space", "args": { "chair": "chair_01" } },
+      { "type": "skill", "nodeId": "ac_stand", "id": "stand_up" },
+      {
+        "type": "synchronize",
+        "nodeId": "ac_walk_with_gaze",
+        "join": "all",
+        "children": [
+          { "trackId": "walk1", "type": "skill", "nodeId": "ac_walk_out", "id": "walk_to", "args": { "target": [-0.90, 0, 0.35], "speed": 0.80 } },
+          {
+            "trackId": "gaze1",
+            "type": "skill",
+            "nodeId": "ac_look_win",
+            "id": "look_at",
+            "startWhen": { "delay": 0.20 },
+            "args": { "target": "window_01.handle" }
+          },
+          {
+            "trackId": "expr1",
+            "type": "skill",
+            "nodeId": "ac_face",
+            "id": "face_set",
+            "startWhen": { "delay": 0.15 },
+            "args": { "channel": "AU12", "weight": 0.26, "hold": 1.4 }
+          }
+        ]
+      },
+      { "type": "skill", "nodeId": "c2_crouch", "id": "crouch", "args": { "depth": 0.24 } },
+      { "type": "skill", "nodeId": "c2_rise", "id": "rise_from_crouch" },
+      { "type": "skill", "nodeId": "c1_walk_chair", "id": "walk_to", "args": { "target": "chair_push_stance" } },
+      { "type": "skill", "nodeId": "c1_turn_chair", "id": "turn_to", "args": { "target": "chair_01.back_grip" } },
+      { "type": "skill", "nodeId": "c1_look_chair", "id": "look_at", "args": { "target": "chair_01.back_grip" } },
+      { "type": "skill", "nodeId": "c1_reach_chair", "id": "reach", "args": { "object": "chair_01", "affordance": "back_grip", "hand": "R" } },
+      { "type": "skill", "nodeId": "c1_grasp_chair", "id": "grasp", "args": { "object": "chair_01", "affordance": "back_grip", "hand": "R" } },
+      { "type": "skill", "nodeId": "c1_move_chair", "id": "push_pull_chair", "args": { "chair": "chair_01", "hand": "R", "delta": [0.42, -0.06] } },
+      { "type": "skill", "nodeId": "c1_release_chair", "id": "release", "args": { "object": "chair_01", "hand": "R" } },
+      { "type": "skill", "nodeId": "c1_walk_new_seat", "id": "walk_to", "args": { "target": "seat_approach" } },
+      { "type": "skill", "nodeId": "c1_sit_new_seat", "id": "sit_down", "args": { "chair": "chair_01" } },
+      { "type": "skill", "nodeId": "c1_release_gaze", "id": "release_gaze" }
+    ]
+  },
+  "postconditions": [
+    { "op": "actor_posture_is", "posture": "seated" }
+  ]
+}

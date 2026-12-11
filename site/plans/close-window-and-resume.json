@@ -1,0 +1,98 @@
+{
+  "id": "close_window_and_resume",
+  "title": "示例 3 [核心端到端]：19 节点起身绕桌、边走边抬手关窗并返回继续写字 (Case B)",
+  "version": 1,
+  "fixture": "study_room",
+  "root": {
+    "type": "sequence",
+    "nodeId": "b_root",
+    "children": [
+      { "type": "skill", "nodeId": "C01_inspect_task", "id": "inspect_task", "args": { "target": "window_01" } },
+      {
+        "type": "if",
+        "nodeId": "check_initial_window",
+        "predicate": { "op": "window_closed", "object": "window_01" },
+        "then": { "type": "skill", "nodeId": "already_closed", "id": "report_already_satisfied" },
+        "else": {
+          "type": "sequence",
+          "nodeId": "active_close_branch",
+          "children": [
+            { "type": "skill", "nodeId": "C02_pause_activity", "id": "pause_activity" },
+            { "type": "skill", "nodeId": "C03_put_pen", "id": "put_pen_if_held" },
+            { "type": "skill", "nodeId": "C04_clear_seat_space", "id": "clear_seat_space", "args": { "chair": "chair_01" } },
+            { "type": "skill", "nodeId": "C05_stand_up", "id": "stand_up" },
+            { "type": "skill", "nodeId": "C06_turn_to_path", "id": "turn_to", "args": { "target": "window_stance" } },
+            {
+              "type": "synchronize",
+              "nodeId": "C07_C08_sync_walk_look_prereach",
+              "join": "all",
+              "children": [
+                {
+                  "trackId": "walk_window",
+                  "type": "skill",
+                  "nodeId": "C07_walk_to_window",
+                  "id": "walk_to",
+                  "args": { "target": "window_stance", "speed": 0.82 }
+                },
+                {
+                  "trackId": "look_handle",
+                  "type": "skill",
+                  "nodeId": "C08_look_at_handle",
+                  "id": "look_at",
+                  "startWhen": { "delay": 0.25 },
+                  "args": { "target": "window_01.handle" }
+                },
+                {
+                  "trackId": "pre_raise_hand",
+                  "type": "skill",
+                  "nodeId": "C10a_walk_pre_reach",
+                  "id": "prepare_reach",
+                  "startWhen": {
+                    "predicate": { "op": "distance_below", "target": "window_stance", "distanceM": 0.78 }
+                  },
+                  "args": { "object": "window_01", "affordance": "handle", "hand": "auto", "duration": 0.65 }
+                }
+              ]
+            },
+            { "type": "skill", "nodeId": "C09_inspect_reach", "id": "inspect_reach", "args": { "object": "window_01", "affordance": "handle", "hand": "auto" } },
+            {
+              "type": "if",
+              "nodeId": "skip_if_closed_midway",
+              "predicate": { "op": "not", "arg": { "op": "window_closed", "object": "window_01" } },
+              "then": {
+                "type": "sequence",
+                "nodeId": "C10_to_C13_manipulate",
+                "children": [
+                  { "type": "skill", "nodeId": "C10_reach", "id": "reach", "args": { "object": "window_01", "affordance": "handle", "hand": "auto" } },
+                  { "type": "skill", "nodeId": "C11_grasp", "id": "grasp", "args": { "object": "window_01", "affordance": "handle", "hand": "auto" } },
+                  { "type": "skill", "nodeId": "C12_rotate_joint", "id": "rotate_joint", "args": { "object": "window_01", "affordance": "handle", "hand": "auto" } },
+                  { "type": "skill", "nodeId": "C13_release", "id": "release", "args": { "object": "window_01", "hand": "auto" } }
+                ]
+              }
+            },
+            { "type": "skill", "nodeId": "C14_verify_window", "id": "verify_window", "args": { "object": "window_01" } },
+            { "type": "checkpoint", "nodeId": "cp_window_closed", "name": "window_closed_verified" },
+            { "type": "skill", "nodeId": "C15_turn_to_desk", "id": "turn_to", "args": { "target": "seat_approach" } },
+            {
+              "type": "synchronize",
+              "nodeId": "C16_walk_back_sync",
+              "join": "all",
+              "children": [
+                { "trackId": "walk_desk", "type": "skill", "nodeId": "C16_walk_to_seat", "id": "walk_to", "args": { "target": "seat_approach", "speed": 0.82 } },
+                { "trackId": "release_gaze_back", "type": "skill", "nodeId": "C16b_release_gaze", "id": "release_gaze", "startWhen": { "delay": 0.20 } }
+              ]
+            },
+            { "type": "skill", "nodeId": "C17_sit_down", "id": "sit_down", "args": { "chair": "chair_01" } },
+            { "type": "skill", "nodeId": "C18_take_pen", "id": "take_pen_if_required" },
+            { "type": "skill", "nodeId": "C19_resume_activity", "id": "resume_activity" }
+          ]
+        }
+      }
+    ]
+  },
+  "postconditions": [
+    { "op": "window_closed", "object": "window_01" },
+    { "op": "actor_posture_is", "posture": "seated" },
+    { "op": "not", "arg": { "op": "activity_paused" } }
+  ]
+}

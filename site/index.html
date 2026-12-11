@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Motions · VRM 动作台</title>
+  <title>Motions · VRM 动作与任务编排台</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./style.css">
   <script type="importmap">
@@ -21,7 +21,7 @@
   <main>
     <header>
       <h1>Motions</h1>
-      <span>VRM 动作台</span>
+      <span>VRM 动作与任务编排台</span>
     </header>
     <div class="workspace">
       <div class="viewport" id="viewport" aria-label="直播间动作预览">
@@ -39,17 +39,78 @@
         </div>
       </div>
       <aside aria-label="动作控制">
-        <label for="action">动作</label>
-        <select id="action" disabled></select>
-        <p class="description" id="description"></p>
+        <div class="mode-tabs" role="tablist" aria-label="工作台模式">
+          <button id="tab-legacy" type="button" role="tab" aria-selected="true" class="tab-active">单动作</button>
+          <button id="tab-orch" type="button" role="tab" aria-selected="false">任务编排</button>
+        </div>
+
+        <div id="panel-legacy">
+          <label for="action">动作</label>
+          <select id="action" disabled></select>
+          <p class="description" id="description"></p>
+        </div>
+
+        <div id="panel-orch" hidden>
+          <label for="fixture-select">实验场景 (Fixture)</label>
+          <div class="inline-row">
+            <select id="fixture-select"></select>
+            <button id="fixture-reset" type="button" title="重置场景与种子">重置</button>
+          </div>
+
+          <label for="plan-select" class="mt-sm">内置计划示例</label>
+          <select id="plan-select"></select>
+
+          <div class="dynamics-grid mt-sm" role="group" aria-label="动态强度与关节限位">
+            <label>动作速度 <span id="dyn-speed-val">1.0×</span>
+              <input id="dyn-speed" type="range" min="0.4" max="2.0" step="0.1" value="1.0">
+            </label>
+            <label>动作强度 <span id="dyn-intensity-val">1.0×</span>
+              <input id="dyn-intensity" type="range" min="0.3" max="1.6" step="0.1" value="1.0">
+            </label>
+            <label>肘部方向
+              <select id="dyn-elbow">
+                <option value="natural">自然垂展</option>
+                <option value="tucked">内收贴肋</option>
+                <option value="outward">外展抬肘</option>
+              </select>
+            </label>
+            <label>肩活动度上限
+              <select id="dyn-shoulder-max">
+                <option value="168">标准 (168°)</option>
+                <option value="115">半举限位 (115°)</option>
+                <option value="82">受限测试 (82°)</option>
+              </select>
+            </label>
+          </div>
+
+          <label for="plan-json" class="mt-sm">结构化 JSON 计划</label>
+          <textarea id="plan-json" rows="6" spellcheck="false"></textarea>
+
+          <div class="orch-actions">
+            <button id="plan-run" type="button" class="btn-accent">执行计划</button>
+            <button id="plan-validate" type="button">校验</button>
+            <button id="plan-cancel" type="button" disabled>取消</button>
+            <button id="plan-trace" type="button">导出记录</button>
+          </div>
+
+          <label class="checkbox-row">
+            <input id="debug-toggle" type="checkbox">
+            <span>显示路径 / 足底支撑锁 / 接触锚点</span>
+          </label>
+        </div>
+
         <div class="settings">
           <label>视角
             <select id="view">
               <option value="front">直播镜头</option>
               <option value="desk">斜上方</option>
+              <option value="room">全身广角</option>
+              <option value="court">球场高仰角</option>
+              <option value="side">侧面检查</option>
+              <option value="top">俯视路径</option>
             </select>
           </label>
-          <label>速度
+          <label>回放倍速
             <select id="speed">
               <option value="1">1×</option>
               <option value="0.5">0.5×</option>
@@ -57,15 +118,28 @@
             </select>
           </label>
         </div>
+
         <div class="controls">
           <button id="play" type="button" disabled>播放</button>
           <button id="pause" type="button" disabled>暂停</button>
           <button id="step" type="button" disabled>单帧</button>
         </div>
+
         <p id="status" role="status">正在加载 VRM…</p>
         <output id="time" aria-label="动作时间">0.00 s</output>
+
+        <section id="observed-section" hidden aria-labelledby="observed-heading">
+          <h2 id="observed-heading">实测状态与骨骼限位 (Observed)</h2>
+          <pre id="observed-readout" class="readout"></pre>
+        </section>
+
+        <section id="nodes-section" hidden aria-labelledby="nodes-heading">
+          <h2 id="nodes-heading">任务节点与中割阶段</h2>
+          <ol id="node-tree" class="node-list"></ol>
+        </section>
+
         <section aria-labelledby="events-heading">
-          <h2 id="events-heading">动作事件</h2>
+          <h2 id="events-heading">动作与语义事件</h2>
           <ol id="events"></ol>
         </section>
       </aside>

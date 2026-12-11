@@ -34,6 +34,14 @@ export function createPlayer(viewport) {
   setVolume(volume.value);
   return {
     play,
+    getVolumeFraction() {
+      return Number(volume.value) / 100;
+    },
+    setVolumeFractionDirect(fraction) {
+      const pct = Math.round(Math.max(0, Math.min(1, fraction)) * 100);
+      if (pct > 0) lastAudible = pct;
+      setVolume(pct);
+    },
     setPlaying(playing) {
       setButton(play, playing ? 'pause' : 'play', playing ? '暂停动作' : '播放动作');
     },

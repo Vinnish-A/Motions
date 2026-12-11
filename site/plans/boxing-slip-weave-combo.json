@@ -1,0 +1,44 @@
+{
+  "id": "boxing_slip_weave_combo",
+  "title": "示例 6 [搏击动力链]：正架抱架、左右侧闪 + U型潜闪摇闪 + 四连击重拳沙袋",
+  "version": 1,
+  "fixture": "study_room_boxing",
+  "dynamics": {
+    "speed": 1.0,
+    "intensity": 1.05
+  },
+  "root": {
+    "type": "sequence",
+    "nodeId": "bx_root",
+    "children": [
+      {
+        "type": "synchronize",
+        "nodeId": "bx_step_to_bag",
+        "join": "all",
+        "children": [
+          { "trackId": "walk_bag", "type": "skill", "nodeId": "bx_walk", "id": "walk_to", "args": { "target": "boxing_spot", "speed": 0.90 } },
+          { "trackId": "focus_eyes", "type": "skill", "nodeId": "bx_gaze", "id": "look_at", "startWhen": { "delay": 0.10 }, "args": { "target": "heavy_bag_01.head_zone" } },
+          { "trackId": "fierce_brow", "type": "skill", "nodeId": "bx_brow", "id": "face_set", "startWhen": { "delay": 0.15 }, "args": { "channel": "AU4", "weight": 0.35, "hold": 3.8 } }
+        ]
+      },
+      { "type": "skill", "nodeId": "bx_enter_guard", "id": "boxing_stance", "args": { "target": "heavy_bag_01.head_zone" } },
+
+      { "type": "skill", "nodeId": "bx_jab_1", "id": "boxing_punch", "speed": 1.15, "args": { "punch": "jab", "target": "heavy_bag_01" } },
+      { "type": "skill", "nodeId": "bx_slip_left", "id": "boxing_slip", "intensity": 1.15, "args": { "direction": "left", "stayLoaded": true } },
+      { "type": "skill", "nodeId": "bx_counter_cross", "id": "boxing_punch", "speed": 1.18, "intensity": 1.22, "args": { "punch": "cross", "target": "heavy_bag_01" } },
+
+      { "type": "skill", "nodeId": "bx_slip_right", "id": "boxing_slip", "intensity": 1.15, "args": { "direction": "right", "stayLoaded": true } },
+      { "type": "skill", "nodeId": "bx_weave_roll", "id": "boxing_weave", "intensity": 1.12, "args": { "direction": "right_to_left" } },
+
+      { "type": "skill", "nodeId": "bx_power_hook", "id": "boxing_punch", "speed": 1.15, "intensity": 1.28, "args": { "punch": "lead_hook", "target": "heavy_bag_01" } },
+      { "type": "skill", "nodeId": "bx_finisher_uppercut", "id": "boxing_punch", "speed": 1.12, "intensity": 1.25, "args": { "punch": "rear_uppercut", "target": "heavy_bag_01" } },
+
+      { "type": "skill", "nodeId": "bx_weave_exit", "id": "boxing_weave", "speed": 1.10, "args": { "direction": "left_to_right" } },
+      { "type": "skill", "nodeId": "bx_exit_guard", "id": "exit_combat_stance" }
+    ]
+  },
+  "postconditions": [
+    { "op": "bag_hit_count_at_least", "object": "heavy_bag_01", "minHits": 4 },
+    { "op": "actor_posture_is", "posture": "standing" }
+  ]
+}

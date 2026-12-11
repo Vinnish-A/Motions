@@ -1,0 +1,47 @@
+{
+  "id": "slider_and_compose",
+  "title": "示例 1：多通道并行表演 + 接触闭环拉音量滑块 (Case D1 & D2)",
+  "version": 1,
+  "fixture": "desk_stream",
+  "root": {
+    "type": "sequence",
+    "nodeId": "d_root",
+    "children": [
+      {
+        "type": "parallel",
+        "nodeId": "d2_write_nod_smile",
+        "join": "all",
+        "children": [
+          { "type": "skill", "nodeId": "d2_write", "id": "write", "args": { "duration": 1.1 } },
+          { "type": "skill", "nodeId": "d2_nod", "id": "nod", "args": { "double": true } },
+          { "type": "skill", "nodeId": "d2_smile", "id": "face_set", "args": { "channel": "AU12", "weight": 0.34, "hold": 0.9 } }
+        ]
+      },
+      { "type": "skill", "nodeId": "d1_s1_pause", "id": "pause_activity" },
+      {
+        "type": "parallel",
+        "nodeId": "d2_wave_while_holding_pen",
+        "join": "all",
+        "children": [
+          { "type": "skill", "nodeId": "d2_look_cam", "id": "look_at", "args": { "target": "camera", "duration": 0.45 } },
+          { "type": "skill", "nodeId": "d2_wave_L", "id": "wave", "args": { "hand": "L" } },
+          { "type": "skill", "nodeId": "d2_cheek", "id": "face_set", "args": { "channel": "AU6", "weight": 0.30, "hold": 1.0 } }
+        ]
+      },
+      { "type": "skill", "nodeId": "d1_s2_put_pen", "id": "put_pen_if_held" },
+      { "type": "skill", "nodeId": "d1_s3_brace", "id": "brace_desk", "args": { "hand": "L" } },
+      { "type": "skill", "nodeId": "d1_s4_reach", "id": "reach", "args": { "object": "slider_01", "affordance": "knob", "hand": "R" } },
+      { "type": "skill", "nodeId": "d1_s5_grasp", "id": "grasp", "args": { "object": "slider_01", "affordance": "knob", "hand": "R" } },
+      { "type": "skill", "nodeId": "d1_s6_drag", "id": "drag_slider", "args": { "object": "slider_01", "hand": "R", "targetValue": 1.0 } },
+      { "type": "skill", "nodeId": "d1_s7_release", "id": "release", "args": { "object": "slider_01", "hand": "R" } },
+      { "type": "skill", "nodeId": "d1_s8_unbrace", "id": "release_brace", "args": { "hand": "L" } },
+      { "type": "skill", "nodeId": "d1_s8b_take_pen", "id": "take_pen_if_required" },
+      { "type": "skill", "nodeId": "d1_s9_resume", "id": "resume_activity" }
+    ]
+  },
+  "postconditions": [
+    { "op": "slider_near", "object": "slider_01", "target": 1.0, "tolerance": 0.02 },
+    { "op": "pen_held", "expected": true },
+    { "op": "not", "arg": { "op": "activity_paused" } }
+  ]
+}

@@ -1,0 +1,76 @@
+{
+  "id": "joint_limits_and_dynamics",
+  "title": "示例 4：关节活动度限位、肘向骨骼控制与速度/强度对比",
+  "version": 1,
+  "fixture": "study_room",
+  "dynamics": {
+    "speed": 1.0,
+    "intensity": 1.0
+  },
+  "root": {
+    "type": "sequence",
+    "nodeId": "j_root",
+    "children": [
+      { "type": "skill", "nodeId": "j_pause", "id": "pause_activity" },
+      { "type": "skill", "nodeId": "j_put_pen", "id": "put_pen_if_held" },
+      { "type": "skill", "nodeId": "j_clear_chair", "id": "clear_seat_space" },
+      { "type": "skill", "nodeId": "j_stand", "id": "stand_up" },
+      { "type": "skill", "nodeId": "j_walk_center", "id": "walk_to", "args": { "target": [-0.88, 0, 0.25], "facing": 0.45 } },
+      {
+        "type": "skill",
+        "nodeId": "j_pose_restricted_shoulder",
+        "id": "pose_bones",
+        "speed": 0.9,
+        "args": {
+          "armL": { "elevationDeg": 145, "azimuthDeg": 35, "elbowFlexDeg": 38, "elbowBias": "outward" },
+          "armR": { "elevationDeg": 95, "azimuthDeg": 45, "elbowFlexDeg": 72, "elbowBias": "tucked" },
+          "jointLimits": { "shoulderMaxElevationDeg": 82, "wristMaxSwingDeg": 45 },
+          "hold": 0.75
+        }
+      },
+      {
+        "type": "skill",
+        "nodeId": "j_pose_full_rom_swivel",
+        "id": "pose_bones",
+        "speed": 1.15,
+        "args": {
+          "armL": { "elevationDeg": 136, "azimuthDeg": 40, "elbowFlexDeg": 42, "elbowBias": "outward", "elbowSwivelDeg": 32 },
+          "armR": { "elevationDeg": 110, "azimuthDeg": 52, "elbowFlexDeg": 85, "elbowBias": "inward", "elbowSwivelDeg": -24 },
+          "torso": { "pitchDeg": 8, "yawDeg": -10 },
+          "jointLimits": { "shoulderMaxElevationDeg": 162 },
+          "hold": 0.75
+        }
+      },
+      {
+        "type": "parallel",
+        "nodeId": "j_gentle_slow_gesture",
+        "speed": 0.65,
+        "intensity": 0.48,
+        "children": [
+          { "type": "skill", "nodeId": "j_wave_gentle", "id": "wave", "args": { "hand": "L", "elbowBias": "tucked" } },
+          { "type": "skill", "nodeId": "j_nod_gentle", "id": "nod", "args": { "double": false } },
+          { "type": "skill", "nodeId": "j_smile_gentle", "id": "face_set", "args": { "channel": "AU12", "weight": 0.32, "hold": 1.0 } }
+        ]
+      },
+      {
+        "type": "parallel",
+        "nodeId": "j_energetic_fast_gesture",
+        "speed": 1.55,
+        "intensity": 1.45,
+        "children": [
+          { "type": "skill", "nodeId": "j_wave_energetic", "id": "wave", "args": { "hand": "L", "elbowBias": "outward" } },
+          { "type": "skill", "nodeId": "j_nod_energetic", "id": "nod", "args": { "double": true } },
+          { "type": "skill", "nodeId": "j_smile_energetic", "id": "face_set", "args": { "channel": "AU12", "weight": 0.36, "hold": 1.0 } }
+        ]
+      },
+      { "type": "skill", "nodeId": "j_walk_back", "id": "walk_to", "speed": 1.15, "intensity": 1.15, "args": { "target": "seat_approach" } },
+      { "type": "skill", "nodeId": "j_sit", "id": "sit_down" },
+      { "type": "skill", "nodeId": "j_take_pen", "id": "take_pen_if_required" },
+      { "type": "skill", "nodeId": "j_resume", "id": "resume_activity" }
+    ]
+  },
+  "postconditions": [
+    { "op": "actor_posture_is", "posture": "seated" },
+    { "op": "joint_angle_within", "joint": "shoulderL", "metric": "elevationDeg", "minDeg": 0, "maxDeg": 168 }
+  ]
+}

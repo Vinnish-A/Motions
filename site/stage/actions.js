@@ -452,11 +452,11 @@ function flipPage(c, dir, q = 1) {
   c.P.lean.z += dir * -0.03 * c.env4(T(0.2), T(0.8), T(1.6), T(2.2));
   c.emit(T(0.7), 'pagelift', { dir }); c.emit(T(1.22), 'page', { dir }); c.emit(T(1.75), 'pageland', { dir });
 }
-def('page_turn', { dur: () => 2.6, run: (c) => flipPage(c, 1), end(c) { c.W.newPage(); } });
+def('page_turn', { dur: () => 2.6, run: (c) => flipPage(c, 1), end(c) { if (c.completed !== false) c.W.newPage(); } });
 def('page_back', { dur: () => 3.4, run(c) { flipPage(c, -1); c.P.lean.x += 0.05 * c.env4(2.0, 2.6, 3.0, 3.4); } });
 // the notebook under the hand cam: quicker turns (the diary goes back page after page), and her pen scratching lines out
 def('page_back_q', { dur: () => 1.55, run(c) { flipPage(c, -1, 1.9); } });
-def('page_turn_q', { dur: () => 1.4, run: (c) => flipPage(c, 1, 1.9), end(c) { c.W.newPage(); } });
+def('page_turn_q', { dur: () => 1.4, run: (c) => flipPage(c, 1, 1.9), end(c) { if (c.completed !== false) c.W.newPage(); } });
 // opts.path: [[a, b], ...] world points, one pair per line, left to right as she reads; opts.onK(i, k) as the scratch goes
 def('nb_cross', { pen: 'need', dur: (r, o) => 0.3 + (o?.path?.length || 1) * 0.6, run(c) {
   const path = c.opts.path || []; if (!path.length) return;
@@ -1610,6 +1610,7 @@ export class Performer {
   _stop(layer, completed) {
     const inst = this.layers[layer]; if (!inst) return;
     this.layers[layer] = null;
+    inst.ctx.completed = completed;
     try { inst.def.end?.(inst.ctx); } catch (e) { console.error(e); }
     if (!completed) { this.softUntil = this.time + 0.7; if (inst.then) inst.then.resolve?.({ name: inst.then.name, done: false }); }
     if (inst.resolve) inst.resolve({ name: inst.name, done: completed });
@@ -1707,11 +1708,13 @@ export class Performer {
       if (gz.left > 0) { this.typer.on = false; P.blink = false; P.fixate = 'lock'; this.rig.update(P, dt, { bodyDt: 0, headDt: 0 }); return; }
       gz.on = false; gz.done = true; this.emit('motion', { kind: 'freeze', phase: 'end', name: this.layers.body.name });
     }
-    this._fillBase(P);
     this.writePause = false; this.writeActive = false; this.forceWrite = false; this.hairPush = 0; this.mouthShape = null; this.mouthW = 0;
     const wasMuted = this.penMuted; this.penMuted = false;
+    if (this.basePoseHook) this.basePoseHook(P, dt);
+    else this._fillBase(P);
 
-    if (sp?.type === 'front') { this._front(P); }
+    if (this.orchestrationDriveHook) { this.orchestrationDriveHook(P, dt); }
+    else if (sp?.type === 'front') { this._front(P); }
     else if (sp?.type === 'pose') { sp.fill(P, dt); } // stage-driven pose (breakout)
     else {
       if (!this.layers.body) this._nextBody();
