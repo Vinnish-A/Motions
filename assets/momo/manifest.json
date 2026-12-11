@@ -1,0 +1,223 @@
+{
+  "schema_version": 1,
+  "description": "Byte-identical third-party VRM donors, stored as raw binary chunks because the upload connector rejected a whole-model request. Not runtime assets.",
+  "hash_format": "Git blob SHA-1: SHA1('blob '+decimal_byte_length+'\\0'+bytes)",
+  "models": [
+    {
+      "id": "perfect-sync-female",
+      "file": "VRoid_V110_Female_v1.1.3.vrm",
+      "source_repo": "hinzka/52blendshapes-for-VRoid-face",
+      "source_ref": "756f5abab7d2295ad5b5dbc2cd86972c388c48d2",
+      "source_path": "VRoid_V110_Female_v1.1.3.vrm",
+      "size": 23297820,
+      "sha": "53085d30d58266c54f04603d17d52707e68a3a78",
+      "license": "Author's README permission; third-party rights and VRoid terms apply",
+      "license_url": "https://github.com/hinzka/52blendshapes-for-VRoid-face/blob/756f5abab7d2295ad5b5dbc2cd86972c388c48d2/README.md",
+      "purpose": "Facial blendshape reference / transfer donor",
+      "source_url": "https://github.com/hinzka/52blendshapes-for-VRoid-face/blob/756f5abab7d2295ad5b5dbc2cd86972c388c48d2/VRoid_V110_Female_v1.1.3.vrm",
+      "parts": [
+        {
+          "path": "parts/perfect-sync-female/000.bin",
+          "size": 2097150,
+          "sha": "6722ebfec6dccccc868d6cb4c00d515325fa8e10"
+        },
+        {
+          "path": "parts/perfect-sync-female/001.bin",
+          "size": 2097150,
+          "sha": "0b6950905b4b85f75b38fb683f272ae29da8209b"
+        },
+        {
+          "path": "parts/perfect-sync-female/002.bin",
+          "size": 2097150,
+          "sha": "8c29c4da671d38a8d03a7b4167c95680c51e3e49"
+        },
+        {
+          "path": "parts/perfect-sync-female/003.bin",
+          "size": 2097150,
+          "sha": "9315feb41057fb1383cb85cd1060cc6c3bb5d8a4"
+        },
+        {
+          "path": "parts/perfect-sync-female/004.bin",
+          "size": 2097150,
+          "sha": "0aa9928ef76d4597cfc4dab5b74e238ed1fa3e32"
+        },
+        {
+          "path": "parts/perfect-sync-female/005.bin",
+          "size": 2097150,
+          "sha": "21c6c5984184226745d8b5c67fad2aa50de52417"
+        },
+        {
+          "path": "parts/perfect-sync-female/006.bin",
+          "size": 2097150,
+          "sha": "bab68379fcd69cc722f5be3c42e8fce88a307214"
+        },
+        {
+          "path": "parts/perfect-sync-female/007.bin",
+          "size": 2097150,
+          "sha": "0141e7686443978dd58e5ccc71a0dd92717f75ef"
+        },
+        {
+          "path": "parts/perfect-sync-female/008.bin",
+          "size": 2097150,
+          "sha": "f3e3a086097f67c513f5e9f0df74fdc5fac38502"
+        },
+        {
+          "path": "parts/perfect-sync-female/009.bin",
+          "size": 2097150,
+          "sha": "7d9a88d1cfb1db7a728e4d08fd9520aa3d7dae46"
+        },
+        {
+          "path": "parts/perfect-sync-female/010.bin",
+          "size": 2097150,
+          "sha": "18eff5bae9aaf039b2b50d2a96b43ca297384528"
+        },
+        {
+          "path": "parts/perfect-sync-female/011.bin",
+          "size": 229170,
+          "sha": "58f8fe8cb84ff88216aec536cc4486eba76b80b8"
+        }
+      ]
+    },
+    {
+      "id": "sendagaya-shino",
+      "file": "Sendagaya_Shino.vrm",
+      "source_repo": "madjin/vrm-samples",
+      "source_ref": "e16eb187100149a315ad92c3c9968f1d5baa6c7d",
+      "source_path": "vroid/beta/Sendagaya_Shino.vrm",
+      "size": 15074328,
+      "sha": "91f7c9e9ec990efb9de305e4c1d0e32a46498830",
+      "license": "CC0 1.0 (official VRoid sample; verify extracted third-party additions separately)",
+      "license_url": "https://vroid.pixiv.help/hc/en-us/articles/360013482714-Sendagaya-Shino",
+      "purpose": "Hair mesh, hair physics and shading reference",
+      "source_url": "https://github.com/madjin/vrm-samples/blob/e16eb187100149a315ad92c3c9968f1d5baa6c7d/vroid/beta/Sendagaya_Shino.vrm",
+      "parts": [
+        {
+          "path": "parts/sendagaya-shino/000.bin",
+          "size": 2097150,
+          "sha": "71a0c44907f2d2868b510ac87931cc4b1c9d309c"
+        },
+        {
+          "path": "parts/sendagaya-shino/001.bin",
+          "size": 2097150,
+          "sha": "f23c588ce9b4f525bd4f2a7fea8be8fafd08229c"
+        },
+        {
+          "path": "parts/sendagaya-shino/002.bin",
+          "size": 2097150,
+          "sha": "0c24530990efdc49989aa9b4f85f92af0c0ce43f"
+        },
+        {
+          "path": "parts/sendagaya-shino/003.bin",
+          "size": 2097150,
+          "sha": "66c36eed6c8a4a59745ab2e1acaab1683e4a6ba1"
+        },
+        {
+          "path": "parts/sendagaya-shino/004.bin",
+          "size": 2097150,
+          "sha": "8c832f921833b889997bc0571bc94467a12e1944"
+        },
+        {
+          "path": "parts/sendagaya-shino/005.bin",
+          "size": 2097150,
+          "sha": "b279582903f20a7ffcdb55c25976bafdb3c34e10"
+        },
+        {
+          "path": "parts/sendagaya-shino/006.bin",
+          "size": 2097150,
+          "sha": "53cfdebe9081356d6324393ce47862a2e1f13fc5"
+        },
+        {
+          "path": "parts/sendagaya-shino/007.bin",
+          "size": 394278,
+          "sha": "d84e2bfe730ce24ccf20de496078f23bf6aa6b89"
+        }
+      ]
+    },
+    {
+      "id": "hair-sample-female",
+      "file": "HairSample_Female.vrm",
+      "source_repo": "madjin/vrm-samples",
+      "source_ref": "e16eb187100149a315ad92c3c9968f1d5baa6c7d",
+      "source_path": "vroid/beta/HairSample_Female.vrm",
+      "size": 17518216,
+      "sha": "0e5235f9a7972fbcbceb74960479b208c27a8707",
+      "license": "CC0 1.0 (official VRoid beta sample)",
+      "license_url": "https://vroid.pixiv.help/hc/en-us/articles/4402614652569",
+      "purpose": "Hair construction, spring bones and texture reference",
+      "source_url": "https://github.com/madjin/vrm-samples/blob/e16eb187100149a315ad92c3c9968f1d5baa6c7d/vroid/beta/HairSample_Female.vrm",
+      "parts": [
+        {
+          "path": "parts/hair-sample-female/000.bin",
+          "size": 2097150,
+          "sha": "1df74f1c06e1d360bdc6cad639f46fbd10ae2102"
+        },
+        {
+          "path": "parts/hair-sample-female/001.bin",
+          "size": 2097150,
+          "sha": "4ce511c79b44651d2cdc433759000c710a402cd8"
+        },
+        {
+          "path": "parts/hair-sample-female/002.bin",
+          "size": 2097150,
+          "sha": "05da484c51d88fdb4715fd8aa4888fab74f9d215"
+        },
+        {
+          "path": "parts/hair-sample-female/003.bin",
+          "size": 2097150,
+          "sha": "7a98afea123c44e580245ce387c6395cca63a48c"
+        },
+        {
+          "path": "parts/hair-sample-female/004.bin",
+          "size": 2097150,
+          "sha": "f1a29dadf218697df5a485130384035ce6affd6e"
+        },
+        {
+          "path": "parts/hair-sample-female/005.bin",
+          "size": 2097150,
+          "sha": "656eb598efe8b7b01ab525b04f9150c89401cec9"
+        },
+        {
+          "path": "parts/hair-sample-female/006.bin",
+          "size": 2097150,
+          "sha": "75e8c7e77eaad35d86dac264393d0629061b3c10"
+        },
+        {
+          "path": "parts/hair-sample-female/007.bin",
+          "size": 2097150,
+          "sha": "60a737fb45745aa89fd890f472503ad8b2eac14c"
+        },
+        {
+          "path": "parts/hair-sample-female/008.bin",
+          "size": 741016,
+          "sha": "5d42c5d2c4e8c90c9eeafca37c9b8bcde66c51e1"
+        }
+      ]
+    }
+  ],
+  "pending": [
+    {
+      "id": "ao-casual-fashion",
+      "url": "https://booth.pm/en/items/5658696",
+      "status": "requires_booth_login",
+      "notes": "Free exported VRMs and custom-item clothing; review upstream terms before redistributing raw source files; paid editable .vroid is excluded."
+    },
+    {
+      "id": "pris-textures",
+      "url": "https://booth.pm/en/items/1257996",
+      "status": "requires_booth_login",
+      "notes": "CC0 pupil and hair PNG/PSD."
+    },
+    {
+      "id": "stacey-clothing-shadows",
+      "url": "https://booth.pm/en/items/3932403",
+      "status": "requires_booth_login",
+      "notes": "CC0Material.zip; preview character excluded."
+    },
+    {
+      "id": "beta-hair-textures",
+      "url": "https://booth.pm/en/items/8172214",
+      "status": "requires_booth_login",
+      "notes": "beta_Hair.zip, CC0; PSD/PNG and presets."
+    }
+  ]
+}
