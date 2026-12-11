@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Motions · VRM 动作台</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./style.css">
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.js",
+        "three/addons/": "./vendor/three/addons/",
+        "@pixiv/three-vrm": "./vendor/three-vrm/three-vrm.module.js"
+      }
+    }
+  </script>
+  <script type="module" src="./preview.js"></script>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Motions</h1>
+      <span>VRM 动作台</span>
+    </header>
+    <div class="workspace">
+      <div class="viewport" id="viewport" aria-label="角色动作预览"></div>
+      <aside aria-label="动作控制">
+        <label for="action">动作</label>
+        <select id="action" disabled></select>
+        <p class="description" id="description"></p>
+        <div class="settings">
+          <label>视角
+            <select id="view">
+              <option value="front">正面</option>
+              <option value="desk">斜上方</option>
+            </select>
+          </label>
+          <label>速度
+            <select id="speed">
+              <option value="1">1×</option>
+              <option value="0.5">0.5×</option>
+              <option value="0.25">0.25×</option>
+            </select>
+          </label>
+        </div>
+        <div class="controls">
+          <button id="play" type="button" disabled>播放</button>
+          <button id="pause" type="button" disabled>暂停</button>
+          <button id="step" type="button" disabled>单帧</button>
+        </div>
+        <p id="status" role="status">正在加载 VRM…</p>
+        <output id="time" aria-label="动作时间">0.00 s</output>
+        <section aria-labelledby="events-heading">
+          <h2 id="events-heading">动作事件</h2>
+          <ol id="events"></ol>
+        </section>
+      </aside>
+    </div>
+  </main>
+</body>
+</html>

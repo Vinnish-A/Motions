@@ -1,0 +1,1627 @@
+// rig.js: the 3D girl. Model loading, pose application (IK arms, gaze, eyes, fingers),
+// blink, breathing, micro-motion, the pen / mug props and contact events.
+// Higher-level behaviour (what she does) lives in actions.js; stage.js owns the camera and page.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { VRMLoaderPlugin, VRMUtils, VRMSpringBoneCollider, VRMSpringBoneColliderShapeCapsule } from '@pixiv/three-vrm';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const V3 = THREE.Vector3, Q = THREE.Quaternion;
+const LN2x2 = 1.3862944;
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+export const TAU = Math.PI * 2;
+
+// ---------- seeded randomness ----------
+export function makeRng(seed) {
+  let s = (seed >>> 0) || 0x9e3779b9;
+  const r = () => { s |= 0; s = (s + 0x6d2b79f5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  r.range = (a, b) => a + (b - a) * r();
+  r.int = (a, b) => Math.floor(a + (b - a + 1) * r());
+  r.pick = (arr) => arr[Math.floor(r() * arr.length)];
+  r.chance = (p) => r() < p;
+  r.sign = () => (r() < 0.5 ? -1 : 1);
+  // log-normal-ish interval: mostly near m, sometimes much longer
+  r.interval = (a, b) => a + (b - a) * Math.pow(r(), 1.6);
+  return r;
+}
+
+// ---------- critically damped springs (exact, any dt) ----------
+export class S1 {
+  constructor(x = 0) { this.x = x; this.v = 0; }
+  to(g, hl, dt) {
+    if (!(hl > 1e-4)) { this.x = g; this.v = 0; return this.x; }
+    const y = LN2x2 / hl, j0 = this.x - g, j1 = this.v + j0 * y, e = Math.exp(-y * dt);
+    this.x = e * (j0 + j1 * dt) + g; this.v = e * (this.v - j1 * y * dt); return this.x;
+  }
+  snap(g) { this.x = g; this.v = 0; }
+}
+export class S3 {
+  constructor(v) { this.x = v ? v.clone() : new V3(); this.v = new V3(); }
+  to(g, hl, dt) {
+    if (!(hl > 1e-4)) { this.x.copy(g); this.v.set(0, 0, 0); return this.x; }
+    const y = LN2x2 / hl, e = Math.exp(-y * dt);
+    for (const k of ['x', 'y', 'z']) {
+      const j0 = this.x[k] - g[k], j1 = this.v[k] + j0 * y;
+      this.x[k] = e * (j0 + j1 * dt) + g[k]; this.v[k] = e * (this.v[k] - j1 * y * dt);
+    }
+    return this.x;
+  }
+  snap(g) { this.x.copy(g); this.v.set(0, 0, 0); }
+}
+
+// ---------- easing ----------
+export const ease = {
+  lin: (t) => t,
+  sine: (t) => 0.5 - 0.5 * Math.cos(Math.PI * clamp(t, 0, 1)),
+  out: (t) => { t = clamp(t, 0, 1); return 1 - (1 - t) * (1 - t) * (1 - t); },
+  in: (t) => { t = clamp(t, 0, 1); return t * t * t; },
+  in2: (t) => { t = clamp(t, 0, 1); return t * t; },
+  out2: (t) => { t = clamp(t, 0, 1); return 1 - (1 - t) * (1 - t); },
+  io: (t) => { t = clamp(t, 0, 1); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; },
+  smoother: (t) => { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); },
+  // asymmetric: quick departure, long settle (how hands actually reach)
+  reach: (t) => { t = clamp(t, 0, 1); const a = 1 - Math.pow(1 - t, 2.6); return a * a * (3 - 2 * a) * 0.35 + a * 0.65; },
+};
+
+// ---------- pose description (targets) ----------
+const AX = { f: 0, p: 1, t: 2, pen: 3 };
+function makeHand(side) {
+  const s = side === 'L' ? 1 : -1;
+  return {
+    pos: new V3(0.1 * s, 1.03, 0.3), eff: 'wrist',
+    a1: 'f', d1: new V3(0, 0, 1), a2: 'p', d2: new V3(0, -1, 0),
+    pole: new V3(0.55 * s, -0.55, -0.6),
+    grip: 'relaxed', grip2: null, gmix: 0, fingers: null, // fingers: optional per-finger curl offsets [5]
+    hl: 0, // per-frame half-life override for the wrist spring (0 = default)
+  };
+}
+export function makePose() {
+  return {
+    hip: new V3(), lean: new V3(), head: new V3(),
+    gaze: new V3(0.0, 1.02, 0.34), headFollow: 0.72, eyesFree: true, fixate: 'auto',
+    shL: new THREE.Vector2(), shR: new THREE.Vector2(),
+    R: makeHand('R'), L: makeHand('L'),
+    expr: { happy: 0, relaxed: 0, sad: 0, surprised: 0, angry: 0 }, lid: 0, mouth: 0,
+    breath: 1, noise: 1, blink: true,
+    penHeld: 1, mugHeld: 0, page: -1, pageDir: 1,
+    phoneHeld: 0, phoneMix: 0, // phone: 0 on the desk .. 1 in the left hand; mix: 0 pinched by the edges .. 1 lying in the palm
+    hl: { body: 0.32, head: 0.2, hand: 0.13, finger: 0.07, sh: 0.2, expr: 0.25, pole: 0.3 },
+    still: 0, // 0..1, kills micro-noise and secondary motion (stare)
+  };
+}
+export function copyPose(d, s) {
+  d.hip.copy(s.hip); d.lean.copy(s.lean); d.head.copy(s.head); d.gaze.copy(s.gaze);
+  d.headFollow = s.headFollow; d.eyesFree = s.eyesFree; d.fixate = s.fixate;
+  d.shL.copy(s.shL); d.shR.copy(s.shR);
+  for (const k of ['R', 'L']) {
+    const a = d[k], b = s[k];
+    a.pos.copy(b.pos); a.eff = b.eff; a.a1 = b.a1; a.d1.copy(b.d1); a.a2 = b.a2; a.d2.copy(b.d2); a.pole.copy(b.pole);
+    a.grip = b.grip; a.grip2 = b.grip2; a.gmix = b.gmix; a.fingers = b.fingers ? b.fingers.slice() : null; a.hl = b.hl;
+  }
+  for (const k in s.expr) d.expr[k] = s.expr[k];
+  d.lid = s.lid; d.mouth = s.mouth; d.breath = s.breath; d.noise = s.noise; d.blink = s.blink;
+  d.penHeld = s.penHeld; d.mugHeld = s.mugHeld; d.page = s.page; d.pageDir = s.pageDir; d.phoneHeld = s.phoneHeld; d.phoneMix = s.phoneMix;
+  Object.assign(d.hl, s.hl); d.still = s.still;
+  return d;
+}
+
+// finger curl presets: [thumb, index, middle, ring, little] x [proximal, intermediate, distal]; thumb also gets opposition.
+export const GRIPS = {
+  relaxed: { th: [0.30, 0.25, 0.15], op: 0.25, f: [[0.22, 0.32, 0.18], [0.30, 0.42, 0.24], [0.38, 0.48, 0.28], [0.46, 0.52, 0.30]] },
+  pen:     { th: [0.45, 0.40, 0.35], op: 0.65, f: [[0.72, 0.85, 0.45], [1.15, 1.15, 0.60], [1.45, 1.35, 0.80], [1.50, 1.40, 0.80]] },
+  penrest: { th: [0.35, 0.30, 0.25], op: 0.45, f: [[0.50, 0.65, 0.35], [0.80, 0.85, 0.40], [1.00, 0.95, 0.50], [1.10, 1.00, 0.50]] },
+  mug:     { th: [0.25, 0.15, 0.10], op: 0.70, f: [[0.85, 0.75, 0.45], [0.95, 0.85, 0.50], [1.00, 0.85, 0.50], [1.05, 0.85, 0.50]] },
+  hook:    { th: [0.55, 0.45, 0.30], op: 0.35, f: [[0.25, 1.45, 1.05], [0.22, 1.50, 1.05], [0.28, 1.45, 1.00], [0.34, 1.35, 0.95]] }, // fingers hooked over an edge (breakout)
+  flat:    { th: [0.10, 0.05, 0.05], op: 0.05, f: [[0.06, 0.06, 0.04], [0.06, 0.06, 0.04], [0.08, 0.06, 0.04], [0.10, 0.08, 0.05]] },
+  rest:    { th: [0.38, 0.35, 0.25], op: 0.55, f: [[0.22, 0.32, 0.18], [0.28, 0.36, 0.20], [0.34, 0.40, 0.22], [0.40, 0.44, 0.24]] },
+  type:    { th: [0.30, 0.20, 0.15], op: 0.20, f: [[0.45, 0.55, 0.30], [0.50, 0.60, 0.32], [0.52, 0.60, 0.32], [0.55, 0.60, 0.32]] },
+  fist:    { th: [0.55, 0.55, 0.50], op: 0.75, f: [[1.45, 1.55, 0.95], [1.50, 1.60, 0.95], [1.50, 1.60, 0.95], [1.45, 1.55, 0.90]] },
+  loose:   { th: [0.30, 0.30, 0.20], op: 0.20, f: [[0.35, 0.45, 0.25], [0.42, 0.52, 0.30], [0.50, 0.58, 0.32], [0.56, 0.60, 0.34]] },
+  point:   { th: [0.50, 0.50, 0.40], op: 0.70, f: [[0.05, 0.05, 0.02], [1.40, 1.50, 0.90], [1.45, 1.55, 0.90], [1.40, 1.50, 0.85]] },
+  heart:   { th: [0.15, 0.35, 0.40], op: 0.95, f: [[0.95, 0.80, 0.45], [1.45, 1.55, 0.90], [1.45, 1.55, 0.90], [1.40, 1.50, 0.85]] },
+  wave:    { th: [0.15, 0.10, 0.05], op: 0.10, f: [[0.05, 0.06, 0.03], [0.04, 0.05, 0.03], [0.08, 0.08, 0.04], [0.12, 0.10, 0.05]] },
+  thumb:   { th: [-0.10, -0.05, 0.0], op: 0.05, f: [[1.45, 1.55, 0.95], [1.50, 1.60, 0.95], [1.50, 1.60, 0.95], [1.45, 1.55, 0.90]] },
+  pinch:   { th: [0.35, 0.40, 0.35], op: 0.80, f: [[0.70, 0.80, 0.45], [0.75, 0.80, 0.40], [0.90, 0.85, 0.45], [1.00, 0.90, 0.45]] },
+  phone:   { th: [0.12, 0.10, 0.06], op: 0.62, f: [[0.42, 1.20, 0.62], [0.48, 1.26, 0.64], [0.56, 1.26, 0.62], [0.66, 1.20, 0.58]] }, // phone in the palm, fingers round the far edge, thumb over the screen
+  splay:   { th: [-0.05, -0.05, 0.0], op: 0.0, f: [[-0.08, 0.0, 0.0], [-0.06, 0.0, 0.0], [-0.04, 0.0, 0.0], [0.0, 0.02, 0.0]] }, // let go, fingers flung open
+};
+const FINGERS = ['Index', 'Middle', 'Ring', 'Little'];
+const SEGS = ['Proximal', 'Intermediate', 'Distal'];
+const THUMB = ['ThumbMetacarpal', 'ThumbProximal', 'ThumbDistal'];
+
+// ---------- toon prop materials ----------
+let _grad = null;
+function gradientMap() {
+  if (_grad) return _grad;
+  const d = new Uint8Array([90, 90, 90, 255, 200, 200, 200, 255, 255, 255, 255, 255]);
+  _grad = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat); _grad.minFilter = _grad.magFilter = THREE.NearestFilter; _grad.needsUpdate = true;
+  return _grad;
+}
+export function toon(color, extra = {}) { return new THREE.MeshToonMaterial({ color, gradientMap: gradientMap(), ...extra }); }
+function outlineOf(mesh, w = 0.0012) {
+  const m = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial({ color: 0x1c1418, side: THREE.BackSide }));
+  m.position.copy(mesh.position); m.quaternion.copy(mesh.quaternion); m.scale.copy(mesh.scale); m.userData.outline = w; // same placement as its mesh
+  // inflate along normals in the vertex shader
+  m.material.onBeforeCompile = (sh) => {
+    sh.uniforms.ow = { value: w };
+    sh.vertexShader = 'uniform float ow;\n' + sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normal * ow;');
+  };
+  return m;
+}
+
+// ---------- the rig ----------
+export async function loadRig(url, scene, cfg, rng) {
+  const loader = new GLTFLoader(); loader.register((p) => new VRMLoaderPlugin(p));
+  const gltf = await loader.loadAsync(url);
+  const vrm = gltf.userData.vrm;
+  VRMUtils.removeUnnecessaryVertices(gltf.scene);
+  VRMUtils.combineSkeletons(gltf.scene);
+  vrm.scene.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+  scene.add(vrm.scene);
+  return new Rig(vrm, scene, cfg, rng);
+}
+
+export class Rig {
+  constructor(vrm, scene, cfg, rng) {
+    this.vrm = vrm; this.scene = scene; this.cfg = cfg; this.rng = rng;
+    this.listeners = {};
+    const H = vrm.humanoid;
+    this.nb = (n) => H.getNormalizedBoneNode(n);
+    this.root = H.normalizedHumanBonesRoot;
+    vrm.lookAt.autoUpdate = false; // eyes are driven directly
+    this.vrm.update(0); this.root.updateMatrixWorld(true);
+    const wp = (n) => this.nb(n).getWorldPosition(new V3());
+    this.rest = {};
+    for (const n of ['hips', 'spine', 'chest', 'upperChest', 'neck', 'head', 'leftEye', 'rightEye', 'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm', 'leftHand', 'rightHand']) this.rest[n] = wp(n);
+    this.hipRest = this.nb('hips').position.clone();
+    this.lenU = this.rest.leftLowerArm.distanceTo(this.rest.leftUpperArm);
+    this.lenL = this.rest.leftHand.distanceTo(this.rest.leftLowerArm);
+    this._irisOffsets();
+    this._initMaterials();
+    this._initMorphs();
+    this._initColliders();
+    this._weldMidline();
+
+    // smoothed state
+    const p = makePose();
+    this.target = makePose();
+    this.s = {
+      hip: new S3(), lean: new S3(), head: new S3(), shL: new S3(), shR: new S3(),
+      R: this._handState('R'), L: this._handState('L'),
+      expr: {}, lid: new S1(), mouth: new S1(),
+      hy: new S1(), hp: new S1(), hr: new S1(), // head local yaw/pitch/roll (relative to upper chest)
+      ey: new S1(), ep: new S1(), // eye yaw/pitch
+      gazeHead: new S3(p.gaze),
+    };
+    for (const k of ['happy', 'relaxed', 'sad', 'surprised', 'angry']) this.s.expr[k] = new S1();
+    this.time = 0;
+    this.frozen = false; this.paused = false;
+    // uncanny(): eye offsets [Lyaw, Lpitch, Ryaw, Rpitch], right-eye lag (s), no blinking, neck roll (rad),
+    // breath held, left-hand claw (0..1), one finger bent the wrong way
+    this.unc = { eyeOff: [0, 0, 0, 0], lag: 0, noBlink: false, neck: 0, noBreath: false, claw: 0, wrong: false, heldB: null };
+    this.eyR = { y: 0, p: 0 };
+    // blink
+    this.blink = { next: 1.2 + rng() * 2, t: -1, dbl: false, off: 0, wL: 0, wR: 0, cooldown: 0 };
+    // breath
+    this.br = { ph: rng(), per: 4.2, amp: 1, val: 0, sigh: 0 };
+    // micro noise
+    this.noiseCh = {};
+    for (const k of ['ly', 'lr', 'lp', 'hy', 'hp', 'hr', 'hx', 'sh']) {
+      this.noiseCh[k] = [0, 1, 2].map(() => ({ f: 0.05 + rng() * 0.35, ph: rng() * TAU, a: 0.4 + rng() * 0.6 }));
+    }
+    // fixation (saccades)
+    this.fix = { p: p.gaze.clone(), t: 0, next: 0.3, pending: -1, micro: new V3() };
+    // contacts
+    this.penOn = false; this.penMute = false;
+    this.mugOnDesk = true;
+    this.phoneFall = null; this.phoneGlow = 0; this.phoneState = 'rest'; // rest (the drawn one shows) | held | fall | down (3D, face down)
+    this._tmp = { v: new V3(), v2: new V3(), v3: new V3(), q: new Q(), q2: new Q(), q3: new Q(), m: new THREE.Matrix4(), e: new THREE.Euler() };
+    this._buildProps();
+    copyPose(this.target, p);
+  }
+
+  on(evt, fn) { (this.listeners[evt] ||= new Set()).add(fn); return () => this.listeners[evt].delete(fn); }
+  emit(evt, payload) { for (const fn of [...(this.listeners[evt] || [])]) { try { fn(payload); } catch (e) { console.error('[rig]', evt, e); } } }
+
+  _handState(side) {
+    const h = makeHand(side);
+    return { wrist: new S3(h.pos), q: new Q(), pole: new S3(h.pole), curls: new Float32Array(16), cs: Array.from({ length: 16 }, () => new S1()) };
+  }
+
+  // centroid of each iris in its eye bone frame, so eyeScreenPos() lands on the visible iris
+  _irisOffsets() {
+    this.irisLocal = { left: new V3(0, 0, 0.02), right: new V3(0, 0, 0.02) };
+    let iris = null;
+    this.vrm.scene.traverse((o) => { if (o.isMesh && /EyeIris/.test(o.material?.name || '')) iris = o; });
+    if (!iris) return;
+    this.irisMesh = iris;
+    const pos = iris.geometry.attributes.position, idx = iris.geometry.index;
+    const used = new Set(idx ? idx.array : [...Array(pos.count).keys()]);
+    const acc = { left: new V3(), right: new V3() }, n = { left: 0, right: 0 };
+    for (const i of used) { const x = pos.getX(i); const k = x > 0 ? 'left' : 'right'; acc[k].x += x; acc[k].y += pos.getY(i); acc[k].z += pos.getZ(i); n[k]++; }
+    for (const k of ['left', 'right']) if (n[k]) { acc[k].divideScalar(n[k]); this.irisLocal[k] = acc[k].sub(this.rest[k + 'Eye']); }
+  }
+
+  _initMaterials() {
+    this.mats = {};
+    this.vrm.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      const ms = Array.isArray(o.material) ? o.material : [o.material];
+      for (const m of ms) { if (/EyeIris/.test(m.name) && !/Outline/.test(m.name)) this.mats.iris = m; if (/EyeHighlight/.test(m.name)) { this.mats.highlight = m; this.highlightMesh = o; } }
+    });
+    this.irisTex0 = this.mats.iris ? { map: this.mats.iris.map, shade: this.mats.iris.shadeMultiplyTexture } : null;
+    // toon terminator on the nose: with the default hard ramp a few nose triangles flip to "lit" while the
+    // rest of the face is in shade, which reads as a white smear in the close shot. A softer, lit-biased
+    // ramp on the face skin keeps the face one tone.
+    this.vrm.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
+        if (m.name === 'Face_00_SKIN' && m.uniforms) { m.uniforms.shadingToonyFactor.value = 0.45; m.uniforms.shadingShiftFactor.value = -0.32; }
+        // the paper-white T-shirt outshone the dim room: a washed grey-white instead
+        if (/^Tops/.test(m.name) && m.uniforms && !/Outline/.test(m.name)) { m.uniforms.litFactor.value.multiplyScalar(0.8); m.uniforms.shadeColorFactor.value.multiplyScalar(0.72); }
+      }
+    });
+  }
+
+  // ---------- raw blendshapes (VRoid Fcl_*) on top of the VRM expressions ----------
+  _initMorphs() {
+    this.morphPrims = []; this.morphIdx = {}; this.morphX = {}; this.morphBound = new Set(); this.restMouth = 0.24;
+    this.vrm.scene.traverse((o) => { if (o.isMesh && o.morphTargetDictionary && o.morphTargetInfluences) this.morphPrims.push(o); });
+    const d0 = this.morphPrims[0]?.morphTargetDictionary || {};
+    for (const k of Object.keys(d0)) { const short = k.replace(/^.*\./, ''); this.morphIdx[short] = d0[k]; }
+    // which indices the expression manager rewrites every frame (those are max-ed, the rest are set)
+    const em = this.vrm.expressionManager;
+    for (const ex of em?.expressions || []) for (const b of ex.binds || []) if (b.index != null) this.morphBound.add(b.index);
+  }
+  // setMorph('Fcl_EYE_Spread', 0.4); weight 0 removes it
+  setMorph(name, w) {
+    const i = this.morphIdx[name]; if (i == null) return;
+    if (w > 0) this.morphX[name] = w;
+    else if (name in this.morphX) { delete this.morphX[name]; if (!this.morphBound.has(i)) for (const m of this.morphPrims) m.morphTargetInfluences[i] = 0; }
+  }
+  // vrm.update, with the springs integrated in steps of at most 1/60 s: a long frame (a slow machine, a big head move)
+  // no longer kicks the hair in one go
+  _vrmUpdate(dt) {
+    const v = this.vrm, sb = v.springBoneManager;
+    this._hairAir(dt);
+    if (!sb || dt <= 1 / 50) { v.update(dt); return; }
+    v.humanoid.update(); v.lookAt?.update(dt); v.expressionManager?.update(); v.nodeConstraintManager?.update();
+    const n = Math.min(6, Math.ceil(dt * 60)); for (let i = 0; i < n; i++) sb.update(dt / n);
+    v.materials?.forEach((m) => m.update?.(dt));
+  }
+  _applyMorphs() {
+    for (const name in this.morphX) {
+      const i = this.morphIdx[name], w = this.morphX[name], bound = this.morphBound.has(i);
+      for (const m of this.morphPrims) m.morphTargetInfluences[i] = bound ? Math.max(m.morphTargetInfluences[i], w) : w;
+    }
+    // the resting mouth: VRoid's neutral mouth is a little smile, so at rest the corners are drawn level (quiet
+    // concentration). It gives way to any smile, speech or mouth shape the stage asks for.
+    const ri = this.morphIdx.Fcl_MTH_Angry;
+    if (ri != null && (this.restMouth > 0 || this._restMouthOn)) {
+      const ms = this.mouthShapes || {}, open = Math.max(this.s.mouth.x, this.mouthVoice || 0, ms.aa || 0, ms.ou || 0, this.mouthExt || 0);
+      const busy = this.morphX.Fcl_MTH_A || this.morphX.Fcl_MTH_Fun || this.morphX.Fcl_MTH_E || this.morphX.Fcl_MTH_Joy;
+      const k = busy ? 0 : (this.restMouth || 0) * clamp(1 - this.s.expr.happy.x * 4, 0, 1) * clamp(1 - open * 3, 0, 1);
+      const bound = this.morphBound.has(ri), own = this.morphX.Fcl_MTH_Angry || 0;
+      for (const m of this.morphPrims) m.morphTargetInfluences[ri] = Math.max(bound ? m.morphTargetInfluences[ri] : own, k);
+      this._restMouthOn = k > 0;
+    }
+  }
+
+  // ---------- the centre line: the mirrored halves meet there with split normals (face, hair). Averaged, so close-ups
+  // show no light seam down the middle of the face and hair ----------
+  _weldMidline() {
+    let n = 0;
+    this.vrm.scene.traverse((o) => {
+      if (!o.isSkinnedMesh) return;
+      const P = o.geometry.attributes.position, N = o.geometry.attributes.normal; if (!N) return;
+      const groups = new Map();
+      for (let i = 0; i < P.count; i++) {
+        if (Math.abs(P.getX(i)) > 0.0015) continue;
+        const k = `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`;
+        let g = groups.get(k); if (!g) groups.set(k, (g = [])); g.push(i);
+      }
+      let touched = false;
+      for (const ids of groups.values()) {
+        if (ids.length < 2) continue;
+        let x = 0, y = 0, z = 0; for (const i of ids) { x += N.getX(i); y += N.getY(i); z += N.getZ(i); }
+        const l = Math.hypot(x, y, z) || 1;
+        for (const i of ids) N.setXYZ(i, x / l, y / l, z / l);
+        touched = true; n += ids.length;
+      }
+      if (touched) N.needsUpdate = true;
+    });
+    return n;
+  }
+  // ---------- extra hair colliders: the stock ones are thinner than the loose T-shirt ----------
+  _initColliders() {
+    const sm = this.vrm.springBoneManager; if (!sm) return;
+    const mk = (bone, a, b, r) => {
+      const node = this.vrm.humanoid.getRawBoneNode(bone); if (!node) return null;
+      node.updateWorldMatrix(true, false);
+      const inv = new THREE.Matrix4().copy(node.matrixWorld).invert(), p = node.getWorldPosition(new V3());
+      const off = p.clone().add(new V3(...a)).applyMatrix4(inv), tail = p.clone().add(new V3(...b)).applyMatrix4(inv);
+      const c = new VRMSpringBoneCollider(new VRMSpringBoneColliderShapeCapsule({ offset: off, tail, radius: r }));
+      node.add(c); return c;
+    };
+    const cols = [
+      mk('spine', [-0.06, 0.02, 0.03], [0.06, 0.02, 0.03], 0.1),
+      mk('chest', [-0.065, 0.0, 0.02], [0.065, 0.0, 0.02], 0.102),
+      mk('upperChest', [-0.075, 0.0, 0.02], [0.075, 0.0, 0.02], 0.1),
+    ].filter(Boolean);
+    // shoulders and upper arms: the stock colliders are spheres in the joints only, so the hair over her shoulders sank
+    // into them. A capsule along each shoulder (on top of the T-shirt) and down the start of each upper arm.
+    const wp = (n) => this.vrm.humanoid.getRawBoneNode(n)?.getWorldPosition(new V3());
+    for (const sd of ['left', 'right']) {
+      const s0 = wp(sd + 'Shoulder'), u0 = wp(sd + 'UpperArm'), l0 = wp(sd + 'LowerArm'); if (!s0 || !u0 || !l0) continue;
+      const su = u0.clone().sub(s0), ul = l0.clone().sub(u0);
+      const a = mk(sd + 'Shoulder', [su.x * 0.3, su.y * 0.3 + 0.014, su.z * 0.3], [su.x, su.y + 0.014, su.z], 0.042);
+      const b = mk(sd + 'UpperArm', [0, 0.008, 0], [ul.x * 0.45, ul.y * 0.45 + 0.008, ul.z * 0.45], 0.047);
+      if (a) cols.push(a); if (b) cols.push(b);
+    }
+    const group = { name: 'shirt', colliders: cols };
+    // joints of one spring share their colliderGroups array: add the group once per array
+    for (const j of sm.joints) if (/Hair/i.test(j.bone.name) && !j.colliderGroups.includes(group)) j.colliderGroups.push(group);
+    sm._isSortedJointsDirty = true;
+    // back hair: the chains whose tips hang behind the head. Leaning far forward puts her upper back right under them;
+    // the colliders then shove them sideways over the shoulder and the mesh cuts through the neck. hairBack (0..1) lays them back.
+    const hair = [...sm.joints].filter((j) => /Hair/i.test(j.bone.name)), inSet = new Set(hair.map((j) => j.bone));
+    const head = this.nb('head').getWorldPosition(new V3()), chains = new Map();
+    for (const j of hair) { let r = j.bone; while (r.parent && inSet.has(r.parent)) r = r.parent; if (!chains.has(r)) chains.set(r, []); chains.get(r).push(j); }
+    const seen = new Map();
+    for (const js of chains.values()) {
+      let tip = js[0].bone, d = 0;
+      for (const j of js) { let n = 0, b = j.bone; while (b && b !== js[0].bone && n < 20) { b = b.parent; n++; } if (n >= d) { d = n; tip = j.bone; } }
+      if (tip.getWorldPosition(new V3()).z > head.z - 0.1) continue;
+      for (const j of js) if (!seen.has(j.settings)) seen.set(j.settings, { s: j.settings, g: j.settings.gravityDir.clone(), gp: j.settings.gravityPower, st: j.settings.stiffness });
+    }
+    this._hairBack = [...seen.values()]; this.hairBack = 0; this._hairBackK = 0;
+    // every hair chain, for hairFront (hair hanging over her face): the same settings objects, originals kept once
+    const all = new Map(); for (const v of seen.values()) all.set(v.s, v);
+    for (const j of hair) if (!all.has(j.settings)) all.set(j.settings, { s: j.settings, g: j.settings.gravityDir.clone(), gp: j.settings.gravityPower, st: j.settings.stiffness });
+    for (const v of all.values()) v.df = v.s.dragForce;
+    // the model's springs are stiff (the hair moved with the head like a helmet): less stiffness, less drag, a little
+    // gravity, so a head turn leaves it ~150-250 ms behind, it swings past once and settles. Baseline for all biases.
+    // heavy, wet hair (it read as jelly): much more drag (no swing carried over, no rebound), soft return, more weight;
+    // a head turn leaves it behind and it creeps back, slowly, once
+    this.hairSoft = { st: 0.4, df: 0.72, gp: 0.32 };
+    for (const v of all.values()) {
+      v.st0 = v.st; v.df0 = v.df; v.gp0 = v.gp;
+      v.st = v.st * this.hairSoft.st; v.df = clamp(Math.max(this.hairSoft.df, v.df), 0, 0.86); v.gp = Math.max(v.gp, this.hairSoft.gp);
+      if (!(v.g.lengthSq() > 0.5)) v.g.set(0, -1, 0);
+      v.s.stiffness = v.st; v.s.dragForce = v.df; v.s.gravityPower = v.gp; v.s.gravityDir.copy(v.g);
+    }
+    this._hairAll = [...all.values()]; this.hairFront = 0; this.hairFrontDir = null;
+  }
+  _applyHairBack() {
+    const k = clamp(this.hairBack || 0, 0, 1), kf = clamp(this.hairFront || 0, 0, 1);
+    if (!this._hairBack?.length) return;
+    const kd = clamp(this.hairFall || 0, 0, 1), fd = this.hairFrontDir, hh = this.hairHang, hl = this.hairLight ? 'L' : '', key = `${hl}${k.toFixed(3)}|${kf.toFixed(3)}|${kd.toFixed(3)}|${fd ? fd.x.toFixed(2) + ',' + fd.z.toFixed(2) : ''}|${hh ? hh.x.toFixed(3) + ',' + hh.z.toFixed(3) : ''}`;
+    if (key === this._hairKey) return;
+    this._hairKey = key; this._hairBackK = k;
+    for (const h of this._hairAll || []) { h.s.gravityDir.copy(h.g); h.s.gravityPower = h.gp; h.s.stiffness = h.st; h.s.dragForce = h.df; }
+    // hairLight: the earlier, lighter baseline (the replay tilt peek was approved with it: short, light bangs off the eye)
+    if (this.hairLight) for (const h of this._hairAll || []) { h.s.stiffness = h.st0 * 0.55; h.s.dragForce = Math.max(0.16, h.df0 * 0.7); h.s.gravityPower = Math.max(h.gp0, 0.12); }
+    if (k > 0) {
+      const back = this._tmp.hb || (this._tmp.hb = new V3());
+      back.set(0, -0.4, -1).normalize().applyQuaternion(this.root.getWorldQuaternion(this._tmp.hbq || (this._tmp.hbq = new Q())));
+      for (const h of this._hairBack) { h.s.gravityDir.copy(h.g).lerp(back, k).normalize(); h.s.gravityPower = h.gp + 0.8 * k; h.s.stiffness = h.st * (1 + 0.8 * k); }
+    }
+    // hairFront: heavy, loose, falling forward (towards hairFrontDir, default her front) and down, over her face
+    if (kf > 0) {
+      const fr = this._tmp.hf || (this._tmp.hf = new V3());
+      if (fd) fr.set(fd.x, 0, fd.z).normalize(); else fr.set(0, 0, 1).applyQuaternion(this.root.getWorldQuaternion(this._tmp.hbq || (this._tmp.hbq = new Q())));
+      fr.multiplyScalar(0.55).add(this._tmp.hd || (this._tmp.hd = new V3(0, -1, 0))).normalize();
+      for (const h of this._hairAll) { h.s.gravityDir.copy(h.g).lerp(fr, kf).normalize(); h.s.gravityPower = h.gp + 1.6 * kf; h.s.stiffness = h.st * (1 - 0.88 * kf); h.s.dragForce = h.df + (Math.max(0.6, h.df) - h.df) * kf; }
+    }
+    // hairFall: straight down, loose (a head turned past the neck: the hair hangs, it does not stick out)
+    if (kd > 0) {
+      const dn = this._tmp.hd2 || (this._tmp.hd2 = new V3(0, -1, 0));
+      for (const h of this._hairAll) { h.s.gravityDir.lerp(dn, kd).normalize(); h.s.gravityPower = Math.max(h.s.gravityPower, (this.hairLight ? Math.max(h.gp0, 0.12) : h.gp) + 1.4 * kd); h.s.stiffness = h.s.stiffness * (1 - 0.85 * kd); h.s.dragForce = h.s.dragForce + (Math.max(0.6, h.s.dragForce) - h.s.dragForce) * kd; }
+    }
+    // hairHang {x, z}: she hangs upside down. Her hair has to fall the other way from its rest shape: almost no
+    // stiffness, heavy, very damped (wet: it slides and hangs, no rebound); x/z: a slow drift of the pull (a sway)
+    if (hh) {
+      const dn = this._tmp.hd3 || (this._tmp.hd3 = new V3());
+      for (const h of this._hairAll) { h.s.gravityDir.copy(dn.set(hh.x, -1, hh.z).normalize()); h.s.gravityPower = h.gp + 2.2; h.s.stiffness = h.st * 0.03; h.s.dragForce = Math.max(0.8, h.df); }
+    }
+    for (const h of this._hairAll) (h.dirSet || (h.dirSet = new V3())).copy(h.s.gravityDir);
+  }
+  // idle life in the hair: the air of the room and her breathing move it a little all the time (a slow, uneven drift of
+  // its gravity, stronger on the long back chains), so it is never a still shell between head moves
+  _hairAir(dt) {
+    if (!this._hairAll?.length || this.frozen) return;
+    const t = (this._hairT = (this._hairT || 0) + dt), br = (this.br?.ph ?? t / 4.2) * 6.2832;
+    const wx = 0.055 * Math.sin(t * 0.61) + 0.03 * Math.sin(t * 1.37 + 1.1) + 0.014 * Math.sin(br);
+    const wz = 0.035 * Math.sin(t * 0.47 + 2.0) + 0.02 * Math.sin(t * 1.13) + 0.02 * Math.sin(br + 0.6);
+    const k = this.hairAirK ?? 1;
+    for (const h of this._hairAll) {
+      if (!h.dirSet) continue;
+      h.s.gravityDir.copy(h.dirSet); h.s.gravityDir.x += wx * k; h.s.gravityDir.z += wz * k; h.s.gravityDir.normalize();
+    }
+  }
+
+  // ---------- silhouettes: her mesh baked into a standing pose (no skinning, no IK) ----------
+  // variant: { tilt, nod, armsOut } in radians. Returns one merged BufferGeometry (positions + normals), world space,
+  // feet at y=0, facing +Z. Leaves her own pose untouched.
+  bakeStanding(variant = {}) {
+    const H = this.vrm.humanoid, names = ['hips', 'spine', 'chest', 'upperChest', 'neck', 'head', 'leftShoulder', 'rightShoulder', 'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm', 'leftHand', 'rightHand'];
+    const saved = names.map((n) => [n, this.nb(n).quaternion.clone()]), hip = this.nb('hips').position.clone();
+    const E = (x, y, z) => new Q().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
+    for (const n of names) this.nb(n).quaternion.identity();
+    this.nb('hips').position.copy(this.hipRest);
+    const out = variant.armsOut || 0;
+    this.nb('leftUpperArm').quaternion.copy(E(0, 0, -1.28 + out)); this.nb('rightUpperArm').quaternion.copy(E(0, 0, 1.28 - out));
+    this.nb('leftLowerArm').quaternion.copy(E(0, -0.12, 0)); this.nb('rightLowerArm').quaternion.copy(E(0, 0.12, 0));
+    this.nb('neck').quaternion.copy(E((variant.nod || 0) * 0.4, 0, (variant.tilt || 0) * 0.4));
+    this.nb('head').quaternion.copy(E((variant.nod || 0) * 0.6, 0, (variant.tilt || 0) * 0.6));
+    H.update(); this.vrm.springBoneManager?.reset(); this.vrm.scene.updateMatrixWorld(true);
+    const P = [], N = [], C = [], G = [], v = new V3(), n = new V3(), nm = new THREE.Matrix3();
+    // per-part colour (her, not a cut-out: pale face, dark long hair, grey T-shirt) and glow (the eye catch-lights)
+    const sock = !!variant.sockets;
+    const tone = (name) => {
+      if (sock && /Highlight|EyeWhite|EyeIris/.test(name)) return [[0.035, 0.03, 0.035], 0];
+      if (sock && /Eyeline|Eyelash/.test(name)) return [[0.05, 0.04, 0.045], 0];
+      if (/Highlight/.test(name)) return [[0.9, 0.92, 0.95], 1];
+      if (/EyeWhite/.test(name)) return [[0.62, 0.62, 0.64], 0.12];
+      if (/EyeIris/.test(name)) return [[0.12, 0.08, 0.06], 0];
+      if (/Eyeline|Eyelash|Brow/.test(name)) return [[0.1, 0.07, 0.06], 0];
+      if (/Mouth/.test(name)) return [[0.55, 0.4, 0.4], 0];
+      if (/HAIR|Hair/.test(name)) return [[0.2, 0.12, 0.09], 0];
+      if (/SKIN|Face|Body/.test(name)) return [[0.86, 0.79, 0.76], 0];
+      if (/CLOTH|Tops|Bottoms|Shoes|Accessory/.test(name)) return [[0.42, 0.44, 0.47], 0];
+      return [[0.3, 0.3, 0.32], 0];
+    };
+    const lin = (c) => c.map((x) => (x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4))); // the tones above are sRGB
+    this.vrm.scene.traverse((o) => {
+      if (!o.isSkinnedMesh || o.userData.wwFillCopy) return; // (not the dark hair under-copies of stage.js)
+      const m = Array.isArray(o.material) ? o.material[0] : o.material;
+      if (/Outline/.test(m?.name || '')) return;
+      const [col0, glow] = tone(m?.name || ''), col = lin(col0);
+      const g = o.geometry, pos = g.attributes.position, nor = g.attributes.normal, idx = g.index;
+      const verts = new Float32Array(pos.count * 3), norms = new Float32Array(pos.count * 3);
+      nm.getNormalMatrix(o.matrixWorld);
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i); o.applyBoneTransform(i, v); v.applyMatrix4(o.matrixWorld); verts.set([v.x, v.y, v.z], i * 3);
+        if (nor) { n.fromBufferAttribute(nor, i); norms.set([n.x, n.y, n.z], i * 3); }
+      }
+      const list = idx ? idx.array : [...Array(pos.count).keys()];
+      for (let k = 0; k < list.length; k++) { const i = list[k]; P.push(verts[i * 3], verts[i * 3 + 1], verts[i * 3 + 2]); N.push(norms[i * 3], norms[i * 3 + 1], norms[i * 3 + 2]); C.push(col[0], col[1], col[2]); G.push(glow); }
+    });
+    for (const [nme, q] of saved) this.nb(nme).quaternion.copy(q);
+    this.nb('hips').position.copy(hip); H.update(); this.vrm.springBoneManager?.reset(); this.vrm.scene.updateMatrixWorld(true);
+    let geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
+    geo.setAttribute('aGlow', new THREE.Float32BufferAttribute(G, 1));
+    try { geo = mergeVertices(geo, 1e-4); } catch (e) { /* stays faceted */ } // welded: smooth shading, a body not a paper model
+    geo.computeVertexNormals();
+    return geo;
+  }
+
+  // scale the model's emissive (hair tips glow in the dark otherwise)
+  setGlow(k) {
+    this.vrm.scene.traverse((o) => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { if (m.uniforms?.emissiveIntensity && !m.userData.realEye) { m.userData.e0 ??= m.uniforms.emissiveIntensity.value; m.uniforms.emissiveIntensity.value = m.userData.e0 * k; } } });
+  }
+
+  setIrisTexture(tex) {
+    const m = this.mats.iris; if (!m || !this.irisTex0) return;
+    const t = tex || this.irisTex0.map;
+    m.map = t; if ('shadeMultiplyTexture' in m) m.shadeMultiplyTexture = tex || this.irisTex0.shade;
+    if (this.highlightMesh) this.highlightMesh.visible = !tex;
+  }
+  // irises a little too big and a little too far apart (scareFace): each disc of the current iris map redrawn scaled
+  // about a centre pushed outward by spread (UV). null restores the map it replaced.
+  // pupil < 1: pinpoint. The pupil (and the window caught in it) shrinks to that fraction, the iris fibres stretch in
+  // to meet it and catch a little more light, so even at stream size the eye reads paler, drugged, fixed.
+  // fill: what shows round a shrunken iris: default black (as before), a colour, or 'cut' (transparent + alpha cutout on the
+  // iris material, so her own sclera shows through and there is no painted patch to give it away)
+  // tone: iris brightness (default: pinpoint lifts the fibres, otherwise 1); < 1 darker, a dead stare
+  setIrisWarp(scale = null, spread = 0, pupil = 1, fill = null, tone = null, cap = null) {
+    const m = this.mats.iris; if (!m) return;
+    this._irisArgs = scale ? [scale, spread, pupil, fill, tone, cap] : null; // what is on now (a cut-in saves and puts it back)
+    if (!scale) { if (this._irisWarp) { m.map = this._irisWarp.map; if ('shadeMultiplyTexture' in m) m.shadeMultiplyTexture = this._irisWarp.shade; m.alphaTest = this._irisWarp.at; this._irisWarp = null; m.needsUpdate = true; } return; }
+    const base = this._irisWarp ? this._irisWarp.map : m.map, img = base?.image; if (!img || !(img.width || img.naturalWidth)) return;
+    const key = `${base.uuid}:${scale}:${spread}:${pupil}:${fill}:${tone}:${cap}`;
+    this._warpCache = this._warpCache || new Map();
+    let t = this._warpCache.get(key);
+    if (!t) {
+      const W = Math.min(2048, img.width || img.naturalWidth), H = Math.round(W * ((img.height || img.naturalHeight) / (img.width || img.naturalWidth)));
+      const cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+      c.drawImage(img, 0, 0, W, H);
+      // EyeIris_00 layout: one disc (u .640-.857, v .264-.755) shared by both eyes, UV-mirrored, so one shift in u
+      // moves the two irises apart (or together, for a negative spread)
+      const IW = img.width || img.naturalWidth, IH = img.height || img.naturalHeight, uc = 0.7485, vc = 0.51, ru = 0.125, rv = 0.28;
+      if (fill === 'cut') c.clearRect((uc - ru) * W, (vc - rv) * H, 2 * ru * W, 2 * rv * H);
+      else { c.fillStyle = fill || '#000'; c.fillRect((uc - ru) * W, (vc - rv) * H, 2 * ru * W, 2 * rv * H); }
+      const nu = uc + spread;
+      c.save();
+      if (fill) { c.beginPath(); c.ellipse(nu * W, vc * H, ru * scale * W * 0.975, rv * scale * H * 0.975, 0, 0, Math.PI * 2); c.clip(); } // keep the thin limbal ring, drop the black corners
+      c.drawImage(img, (uc - ru) * IW, (vc - rv) * IH, 2 * ru * IW, 2 * rv * IH, (nu - ru * scale) * W, (vc - rv * scale) * H, 2 * ru * scale * W, 2 * rv * scale * H);
+      c.restore();
+      if (pupil !== 1 || tone != null || cap != null) {
+        const dx = Math.round((nu - ru * scale) * W), dy = Math.round((vc - rv * scale) * H), dw = Math.round(2 * ru * scale * W), dh = Math.round(2 * rv * scale * H);
+        const src = c.getImageData(dx, dy, dw, dh), dst = c.createImageData(dw, dh), S = src.data, D = dst.data;
+        const P0 = 0.34, P1 = P0 * pupil, RI = 0.86; // pupil radius, its new radius, where the fibres end (the dark limbal ring stays)
+        for (let y = 0; y < dh; y++) for (let x = 0; x < dw; x++) {
+          const nx = ((x + 0.5) / dw) * 2 - 1, ny = ((y + 0.5) / dh) * 2 - 1, r = Math.hypot(nx, ny), o = (y * dw + x) * 4;
+          let sx = x, sy = y, lift = 1;
+          if (r < RI) {
+            const sr = r < P1 ? (r * P0) / P1 : P0 + ((r - P1) * (RI - P0)) / (RI - P1), f = r > 1e-6 ? sr / r : 0;
+            sx = Math.min(dw - 1, Math.max(0, Math.round(((nx * f + 1) / 2) * dw - 0.5))); sy = Math.min(dh - 1, Math.max(0, Math.round(((ny * f + 1) / 2) * dh - 0.5)));
+            lift = r < P1 ? (pupil < 1 ? 0.8 : 0.55) : tone ?? (pupil < 1 ? 1 + 0.55 * Math.min(1, (r - P1) / 0.08) : 1);
+          }
+          const so = (sy * dw + sx) * 4;
+          if (cap != null && r < 1) { const L = (0.3 * S[so] + 0.59 * S[so + 1] + 0.11 * S[so + 2]) * lift; if (L > cap) lift *= cap / L; } // no glint anywhere in it
+          D[o] = Math.min(255, S[so] * lift * 1.04); D[o + 1] = Math.min(255, S[so + 1] * lift); D[o + 2] = Math.min(255, S[so + 2] * lift * 0.94); D[o + 3] = S[so + 3];
+        }
+        c.putImageData(dst, dx, dy);
+      }
+      t = new THREE.CanvasTexture(cv); t.flipY = base.flipY; t.colorSpace = base.colorSpace; t.wrapS = base.wrapS; t.wrapT = base.wrapT;
+      this._warpCache.set(key, t);
+    }
+    if (!this._irisWarp) this._irisWarp = { map: m.map, shade: m.shadeMultiplyTexture, at: m.alphaTest };
+    m.map = t; if ('shadeMultiplyTexture' in m) m.shadeMultiplyTexture = t;
+    m.alphaTest = fill === 'cut' ? 0.5 : this._irisWarp.at; m.needsUpdate = true;
+  }
+  // ---------- real eyes ----------
+  // The photographed iris (same UV layout as EyeIris_00) goes into her eye sockets, and the rest of the eye is
+  // made to match it: a sclera that is not paper white (grey, pink at the corners, veins), a wet sheen that
+  // stays put while the eye turns, the catch-light kept bright in the dark, and for blood 1..3 the blood of the
+  // nickname picture: the waterline reddening, a drop, then a run down the cheek. The blood is painted into the
+  // face texture along the real surface of the lower lid, so it is skinned, shaded and blinks with her.
+  // Same entry point for the short flash (blood 0) and the persistent mode so they never fight.
+  setRealEyes(tex, blood = 0) {
+    const key = tex ? `${tex.uuid}:${blood}` : '';
+    if (key === this._realKey) return; this._realKey = key;
+    const fp = this._faceParts();
+    if (!tex) {
+      this.setIrisTexture(null);
+      for (const k of ['skin', 'white', 'iris']) {
+        const m = fp[k + 'Mat'], o = fp.orig?.[k]; if (!m || !o) continue;
+        if (k !== 'iris') { m.map = o.map; m.shadeMultiplyTexture = o.shadeMultiplyTexture; }
+        m.emissiveMap = o.emissiveMap; m.matcapTexture = o.matcapTexture; m.rimLightingMixFactor = o.rim; m.emissive.copy(o.em); m.uniforms.emissiveIntensity.value = o.e;
+        m.userData.realEye = false; m.needsUpdate = true;
+      }
+      if (this._reflText) { if (this._reflTex) { this._reflTex.dispose(); this._reflTex = null; } this._applyIrisEmissive(); }
+      return;
+    }
+    try {
+      const look = this._realEyeLook(tex, blood);
+      this.setIrisTexture(tex);
+      const im = fp.irisMat, wm = fp.whiteMat, sm = fp.skinMat;
+      if (im) { if (this._reflTex) { this._reflTex.dispose(); this._reflTex = null; } this._applyIrisEmissive(); }
+      if (wm) {
+        wm.map = look.whiteTex; wm.shadeMultiplyTexture = look.whiteTex; wm.matcapTexture = this._wetMatcap(); wm.matcapFactor.setRGB(0.36, 0.38, 0.42);
+        wm.rimLightingMixFactor = 0; wm.userData.realEye = true; wm.needsUpdate = true;
+      }
+      if (sm) { sm.map = look.skinTex || fp.orig.skin.map; sm.shadeMultiplyTexture = look.skinTex || fp.orig.skin.shadeMultiplyTexture; sm.needsUpdate = true; }
+    } catch (e) { console.warn('realEyes', e); this.setIrisTexture(tex); }
+  }
+  // ---------- scareFace pieces ----------
+  // void eyes: black sclera, black iris, a tiny white pupil that glows
+  setVoidEyes(on) {
+    const fp = this._faceParts(), im = fp.irisMat, wm = fp.whiteMat; if (!im || !wm) return;
+    if (on) {
+      if (!fp.voidLook) {
+        const mk = (cv) => { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; return t; };
+        const ic = document.createElement('canvas'); ic.width = 1024; ic.height = 512; const c = ic.getContext('2d');
+        c.fillStyle = '#000'; c.fillRect(0, 0, 1024, 512);
+        for (const u of [0.2515, 0.7485]) {
+          const g = c.createRadialGradient(u * 1024, 0.5 * 512, 0, u * 1024, 0.5 * 512, 15); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.45, 'rgba(255,255,255,1)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+          c.fillStyle = g; c.beginPath(); c.arc(u * 1024, 0.5 * 512, 15, 0, Math.PI * 2); c.fill();
+        }
+        const wc = document.createElement('canvas'); wc.width = 64; wc.height = 32; const w = wc.getContext('2d'); w.fillStyle = '#050506'; w.fillRect(0, 0, 64, 32);
+        fp.voidLook = { iris: mk(ic), white: mk(wc) };
+      }
+      const L = fp.voidLook;
+      im.map = L.iris; im.shadeMultiplyTexture = L.iris; im.emissiveMap = L.iris; im.emissive.setRGB(1, 1, 1); im.uniforms.emissiveIntensity.value = 1.1; im.userData.realEye = true; im.needsUpdate = true;
+      wm.map = L.white; wm.shadeMultiplyTexture = L.white; wm.matcapTexture = null; wm.needsUpdate = true;
+      if (this.highlightMesh) this.highlightMesh.visible = false;
+      this._voidOn = true;
+    } else if (this._voidOn) {
+      this._voidOn = false;
+      for (const k of ['white', 'iris']) {
+        const m = fp[k + 'Mat'], o = fp.orig[k];
+        m.map = o.map; m.shadeMultiplyTexture = o.shadeMultiplyTexture; m.emissiveMap = o.emissiveMap; m.matcapTexture = o.matcapTexture; m.rimLightingMixFactor = o.rim; m.emissive.copy(o.em); m.uniforms.emissiveIntensity.value = o.e; m.userData.realEye = false; m.needsUpdate = true;
+      }
+      if (this.highlightMesh) this.highlightMesh.visible = true;
+      this._realKey = ''; // the caller re-applies real eyes / reflection if they are on
+      if (this._reflText) this._applyIrisEmissive();
+    }
+  }
+  // tears: black streaks from both lower lids, painted on the real surface like the blood (no gore: ink-black)
+  setTears(on) {
+    const fp = this._faceParts(), sm = fp.skinMat; if (!sm) return;
+    if (!on) { if (this._tearsOn) { this._tearsOn = false; sm.map = this._skinUnder?.map || fp.orig.skin.map; sm.shadeMultiplyTexture = this._skinUnder?.shade || fp.orig.skin.shadeMultiplyTexture; sm.needsUpdate = true; } return; }
+    if (!this._tearsOn) this._skinUnder = { map: sm.map, shade: sm.shadeMultiplyTexture };
+    if (!fp.tearTex) {
+      const geo = this._eyeGeometry(), R = makeRng(0x7ea5);
+      const simg = fp.orig.skin.map.image, SW = 2048, SH = Math.round(2048 * (simg.height / simg.width)), scv = document.createElement('canvas'); scv.width = SW; scv.height = SH;
+      const s = scv.getContext('2d'); s.drawImage(simg, 0, 0, SW, SH);
+      const suv = (e, x, y) => { const h = e.skinAt(x, y); return h ? [h.u * SW, h.v * SH] : null; };
+      const pxPerM = (e, x, y) => { const a = suv(e, x, y), b = suv(e, x, y - 0.002); return a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) / 0.002 : 4000; };
+      for (const e of Object.values(geo.eyes)) {
+        // the lower lid darkened, then two or three runs of different lengths
+        const wl = []; for (let x = e.xin; (x - e.xout) * e.inward > 0; x -= e.inward * e.R / 24) { const p = suv(e, x, e.lid(x) - e.R * 0.02); if (p) wl.push(p); }
+        const k0 = pxPerM(e, e.cx, e.lid(e.cx));
+        if (wl.length > 1) { s.lineCap = 'round'; s.lineJoin = 'round'; s.strokeStyle = 'rgba(6,6,8,0.85)'; s.lineWidth = k0 * 0.0016; s.beginPath(); wl.forEach((p, i) => (i ? s.lineTo(p[0], p[1]) : s.moveTo(p[0], p[1]))); s.stroke(); }
+        for (const [off, len, wid] of [[0.15, 0.055, 0.0026], [-0.35, 0.036, 0.0018], [0.55, 0.026, 0.0014]]) {
+          const x0 = e.cx + e.inward * e.R * off, yTop = e.lid(x0) - e.R * 0.02, steps = Math.round(len / 0.0008);
+          let xd = x0; const pts = [];
+          for (let i = 0; i <= steps; i++) { const u = i / steps, y = yTop - u * len; xd += (R() - 0.5) * 0.0003; const p = suv(e, xd, y); if (!p) break; pts.push({ p, w: wid * (1 - u * 0.55) * pxPerM(e, xd, y) }); }
+          s.strokeStyle = 'rgba(4,4,6,0.92)'; s.lineCap = 'round';
+          for (let i = 1; i < pts.length; i++) { s.lineWidth = pts[i].w; s.beginPath(); s.moveTo(pts[i - 1].p[0], pts[i - 1].p[1]); s.lineTo(pts[i].p[0], pts[i].p[1]); s.stroke(); }
+        }
+      }
+      const t = new THREE.CanvasTexture(scv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; fp.tearTex = t;
+    }
+    sm.map = fp.tearTex; sm.shadeMultiplyTexture = fp.tearTex; sm.needsUpdate = true; this._tearsOn = true;
+  }
+  // eyeReflect(): tiny mirrored text in the catch-light, as if her eyes reflect your screen
+  setEyeReflect(text) {
+    this._reflText = text || null;
+    if (this._reflTex) { this._reflTex.dispose(); this._reflTex = null; }
+    this._applyIrisEmissive();
+  }
+  _applyIrisEmissive() {
+    const fp = this._faceParts(), im = fp.irisMat; if (!im) return;
+    const real = !!this._realKey, base = real ? fp.looks.catch : null;
+    if (this._reflText && !this._reflTex) {
+      const W = 1024, H = 512, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const c = cv.getContext('2d');
+      c.fillStyle = '#000'; c.fillRect(0, 0, W, H);
+      if (base?.image) c.drawImage(base.image, 0, 0, W, H);
+      for (const u of [0.2515, 0.7485]) {
+        c.save(); c.translate(u * W, 0.475 * H); c.scale(u < 0.5 ? 1 : -1, 1); // the two irises are UV-mirrored: both must read reversed
+        let fs = 30; c.font = `600 ${fs}px "Noto Sans SC", "PingFang SC", sans-serif`;
+        const w0 = c.measureText(this._reflText).width; if (w0 > 96) { fs = Math.max(9, fs * 96 / w0); c.font = `600 ${fs}px "Noto Sans SC", "PingFang SC", sans-serif`; }
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        c.fillStyle = 'rgba(30,34,44,0.9)'; c.fillRect(-52, -fs * 0.75, 104, fs * 1.5); // the little screen it is on
+        c.fillStyle = '#e8eeff'; c.fillText(this._reflText, 0, 0);
+        c.restore();
+      }
+      const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; this._reflTex = t;
+    }
+    const map = this._reflTex || base || null;
+    if (map) { im.emissiveMap = map; im.emissive.setRGB(1, 1, 1); im.uniforms.emissiveIntensity.value = real ? 0.55 : 0.75; im.userData.realEye = true; }
+    else { const o = fp.orig.iris; im.emissiveMap = o.emissiveMap; im.emissive.copy(o.em); im.uniforms.emissiveIntensity.value = o.e; im.userData.realEye = false; }
+    im.needsUpdate = true;
+  }
+  _faceParts() {
+    if (this._fp) return this._fp;
+    const fp = {};
+    this.vrm.scene.traverse((o) => {
+      if (!o.isMesh) return;
+      for (const m of [].concat(o.material)) {
+        if (/Outline/.test(m.name)) continue;
+        if (/^Face_00_SKIN/.test(m.name) && !fp.skin) { fp.skin = o; fp.skinMat = m; }
+        if (/^EyeWhite/.test(m.name) && !fp.white) { fp.white = o; fp.whiteMat = m; }
+        if (/^EyeIris/.test(m.name) && !fp.iris) { fp.iris = o; fp.irisMat = m; }
+      }
+    });
+    const keep = (m) => m && { map: m.map, shadeMultiplyTexture: m.shadeMultiplyTexture, emissiveMap: m.emissiveMap, matcapTexture: m.matcapTexture, rim: m.rimLightingMixFactor, em: m.emissive.clone(), e: m.uniforms.emissiveIntensity.value };
+    fp.orig = { skin: keep(fp.skinMat), white: keep(fp.whiteMat), iris: keep(fp.irisMat) };
+    fp.looks = {};
+    return (this._fp = fp);
+  }
+  // front-view (head space) projection of a mesh: positions as skinned now, with all morphs at rest
+  _headProj(mesh) {
+    const head = this.nb('head'); head.updateWorldMatrix(true, false); mesh.updateWorldMatrix(true, false);
+    const toHead = head.matrixWorld.clone().invert(), M = new THREE.Matrix4().multiplyMatrices(toHead, mesh.matrixWorld);
+    const g = mesh.geometry, pos = g.attributes.position, n = pos.count, P = new Float32Array(n * 3), v = new V3();
+    const inf = mesh.morphTargetInfluences, keep = inf ? Array.from(inf) : null; if (inf) inf.fill(0);
+    if (mesh.isSkinnedMesh) mesh.skeleton.update();
+    for (let i = 0; i < n; i++) { mesh.getVertexPosition(i, v); v.applyMatrix4(M); P[i * 3] = v.x; P[i * 3 + 1] = v.y; P[i * 3 + 2] = v.z; }
+    if (inf) for (let i = 0; i < inf.length; i++) inf[i] = keep[i];
+    const tris = g.index ? g.index.array : Uint32Array.from({ length: n }, (_, i) => i);
+    // bounding boxes and a uniform grid for quick lookups
+    const nt = tris.length / 3, bb = new Float32Array(nt * 4);
+    let gx0 = Infinity, gx1 = -Infinity, gy0 = Infinity, gy1 = -Infinity;
+    for (let t = 0; t < nt; t++) {
+      const a = tris[t * 3] * 3, b = tris[t * 3 + 1] * 3, c = tris[t * 3 + 2] * 3;
+      bb[t * 4] = Math.min(P[a], P[b], P[c]); bb[t * 4 + 1] = Math.max(P[a], P[b], P[c]); bb[t * 4 + 2] = Math.min(P[a + 1], P[b + 1], P[c + 1]); bb[t * 4 + 3] = Math.max(P[a + 1], P[b + 1], P[c + 1]);
+      gx0 = Math.min(gx0, bb[t * 4]); gx1 = Math.max(gx1, bb[t * 4 + 1]); gy0 = Math.min(gy0, bb[t * 4 + 2]); gy1 = Math.max(gy1, bb[t * 4 + 3]);
+    }
+    const G = 64, cells = Array.from({ length: G * G }, () => []), sx = G / Math.max(1e-6, gx1 - gx0), sy = G / Math.max(1e-6, gy1 - gy0);
+    for (let t = 0; t < nt; t++) {
+      const i0 = clamp(Math.floor((bb[t * 4] - gx0) * sx), 0, G - 1), i1 = clamp(Math.floor((bb[t * 4 + 1] - gx0) * sx), 0, G - 1);
+      const j0 = clamp(Math.floor((bb[t * 4 + 2] - gy0) * sy), 0, G - 1), j1 = clamp(Math.floor((bb[t * 4 + 3] - gy0) * sy), 0, G - 1);
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) cells[j * G + i].push(t);
+    }
+    return { P, uv: g.attributes.uv, tris, bb, nt, grid: { G, cells, gx0, gy0, sx, sy } };
+  }
+  // frontmost surface point of a projected mesh at head-space (x, y): its z and uv
+  _hit(pr, x, y) {
+    const { P, uv, tris, bb, grid: gr } = pr; let best = null;
+    const gi = Math.floor((x - gr.gx0) * gr.sx), gj = Math.floor((y - gr.gy0) * gr.sy);
+    if (gi < 0 || gj < 0 || gi >= gr.G || gj >= gr.G) return null;
+    for (const t of gr.cells[gj * gr.G + gi]) {
+      if (x < bb[t * 4] || x > bb[t * 4 + 1] || y < bb[t * 4 + 2] || y > bb[t * 4 + 3]) continue;
+      const a = tris[t * 3], b = tris[t * 3 + 1], c = tris[t * 3 + 2];
+      const ax = P[a * 3], ay = P[a * 3 + 1], bx = P[b * 3], by = P[b * 3 + 1], cx = P[c * 3], cy = P[c * 3 + 1];
+      const d = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy); if (Math.abs(d) < 1e-14) continue;
+      const l1 = ((by - cy) * (x - cx) + (cx - bx) * (y - cy)) / d, l2 = ((cy - ay) * (x - cx) + (ax - cx) * (y - cy)) / d, l3 = 1 - l1 - l2;
+      if (l1 < -1e-6 || l2 < -1e-6 || l3 < -1e-6) continue;
+      const z = l1 * P[a * 3 + 2] + l2 * P[b * 3 + 2] + l3 * P[c * 3 + 2];
+      if (best && z <= best.z) continue;
+      best = { z, u: l1 * uv.getX(a) + l2 * uv.getX(b) + l3 * uv.getX(c), v: l1 * uv.getY(a) + l2 * uv.getY(b) + l3 * uv.getY(c) };
+    }
+    return best;
+  }
+  // where each eye is, in head space: iris centre and radius, the lower-lid edge, the two corners
+  _eyeGeometry() {
+    const fp = this._faceParts(); if (fp.geo) return fp.geo;
+    const skin = this._headProj(fp.skin), iris = this._headProj(fp.iris), white = this._headProj(fp.white);
+    const eyes = {};
+    for (const side of ['L', 'R']) {
+      // iris vertices of this eye (her left eye is at +x in head space)
+      let n = 0, cx = 0, cy = 0, cz = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (let i = 0; i < iris.P.length; i += 3) { const x = iris.P[i]; if ((side === 'L') !== (x > 0)) continue; cx += x; cy += iris.P[i + 1]; cz += iris.P[i + 2]; n++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, iris.P[i + 1]); y1 = Math.max(y1, iris.P[i + 1]); }
+      if (!n) continue; cx /= n; cy /= n; cz /= n;
+      const R = Math.max(x1 - x0, y1 - y0) / 2, zMin = cz - 0.03;
+      const skinAt = (x, y) => { const h = this._hit(skin, x, y); return h && h.z > zMin ? h : null; };
+      // the lower-lid edge under x: the eye opening is skin-free, the cheek below is skin (binary search)
+      const lidCache = new Map();
+      const lid = (x) => {
+        const key = Math.round(x * 2e5); if (lidCache.has(key)) return lidCache.get(key);
+        let y;
+        if (skinAt(x, cy)) y = cy; else if (!skinAt(x, cy - 3 * R)) y = cy - R;
+        else { let lo = cy, hi = cy - 3 * R; for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (skinAt(x, m)) hi = m; else lo = m; } y = hi; }
+        lidCache.set(key, y); return y;
+      };
+      const inward = side === 'L' ? -1 : 1; // towards the nose
+      const corner = (dir) => { for (let x = cx; Math.abs(x - cx) < 4 * R; x += dir * R / 50) if (skinAt(x, cy - R * 0.25)) return x; return cx + dir * 2 * R; };
+      eyes[side] = { cx, cy, cz, R, inward, lid, xin: corner(inward), xout: corner(-inward), skinAt, whiteAt: (x, y) => this._hit(white, x, y) };
+    }
+    fp.geo = { eyes, skin, white };
+    return fp.geo;
+  }
+  _wetMatcap() {
+    if (this._wetMC) return this._wetMC;
+    // reflection of a dark room in a wet surface: almost nothing, a soft window of screen light up and to the
+    // side, a faint broad sheen. Drawn for the sphere-uv the MToon matcap uses.
+    const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S; const c = cv.getContext('2d');
+    c.fillStyle = '#000'; c.fillRect(0, 0, S, S);
+    const g = c.createRadialGradient(S * 0.5, S * 0.42, 0, S * 0.5, S * 0.42, S * 0.5); g.addColorStop(0, 'rgba(120,130,150,0.22)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = g; c.fillRect(0, 0, S, S);
+    c.save(); c.translate(S * 0.66, S * 0.3); c.rotate(-0.12); c.filter = 'blur(3px)'; c.fillStyle = 'rgba(205,218,255,0.95)'; c.fillRect(-S * 0.07, -S * 0.045, S * 0.14, S * 0.09); c.restore();
+    c.filter = 'none';
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace; return (this._wetMC = t);
+  }
+  _realEyeLook(tex, blood) {
+    const fp = this._faceParts(), k = `${tex.uuid}:${blood}`; if (fp.looks[k]) return fp.looks[k];
+    const geo = this._eyeGeometry(), R = makeRng(0x5eed + blood * 77);
+    const mk = (cv) => { const t = new THREE.CanvasTexture(cv); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+    // --- catch-light: the bright reflection already in the photo, kept bright in the dark
+    let catchTex = fp.looks.catch;
+    if (!catchTex) {
+      const img = tex.image, w = img.width || 1024, h = img.height || 512, cv = document.createElement('canvas'); cv.width = w; cv.height = h; const c = cv.getContext('2d');
+      c.drawImage(img, 0, 0, w, h); const d = c.getImageData(0, 0, w, h), a = d.data;
+      for (let i = 0; i < a.length; i += 4) { const l = (0.3 * a[i] + 0.55 * a[i + 1] + 0.15 * a[i + 2]) / 255, e = Math.max(0, Math.min(1, (l - 0.42) / 0.3)); a[i] = a[i + 1] = a[i + 2] = Math.round(255 * e * e); a[i + 3] = 255; }
+      c.putImageData(d, 0, 0); catchTex = fp.looks.catch = mk(cv);
+    }
+    // --- sclera
+    const wimg = fp.orig.white.map.image, WW = wimg.width, WH = wimg.height, wcv = document.createElement('canvas'); wcv.width = WW; wcv.height = WH;
+    const w = wcv.getContext('2d'); w.drawImage(wimg, 0, 0, WW, WH);
+    w.globalCompositeOperation = 'multiply'; w.fillStyle = 'rgb(226,220,216)'; w.fillRect(0, 0, WW, WH); w.globalCompositeOperation = 'source-over';
+    const wuv = (e, x, y) => { const h = e.whiteAt(x, y); return h ? [h.u * WW, h.v * WH] : null; };
+    for (const e of Object.values(geo.eyes)) {
+      const C = wuv(e, e.cx, e.cy), I = wuv(e, e.xin - e.inward * e.R * 0.08, e.cy - e.R * 0.2), O = wuv(e, e.xout + e.inward * e.R * 0.1, e.cy - e.R * 0.15);
+      if (!C) continue;
+      const corners = [[I, 1], [O, 0.55]];
+      for (const [P0, kk] of corners) {
+        if (!P0) continue;
+        const dx = C[0] - P0[0], dy = C[1] - P0[1], L = Math.hypot(dx, dy);
+        const g = w.createRadialGradient(P0[0], P0[1], 0, P0[0], P0[1], L * 0.55); g.addColorStop(0, `rgba(196,96,92,${0.62 * kk})`); g.addColorStop(0.5, `rgba(205,130,124,${0.25 * kk})`); g.addColorStop(1, 'rgba(210,150,150,0)');
+        w.fillStyle = g; w.fillRect(P0[0] - L, P0[1] - L, 2 * L, 2 * L);
+        // veins: thin, branching, fading towards the iris
+        const nV = Math.round((3 + blood * 3) * kk + 1);
+        for (let v = 0; v < nV; v++) {
+          let x = P0[0] + (R() - 0.5) * L * 0.2, y = P0[1] + (R() - 0.5) * L * 0.35, ang = Math.atan2(dy, dx) + (R() - 0.5) * 1.3;
+          const len = L * (0.35 + R() * 0.45 + blood * 0.06), steps = 14;
+          w.lineCap = 'round';
+          for (let s = 0; s < steps; s++) {
+            const u = s / steps, nx = x + Math.cos(ang) * len / steps, ny = y + Math.sin(ang) * len / steps;
+            w.strokeStyle = `rgba(${150 + blood * 12},${30 - blood * 6},${32 - blood * 6},${(0.45 + blood * 0.1) * (1 - u) * kk})`; w.lineWidth = Math.max(0.6, (1.6 + blood * 0.3) * (1 - u * 0.7));
+            w.beginPath(); w.moveTo(x, y); w.lineTo(nx, ny); w.stroke();
+            x = nx; y = ny; ang += (R() - 0.5) * 0.5;
+            if (R() < 0.12) { const ba = ang + (R() < 0.5 ? 0.7 : -0.7); w.lineWidth = 0.6; w.beginPath(); w.moveTo(x, y); w.lineTo(x + Math.cos(ba) * len * 0.15, y + Math.sin(ba) * len * 0.15); w.stroke(); }
+          }
+        }
+      }
+      if (blood > 0) {
+        // the sclera reddens; blood wells along the waterline
+        const rr = 1.6 * (I ? Math.hypot(C[0] - I[0], C[1] - I[1]) : 60);
+        const g = w.createRadialGradient(C[0], C[1], rr * 0.3, C[0], C[1], rr);
+        g.addColorStop(0, 'rgba(170,40,40,0)'); g.addColorStop(0.7, `rgba(170,40,40,${0.06 + blood * 0.05})`); g.addColorStop(1, 'rgba(170,40,40,0)'); w.fillStyle = g; w.fillRect(C[0] - rr, C[1] - rr, 2 * rr, 2 * rr);
+        w.beginPath(); let first = true;
+        for (let x = e.xin; (x - e.xout) * e.inward > 0; x -= e.inward * e.R / 20) {
+          const p = wuv(e, x, e.lid(x) + e.R * 0.05); if (!p) continue;
+          if (first) { w.moveTo(p[0], p[1]); first = false; } else w.lineTo(p[0], p[1]);
+        }
+        w.strokeStyle = `rgba(120,14,16,${0.5 + blood * 0.12})`; w.lineWidth = 2 + blood * 1.4; w.stroke();
+      }
+    }
+    const whiteTex = mk(wcv);
+    // --- blood on the skin, along the real lower lid
+    let skinTex = null;
+    if (blood > 0) {
+      const simg = fp.orig.skin.map.image, SW = 2048, SH = Math.round(2048 * (simg.height / simg.width)), scv = document.createElement('canvas'); scv.width = SW; scv.height = SH;
+      const s = scv.getContext('2d'); s.drawImage(simg, 0, 0, SW, SH);
+      const suv = (e, x, y) => { const h = e.skinAt(x, y); return h ? [h.u * SW, h.v * SH] : null; };
+      const pxPerM = (e, x, y) => { const a = suv(e, x, y), b = suv(e, x, y - 0.002); return a && b ? Math.hypot(a[0] - b[0], a[1] - b[1]) / 0.002 : 4000; };
+      for (const [side, e] of Object.entries(geo.eyes)) {
+        const lidBelow = (x) => e.lid(x) - e.R * 0.02;
+        // waterline: a thin dark-red line hugging the lower lid
+        const wl = []; for (let x = e.xin + e.inward * -e.R * 0.05; (x - e.xout) * e.inward > -e.R * 0.05; x -= e.inward * e.R / 24) { const p = suv(e, x, lidBelow(x)); if (p) wl.push(p); }
+        const k0 = pxPerM(e, e.cx, lidBelow(e.cx));
+        if (wl.length > 1) {
+          s.lineCap = 'round'; s.lineJoin = 'round';
+          s.strokeStyle = 'rgba(120,14,16,0.6)'; s.lineWidth = k0 * (0.0011 + blood * 0.0004); s.beginPath(); wl.forEach((p, i) => (i ? s.lineTo(p[0], p[1]) : s.moveTo(p[0], p[1]))); s.stroke();
+          s.strokeStyle = 'rgba(70,5,7,0.9)'; s.lineWidth = k0 * (0.0005 + blood * 0.00025); s.stroke();
+        }
+        if (blood < 2) continue;
+        // the drop leaves the lid a little inside the iris centre and runs straight down the cheek
+        const x0 = e.cx + e.inward * e.R * 0.22, yTop = lidBelow(x0);
+        const len = blood === 2 ? 0.004 : side === 'R' ? 0.05 : 0.034, steps = Math.max(8, Math.round(len / 0.0008));
+        const pts = []; let xd = x0;
+        for (let i = 0; i <= steps; i++) {
+          const u = i / steps, y = yTop - u * len; xd += (R() - 0.5) * 0.00025 - e.inward * 0.00004;
+          const p = suv(e, xd, y); if (!p) break;
+          const wm = blood === 2 ? 0.0019 * (0.6 + 0.6 * u) : 0.0027 * (1 - u * 0.5) * (0.85 + 0.3 * R()) * (u < 0.08 ? 1.25 : 1);
+          pts.push({ p, w: wm * pxPerM(e, xd, y) });
+        }
+        if (pts.length < 2) continue;
+        const draw = (col, wk) => { s.strokeStyle = col; for (let i = 1; i < pts.length; i++) { s.lineWidth = pts[i].w * wk; s.beginPath(); s.moveTo(pts[i - 1].p[0], pts[i - 1].p[1]); s.lineTo(pts[i].p[0], pts[i].p[1]); s.stroke(); } };
+        s.lineCap = 'round';
+        draw('rgba(128,16,18,0.55)', 1.3); draw('rgba(92,8,10,0.92)', 0.95); draw('rgba(58,4,6,0.95)', 0.5);
+        const end = pts[pts.length - 1]; s.fillStyle = 'rgba(70,5,7,0.97)'; s.beginPath(); s.ellipse(end.p[0], end.p[1] + end.w * 0.25, end.w * 0.75, end.w * 0.95, 0, 0, Math.PI * 2); s.fill();
+        // wet streak along one edge
+        s.strokeStyle = 'rgba(200,205,215,0.32)';
+        for (let i = 2; i < pts.length - 1; i++) { s.lineWidth = Math.max(1, pts[i].w * 0.16); s.beginPath(); s.moveTo(pts[i - 1].p[0] + pts[i - 1].w * 0.22, pts[i - 1].p[1]); s.lineTo(pts[i].p[0] + pts[i].w * 0.22, pts[i].p[1]); s.stroke(); }
+        s.fillStyle = 'rgba(220,225,235,0.5)'; s.beginPath(); s.ellipse(end.p[0] + end.w * 0.25, end.p[1], end.w * 0.16, end.w * 0.24, 0, 0, Math.PI * 2); s.fill();
+      }
+      skinTex = mk(scv);
+    }
+    return (fp.looks[k] = { catchTex, whiteTex, skinTex });
+  }
+
+  // ---------- props ----------
+  _buildProps() {
+    const c = this.cfg;
+    // pen: local +Y = toward the back end, tip at -Y
+    const pen = new THREE.Group(); pen.name = 'pen';
+    const L = 0.138, r = 0.0043;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(r, r, L * 0.78, 10), toon(0x2a3654));
+    body.position.y = L * 0.06; pen.add(body);
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(r * 1.05, r * 0.95, L * 0.16, 10), toon(0x1d2233)); grip.position.y = -L * 0.36; pen.add(grip); // -0.44L..-0.28L: meets the tip cone
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(r * 0.95, L * 0.06, 10), toon(0xc9c9cf)); cone.rotation.x = Math.PI; cone.position.y = -L * 0.47; pen.add(cone);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.9, r, L * 0.06, 10), toon(0xd8d6dc)); cap.position.y = L * 0.47; pen.add(cap);
+    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.0016, L * 0.3, 0.0022), toon(0xd8d6dc)); clip.position.set(0, L * 0.3, r + 0.0008); pen.add(clip);
+    for (const m of [body, grip]) pen.add(outlineOf(m, 0.0009));
+    pen.userData.half = L / 2;
+    this.scene.add(pen); this.pen = pen;
+    // where the pen sits in the right hand (normalized hand frame: fingers -X, palm -Y, thumb +Z)
+    // tripod grip, fitted to the measured 'pen' grip: pinched between the thumb and index pads ~2 cm above the tip,
+    // the back end resting over the web of the thumb (it used to float on the back of the hand)
+    const tip = new V3(-0.095, -0.067, 0.030), back = new V3(-0.033, 0.056, 0.030);
+    const axis = back.clone().sub(tip).normalize();
+    this.penGrip = { pos: back.clone().add(tip).multiplyScalar(0.5), q: new Q().setFromUnitVectors(new V3(0, 1, 0), axis) };
+    this.penTipLocal = new V3(0, -L / 2, 0); this.penCapLocal = new V3(0, L / 2, 0);
+    this.penAxisHand = axis.clone().negate(); // tip direction in the hand frame
+    // pen rest on the notebook
+    const nbc = c.notebook;
+    this.penRest = { pos: new V3(nbc.x - 0.035, nbc.top + r, nbc.z - 0.07), q: new Q().setFromEuler(new THREE.Euler(Math.PI / 2, 0, -1.25 + nbc.rotY)) };
+
+    // mug: origin at base centre, +Y up
+    const mug = new THREE.Group(); mug.name = 'mug';
+    const mr = c.mug.r, mh = c.mug.h;
+    const cupMat = toon(c.mug.color);
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(mr, mr * 0.95, mh, 28, 1, true), cupMat); wall.position.y = mh / 2; mug.add(wall);
+    const inner = new THREE.Mesh(new THREE.CylinderGeometry(mr * 0.9, mr * 0.88, mh * 0.96, 28, 1, true), toon(0xbdb4a6, { side: THREE.BackSide })); inner.position.y = mh / 2 + mh * 0.02; mug.add(inner);
+    // the underside only ever sees the desk: fake its bounce so a tilted mug is not a black disc
+    const bottom = new THREE.Mesh(new THREE.CircleGeometry(mr * 0.95, 24), toon(0xd8cfc0, { emissive: 0x4a3c30 })); bottom.rotation.x = Math.PI / 2; bottom.position.y = 0.001; mug.add(bottom);
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(mr * 0.95, mr * 0.05, 6, 28), cupMat); rim.rotation.x = Math.PI / 2; rim.position.y = mh; mug.add(rim);
+    const cocoa = new THREE.Mesh(new THREE.CircleGeometry(mr * 0.89, 24), toon(0x5a3424)); cocoa.rotation.x = -Math.PI / 2; cocoa.position.y = mh * 0.8; mug.add(cocoa);
+    const handle = new THREE.Mesh(new THREE.TorusGeometry(mh * 0.27, mr * 0.17, 8, 16, Math.PI * 1.2), cupMat);
+    handle.rotation.z = -Math.PI * 0.6; handle.position.set(0, mh * 0.52, 0); const hp = new THREE.Group(); hp.add(handle); handle.position.x = mr * 0.95;
+    hp.rotation.y = c.mug.handleYaw; hp.position.y = 0; mug.add(hp);
+    mug.add(outlineOf(wall, 0.0012));
+    this.cocoa = cocoa;
+    this.scene.add(mug); this.mug = mug;
+    this.mugRest = { pos: new V3(c.mug.x, c.desk.top, c.mug.z), q: new Q().setFromAxisAngle(new V3(0, 1, 0), 0) };
+    // cup2: the second cup (S3 hot cocoa, the one she gives you: on the empty side of the desk, the 同桌 seat). The same
+    // mug in another glaze, its own soft contact shadow (the drawing has no cup there to borrow one from).
+    {
+      const cup2 = mug.clone(true); cup2.name = 'cup2'; const mat2 = toon(0xc4ccd6);
+      cup2.traverse((o) => { if (o.material === cupMat) o.material = mat2; if (o.material === cocoa.material) this.cocoa2 = o; });
+      const sc = document.createElement('canvas'); sc.width = sc.height = 64; const sg = sc.getContext('2d'), gr = sg.createRadialGradient(32, 32, 4, 32, 32, 31);
+      gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.32)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); sg.fillStyle = gr; sg.fillRect(0, 0, 64, 64);
+      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(mr * 3.4, mr * 3.0), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false }));
+      shadow.rotation.x = -Math.PI / 2; shadow.position.set(mr * 0.35, 0.0015, mr * 0.25); shadow.renderOrder = -1; cup2.add(shadow);
+      cup2.userData.shadow = shadow; cup2.visible = false; this.scene.add(cup2); this.cup2 = cup2;
+    }
+    // mug in the right hand: palm faces the mug, mug up along the thumb (+Z)
+    this.mugGrip = { pos: new V3(-0.052, -0.030 - mr, 0.0 - mh * 0.55), q: new Q().setFromUnitVectors(new V3(0, 1, 0), new V3(0, 0, 1)) };
+    this.mugCenterHand = new V3(-0.052, -0.030 - mr, 0.0);
+
+    // phone: origin at its centre; +X across, +Y to the top edge, +Z out of the screen
+    const pc0 = c.phone || {}, [PW, PH, PD] = pc0.size || [0.074, 0.158, 0.0085];
+    const phone = new THREE.Group(); phone.name = 'phone';
+    const rr = (w, h, r) => { const sh = new THREE.Shape(), x = -w / 2, y = -h / 2; sh.moveTo(x + r, y); sh.lineTo(x + w - r, y); sh.quadraticCurveTo(x + w, y, x + w, y + r); sh.lineTo(x + w, y + h - r); sh.quadraticCurveTo(x + w, y + h, x + w - r, y + h); sh.lineTo(x + r, y + h); sh.quadraticCurveTo(x, y + h, x, y + h - r); sh.lineTo(x, y + r); sh.quadraticCurveTo(x, y, x + r, y); return sh; };
+    const bev = 0.0016;
+    const pg = new THREE.ExtrudeGeometry(rr(PW - bev * 2, PH - bev * 2, 0.009), { depth: PD - bev * 2, bevelEnabled: true, bevelThickness: bev, bevelSize: bev, bevelSegments: 2, curveSegments: 6 });
+    pg.translate(0, 0, -(PD - bev * 2) / 2); pg.computeVertexNormals();
+    const pbody = new THREE.Mesh(pg, toon(0x1d2027)); phone.add(pbody);
+    // screen: cool white, a feed (status bar, a picture, text lines); dark when off
+    const sc = document.createElement('canvas'); sc.width = 96; sc.height = 200; const sx = sc.getContext('2d');
+    sx.fillStyle = '#eef2fb'; sx.fillRect(0, 0, 96, 200); sx.fillStyle = '#c9d2e4'; sx.fillRect(0, 0, 96, 12);
+    sx.fillStyle = '#9fb0cc'; sx.fillRect(6, 22, 84, 70); sx.fillStyle = '#b8c4da'; for (let i = 0; i < 6; i++) sx.fillRect(6, 100 + i * 13, i % 3 === 2 ? 50 : 82, 6);
+    sx.fillStyle = '#a7b6d0'; sx.fillRect(6, 182, 84, 18);
+    const stex = new THREE.CanvasTexture(sc); stex.colorSpace = THREE.SRGBColorSpace;
+    const screenMat = new THREE.MeshBasicMaterial({ map: stex, color: 0x0b0d13 });
+    const sg = new THREE.ShapeGeometry(rr(PW - 0.0042, PH - 0.0062, 0.0072), 4);
+    { const uv = sg.attributes.uv, pos = sg.attributes.position; for (let i = 0; i < uv.count; i++) uv.setXY(i, pos.getX(i) / (PW - 0.0042) + 0.5, pos.getY(i) / (PH - 0.0062) + 0.5); }
+    const screen = new THREE.Mesh(sg, screenMat); screen.position.z = PD / 2 + 0.0002; phone.add(screen);
+    // back: camera bump with two lenses (the side the lens sees while she reads)
+    const bump = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.027, 0.0014), toon(0x15171c)); bump.position.set(PW / 2 - 0.019, PH / 2 - 0.02, -PD / 2 - 0.0006); phone.add(bump);
+    for (const [lx, ly] of [[0, 0.0055], [0, -0.0055]]) {
+      const lens = new THREE.Mesh(new THREE.CircleGeometry(0.0042, 14), new THREE.MeshBasicMaterial({ color: 0x07080b })); lens.rotation.y = Math.PI; lens.position.set(bump.position.x + 0.004 + lx, bump.position.y + ly, -PD / 2 - 0.0014); phone.add(lens);
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.0042, 0.0051, 14), new THREE.MeshBasicMaterial({ color: 0x4a4f5a })); ring.rotation.y = Math.PI; ring.position.copy(lens.position); phone.add(ring);
+    }
+    phone.add(outlineOf(pbody, 0.0007));
+    phone.visible = false;
+    this.scene.add(phone); this.phone = phone; this.phoneScreen = screenMat; this.phoneSize = [PW, PH, PD];
+    // soft contact shadow under it while the 3D phone lies on the desk
+    const shc = document.createElement('canvas'); shc.width = 64; shc.height = 128; const shx = shc.getContext('2d');
+    const shg = shx.createRadialGradient(32, 64, 4, 32, 64, 31); shg.addColorStop(0, 'rgba(0,0,0,1)'); shg.addColorStop(0.55, 'rgba(0,0,0,0.75)'); shg.addColorStop(1, 'rgba(0,0,0,0)');
+    shx.setTransform(1, 0, 0, 2, 0, -64); shx.fillStyle = shg; shx.fillRect(0, 0, 64, 128);
+    const shadow = new THREE.Mesh(new THREE.PlaneGeometry(PW * 1.5, PH * 1.25), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shc), color: 0x000000, transparent: true, opacity: 0, depthWrite: false }));
+    shadow.rotation.x = -Math.PI / 2; shadow.visible = false; this.scene.add(shadow); this.phoneShadow = shadow;
+    // rest: face up where the drawn phone lies (the drawing shows while it rests; this one only moves)
+    const pr = pc0.rest || [0.371, 0.352], yaw = pc0.yaw ?? 0.03;
+    this.phoneRest = { pos: new V3(pr[0], c.desk.top + PD / 2 + 0.0004, pr[1]), q: phoneQuat(yaw, true) };
+    this.phoneDesk = { pos: this.phoneRest.pos.clone(), q: this.phoneRest.q.clone() };
+    // in the left hand (hand frame: fingers +X, palm -Y, thumb +Z).
+    // grip: lying in the palm, screen facing where the palm faces, top edge towards the thumb side
+    this.phoneGrip = { pos: new V3(0.05, -0.027, 0.03), q: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) };
+    // pinch: picked up off the desk from above (palm down, fingers along it towards its bottom edge), screen up
+    this.phonePinch = { pos: new V3(0.075, -0.026, 0.0), q: new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(0, 0, -1), new V3(-1, 0, 0), new V3(0, 1, 0))) };
+    // lying face down (after a drop): same hold from above, the screen against the palm
+    this.phonePinchDown = { pos: this.phonePinch.pos, q: new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(0, 0, 1), new V3(-1, 0, 0), new V3(0, -1, 0))) };
+
+    // page flap for page turns: hinged at the notebook spine, lies over her right page (-X)
+    const pw = nbc.w / 2 - 0.006, ph = nbc.d - 0.012;
+    const g = new THREE.PlaneGeometry(pw, ph, 14, 1); g.rotateX(-Math.PI / 2); g.translate(-pw / 2, 0, 0);
+    this.pageBase = g.attributes.position.array.slice();
+    const pc = document.createElement('canvas'); pc.width = 512; pc.height = 768;
+    this.pageCanvas = pc; this.pageSize = [pw, ph]; this.pageBlank();
+    const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace; this.pageTex = ptex;
+    const page = new THREE.Mesh(g, toon(0xffffff, { map: ptex, side: THREE.DoubleSide }));
+    page.position.set(nbc.x, nbc.top + 0.0015, nbc.z); page.rotation.y = nbc.rotY; page.visible = false;
+    this.scene.add(page); this.page = page; this.pageW = pw;
+  }
+
+  // the flap's paper: ruled, blank (ink is stamped on by stage/ink.js when a written page turns)
+  pageBlank() {
+    const pc = this.pageCanvas, x = pc.getContext('2d');
+    x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#f3eee4'; x.fillRect(0, 0, pc.width, pc.height); x.strokeStyle = 'rgba(120,140,170,0.4)'; x.lineWidth = 2;
+    for (let y = 64; y < pc.height; y += 32) { x.beginPath(); x.moveTo(24, y); x.lineTo(pc.width - 24, y); x.stroke(); }
+    if (this.pageTex) this.pageTex.needsUpdate = true;
+  }
+
+  _handFrameQuat(side, h, out) {
+    // build hand world rotation from two axis constraints
+    const s = side === 'L' ? 1 : -1;
+    const loc = (a, v) => {
+      if (a === 'f') return v.set(s, 0, 0);
+      if (a === 'p') return v.set(0, -1, 0);
+      if (a === 't') return v.set(0, 0, 1);
+      if (a === 'pen') { v.copy(this.penAxisHand); if (side !== 'R') v.x = -v.x; return v; } // the left hand: mirrored
+      return v.set(s, 0, 0);
+    };
+    const u1 = loc(h.a1, new V3()), u2 = loc(h.a2, new V3());
+    return quatFromPairs(u1, h.d1, u2, h.d2, out);
+  }
+
+  _effLocal(side, eff, out) {
+    const s = side === 'L' ? 1 : -1;
+    switch (eff) {
+      case 'palm': return out.set(0.045 * s, -0.014, 0.004);
+      case 'tip': return out.set(0.125 * s, 0.0, 0.002);
+      case 'knuckle': return out.set(0.066 * s, 0.008, 0.012);
+      case 'back': return out.set(0.05 * s, 0.022, 0.0);
+      case 'pen': out.copy(this.penTipLocal).applyQuaternion(this.penGrip.q).add(this.penGrip.pos); if (side !== 'R') out.x = -out.x; return out; // left hand: mirrored grip
+      case 'cap': out.copy(this.penCapLocal).applyQuaternion(this.penGrip.q).add(this.penGrip.pos); if (side !== 'R') out.x = -out.x; return out;
+      case 'mug': return out.copy(this.mugCenterHand);
+      case 'mugL': return out.set(-this.mugCenterHand.x, this.mugCenterHand.y, this.mugCenterHand.z); // a cup in the left hand
+      case 'mugbase': return out.copy(this.mugGrip.pos);
+      case 'phone': return out.lerpVectors(this.phonePinch.pos, this.phoneGrip.pos, ease.io(this._pm ?? 0)); // left hand only: the phone centre, pinched (mix 0) .. in the palm (1)
+      case 'phonePinch': return out.copy(this.phonePinch.pos);
+      default: return out.set(0, 0, 0);
+    }
+  }
+
+  // world position of an effector for the current (smoothed) hand
+  effectorWorld(side, eff, out = new V3()) {
+    const hand = this.nb(side === 'L' ? 'leftHand' : 'rightHand');
+    this._effLocal(side, eff, out);
+    return hand.localToWorld(out);
+  }
+  headWorld(local, out = new V3()) { return this.nb('head').localToWorld(out.copy(local)); }
+
+  // ---------- per-frame ----------
+  update(pose, dt, opt = {}) {
+    const T = this._tmp; const s = this.s; const H = pose.hl;
+    this._pm = clamp(pose.phoneMix || 0, 0, 1);
+    if (this.frozen) { this._frozenStep(dt); this._afterPose(dt, pose, true); return; }
+    const bdt = opt.bodyDt ?? dt; // body clock (0 while the frame is paused; head and eyes still move)
+    this.paused = bdt === 0 && dt > 0;
+    this.time += bdt;
+    const still = pose.still;
+    // ---- smooth channels
+    s.hip.to(pose.hip, H.body, bdt); s.lean.to(pose.lean, H.body, bdt);
+    s.shL.to(T.v.set(pose.shL.x, pose.shL.y, 0), H.sh, bdt); s.shR.to(T.v.set(pose.shR.x, pose.shR.y, 0), H.sh, bdt);
+    const hdt = opt.headDt ?? dt; // head clock (0 in freezeBody: only the eyes move)
+    s.head.to(pose.head, H.head, hdt);
+    for (const k in s.expr) s.expr[k].to(Math.min(0.5, pose.expr[k] || 0), H.expr, bdt);
+    s.lid.to(pose.lid, 0.18, bdt); s.mouth.to(pose.mouth, 0.06, bdt);
+
+    // ---- breathing: irregular periods, inhale shorter than exhale, the odd sigh
+    const br = this.br;
+    br.ph += bdt / br.per;
+    if (br.ph >= 1) { br.ph -= 1; br.per = this.rng.range(3.4, 5.4); br.amp = this.rng.range(0.7, 1.15); br.sigh = this.rng.chance(0.08) ? 1 : 0; if (br.sigh) br.per *= 1.5; }
+    const ph = br.ph, inh = 0.42;
+    let b = ph < inh ? ease.sine(ph / inh) : 1 - ease.sine((ph - inh) / (1 - inh));
+    b *= br.amp * (br.sigh ? 1.9 : 1);
+    br.k = (br.k ?? 1) + (pose.breath - (br.k ?? 1)) * (1 - Math.exp(-bdt * 3));
+    b *= br.k;
+    if (this.unc.noBreath) { if (this.unc.heldB == null) this.unc.heldB = br.val ?? b; b = this.unc.heldB; } else this.unc.heldB = null; // the breath just stops
+    br.val = b;
+
+    // ---- micro-noise (never loops: incommensurate random sines)
+    const nAmp = pose.noise * (1 - still);
+    this._nAmp = (this._nAmp ?? nAmp) + (nAmp - (this._nAmp ?? nAmp)) * (1 - Math.exp(-dt * 6));
+    const na = this._nAmp;
+    const N = (k) => { let v = 0; for (const o of this.noiseCh[k]) v += o.a * Math.sin(TAU * o.f * this.time + o.ph); return v / 1.6; };
+
+    // ---- body
+    const hips = this.nb('hips');
+    hips.position.copy(this.hipRest).add(s.hip.x);
+    if (this.bodyOff) hips.position.add(this.bodyOff); // creepPose(): her chair pulled in towards the lens
+    hips.position.y += b * 0.0018;
+    hips.position.x += N('hx') * 0.004 * na;
+    const lp = s.lean.x.x + N('lp') * 0.008 * na, ly = s.lean.x.y + N('ly') * 0.014 * na, lr = s.lean.x.z + N('lr') * 0.010 * na;
+    this._setTorso(lp, ly, lr, b);
+    const shN = N('sh') * 0.012 * na;
+    this._setShoulders(s.shL.x.x + b * 0.022 + shN, s.shL.x.y, s.shR.x.x + b * 0.022 - shN * 0.6, s.shR.x.y);
+    this.nb('neck').quaternion.identity(); this.nb('head').quaternion.identity();
+    this.root.updateMatrixWorld(true);
+
+    // ---- gaze / head: the head turns towards where she looks, the eyes do the rest
+    this._updateFixation(pose, dt);
+    s.gazeHead.to(pose.gaze, pose.hl.gazeHead || 0.16, hdt);
+    const a = this._headAngles(s.gazeHead.x, pose.headFollow);
+    const hy = a.y + s.head.x.y + N('hy') * 0.02 * na, hp = a.x + s.head.x.x + N('hp') * 0.016 * na - b * 0.010;
+    const hr = s.head.x.z + N('hr') * 0.014 * na;
+    s.hy.to(hy, H.head, hdt); s.hp.to(hp, H.head, hdt); s.hr.to(hr, H.head, hdt);
+    const ct = this.corrTurn; // corrupt('overturn'): past what a neck allows; the eyes are solved after, so they stay on you
+    this._setHead(s.hp.x + (ct?.p || 0), s.hy.x + (ct?.y || 0), s.hr.x + this.unc.neck + (this.scareTilt || 0) + (ct?.r || 0));
+    this.root.updateMatrixWorld(true);
+
+    // ---- eyes
+    this._updateEyes(pose, dt);
+
+    // ---- arms
+    this._arm('R', pose.R, bdt, H);
+    this._arm('L', pose.L, bdt, H);
+    if (this.unc.claw > 0 || this.unc.wrong) this._uncannyHands();
+
+    this._afterPose(bdt, pose, false);
+  }
+
+  // a stiff claw on the desk (knuckles bent back, tips dug in) and a finger bent the wrong way
+  _uncannyHands() {
+    const T = this._tmp, U = this.unc;
+    const set = (side, fi, si, v) => { const sg = side === 'L' ? 1 : -1; this.nb((side === 'L' ? 'left' : 'right') + FINGERS[fi] + SEGS[si]).quaternion.setFromEuler(T.e.set(0, 0, -v * sg, 'YXZ')); };
+    if (U.claw > 0) for (let fi = 0; fi < 4; fi++) { set('L', fi, 0, -0.5 * U.claw); set('L', fi, 1, 1.35 * U.claw); set('L', fi, 2, 1.0 * U.claw); }
+    if (U.wrong) { set('L', 2, 1, -0.75); set('L', 2, 2, -0.35); }
+  }
+  _setTorso(lp, ly, lr, b = 0) {
+    const T = this._tmp, setE = (n, x, y, z) => this.nb(n).quaternion.setFromEuler(T.e.set(x, y, z, 'YXZ'));
+    setE('spine', lp * 0.38 + b * 0.004, ly * 0.30, lr * 0.40);
+    setE('chest', lp * 0.32 - b * 0.010, ly * 0.35, lr * 0.32);
+    setE('upperChest', lp * 0.30 - b * 0.016, ly * 0.35, lr * 0.28);
+  }
+  _setShoulders(upL, fwdL, upR, fwdR) {
+    const T = this._tmp;
+    this.nb('leftShoulder').quaternion.setFromEuler(T.e.set(0, -fwdL, upL, 'YXZ'));
+    this.nb('rightShoulder').quaternion.setFromEuler(T.e.set(0, fwdR, -upR, 'YXZ'));
+  }
+  _setHead(np, ny, nr) {
+    const T = this._tmp;
+    this.nb('neck').quaternion.setFromEuler(T.e.set(np * 0.36, ny * 0.38, nr * 0.4, 'YXZ'));
+    this.nb('head').quaternion.setFromEuler(T.e.set(np * 0.64, ny * 0.62, nr * 0.6, 'YXZ'));
+  }
+  // head yaw/pitch (relative to the upper chest) that points the face at `target`, scaled by follow
+  _headAngles(target, follow) {
+    const T = this._tmp;
+    const ucQ = this.nb('upperChest').getWorldQuaternion(new Q());
+    const headPos = this.nb('head').getWorldPosition(new V3()).add(new V3(0, 0.06, 0.02));
+    const dir = new V3().copy(target).sub(headPos);
+    const wy = Math.atan2(dir.x, dir.z), wp = Math.atan2(-dir.y, Math.hypot(dir.x, dir.z));
+    const local = ucQ.invert().multiply(new Q().setFromEuler(T.e.set(wp, wy, 0, 'YXZ')));
+    const e = new THREE.Euler().setFromQuaternion(local, 'YXZ');
+    return { y: clamp(e.y * follow, -1.25, 1.25), x: clamp(e.x * follow, -0.7, 1.0) };
+  }
+
+  // where her eyes would be in a given pose (no smoothing, no side effects): used by the peek solver
+  probeEyes(pose) {
+    const names = ['spine', 'chest', 'upperChest', 'leftShoulder', 'rightShoulder', 'neck', 'head', 'leftEye', 'rightEye'];
+    const saved = names.map((n) => this.nb(n).quaternion.clone()); const hip = this.nb('hips').position.clone();
+    this.nb('hips').position.copy(this.hipRest).add(pose.hip);
+    this._setTorso(pose.lean.x, pose.lean.y, pose.lean.z, 0);
+    this._setShoulders(pose.shL.x, pose.shL.y, pose.shR.x, pose.shR.y);
+    this.nb('neck').quaternion.identity(); this.nb('head').quaternion.identity();
+    this.root.updateMatrixWorld(true);
+    for (let i = 0; i < 2; i++) { const a = this._headAngles(pose.gaze, pose.headFollow); this._setHead(a.x + pose.head.x, a.y + pose.head.y, pose.head.z); this.root.updateMatrixWorld(true); }
+    this.nb('leftEye').quaternion.identity(); this.nb('rightEye').quaternion.identity(); this.root.updateMatrixWorld(true);
+    const out = { left: this.eyeWorld('left'), right: this.eyeWorld('right') };
+    names.forEach((n, i) => this.nb(n).quaternion.copy(saved[i])); this.nb('hips').position.copy(hip);
+    this.root.updateMatrixWorld(true);
+    return out;
+  }
+  // wrist position the IK would use for a hand pose
+  wristFor(side, h) {
+    const q = this._handFrameQuat(side, h, new Q());
+    return new V3().copy(h.pos).sub(this._effLocal(side, h.eff, new V3()).applyQuaternion(q));
+  }
+
+  // ---------- tracking lost ----------
+  freeze() { this.frozen = true; this.manual = null; if (this.penOn) { this.penOn = false; if (!this.penMute) this.emit('pen', { on: false }); } }
+  unfreeze() { this.frozen = false; this.manual = null; this.penDrop = null; }
+  // head drops, shoulders sag, arms fall below the desk. Dead weight: gravity-like ease-in, a small rebound, then nothing.
+  slump(hadPen) {
+    if (!this.frozen) this.freeze();
+    const rng = this.rng, side = rng.sign();
+    const bones = ['spine', 'chest', 'upperChest', 'neck', 'head', 'leftShoulder', 'rightShoulder', 'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm', 'leftHand', 'rightHand'];
+    const q0 = {}; for (const n of bones) q0[n] = this.nb(n).quaternion.clone();
+    const hip0 = this.nb('hips').position.clone();
+    const E = (x, y, z) => new Q().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
+    const q1 = {};
+    q1.spine = q0.spine.clone().multiply(E(0.07, 0, 0.03 * side)); q1.chest = q0.chest.clone().multiply(E(0.08, 0, 0.03 * side)); q1.upperChest = q0.upperChest.clone().multiply(E(0.09, 0, 0.02 * side));
+    q1.neck = E(0.56, 0.04 * side, 0.08 * side); q1.head = E(0.66, 0.05 * side, 0.15 * side);
+    q1.leftShoulder = E(0, 0.07, -0.11); q1.rightShoulder = E(0, -0.07, 0.11);
+    // arms: solve hanging arms with the torso in its final sag
+    for (const n of ['spine', 'chest', 'upperChest', 'leftShoulder', 'rightShoulder']) this.nb(n).quaternion.copy(q1[n]);
+    this.nb('hips').position.copy(hip0).add(new V3(0, -0.02, -0.012));
+    this.root.updateMatrixWorld(true);
+    for (const sd of ['L', 'R']) {
+      const pre = sd === 'L' ? 'left' : 'right', sg = sd === 'L' ? 1 : -1;
+      const up = this.nb(pre + 'UpperArm'), lo = this.nb(pre + 'LowerArm'), ha = this.nb(pre + 'Hand');
+      const S = up.getWorldPosition(new V3());
+      const W = S.clone().add(new V3(0.04 * sg, -0.42, 0.1));
+      const qh = quatFromPairs(new V3(sg, 0, 0), new V3(0.03 * sg, -1, 0.2), new V3(0, -1, 0), new V3(-sg, 0, 0.1));
+      this._solveArm(sd, up, lo, ha, W, new V3(0.2 * sg, 0.1, -1), qh);
+      q1[pre + 'UpperArm'] = up.quaternion.clone(); q1[pre + 'LowerArm'] = lo.quaternion.clone(); q1[pre + 'Hand'] = ha.quaternion.clone();
+    }
+    for (const n of bones) this.nb(n).quaternion.copy(q0[n]);
+    this.nb('hips').position.copy(hip0); this.root.updateMatrixWorld(true);
+    const fall = (u) => { // gravity in, then a small dead rebound
+      if (u < 0.72) return (u / 0.72) * (u / 0.72);
+      const v = (u - 0.72) / 0.28; return 1 + 0.07 * Math.exp(-5 * v) * Math.sin(v * 9.5);
+    };
+    const sag = (u) => ease.io(u);
+    const tr = (n, delay, dur, curve) => ({ n, q0: q0[n], q1: q1[n], delay, dur, curve });
+    const tracks = [
+      tr('neck', 0.0, 0.5, fall), tr('head', 0.02, 0.5, fall),
+      tr('spine', 0.06, 0.62, sag), tr('chest', 0.05, 0.6, sag), tr('upperChest', 0.04, 0.58, sag),
+      tr('leftShoulder', 0.08, 0.45, sag), tr('rightShoulder', 0.1, 0.45, sag),
+      tr('leftUpperArm', 0.12, 0.5, fall), tr('rightUpperArm', 0.1, 0.52, fall),
+      tr('leftLowerArm', 0.14, 0.5, fall), tr('rightLowerArm', 0.12, 0.5, fall),
+      tr('leftHand', 0.16, 0.5, fall), tr('rightHand', 0.14, 0.5, fall),
+    ];
+    if (hadPen) this.penDrop = { t: 0, p0: this.pen.position.clone(), q0: this.pen.quaternion.clone(), delay: 0.16, dur: 0.26, landed: false };
+    return new Promise((resolve) => { this.manual = { t: 0, tracks, hip0, hip1: hip0.clone().add(new V3(0, -0.02, -0.012)), resolve, end: 0.9 }; });
+  }
+  _frozenStep(dt) {
+    const m = this.manual;
+    if (m) {
+      m.t += dt;
+      for (const tk of m.tracks) {
+        const u = clamp((m.t - tk.delay) / tk.dur, 0, 1);
+        this.nb(tk.n).quaternion.slerpQuaternions(tk.q0, tk.q1, tk.curve(u));
+      }
+      this.nb('hips').position.lerpVectors(m.hip0, m.hip1, ease.io(clamp(m.t / 0.6, 0, 1)));
+      // fingers go slack
+      for (const sd of ['L', 'R']) this._fingers(sd, { grip: 'loose', grip2: null, gmix: 0, fingers: null }, dt, 0.12);
+      if (m.t >= m.end && m.resolve) { const r = m.resolve; m.resolve = null; r(); }
+    }
+    const pd = this.penDrop;
+    if (pd) {
+      pd.t += dt; const u = clamp((pd.t - pd.delay) / pd.dur, 0, 1), k = u * u;
+      this.pen.position.lerpVectors(pd.p0, this.penRest.pos, k); this.pen.quaternion.slerpQuaternions(pd.q0, this.penRest.q, k);
+      if (u >= 1 && !pd.landed) { pd.landed = true; this.emit('pendrop', {}); }
+    }
+  }
+
+  _updateFixation(pose, dt) {
+    const fx = this.fix; const g = pose.gaze;
+    fx.t += dt;
+    if (pose.fixate === 'lock') { fx.p.copy(g); fx.micro.set(0, 0, 0); fx.pending = -1; return; }
+    const head = this.nb('head').getWorldPosition(this._tmp.v2);
+    const a = this._tmp.v.copy(fx.p).sub(head).normalize(), c = new V3().copy(g).sub(head).normalize();
+    const err = Math.acos(clamp(a.dot(c), -1, 1));
+    if (fx.pending >= 0) { fx.pending -= dt; if (fx.pending < 0) this._saccade(g, err); return; }
+    if (err > 0.14) { fx.pending = this.rng.range(0.02, 0.07); if (err > 0.45 && pose.blink && this.rng.chance(0.4)) this._startBlink(); return; }
+    if ((err > 0.022 && fx.t > 0.12) || fx.t > fx.next) this._saccade(g, err);
+  }
+  _saccade(g, err) {
+    const fx = this.fix; fx.p.copy(g); fx.t = 0; fx.next = this.rng.range(0.35, 1.6);
+    // tiny fixational offset (microsaccade)
+    const m = 0.0025 * (1 + err);
+    fx.micro.set(this.rng.range(-m, m), this.rng.range(-m, m) * 0.7, 0);
+  }
+
+  _updateEyes(pose, dt) {
+    const T = this._tmp; const s = this.s;
+    const headQ = this.nb('head').getWorldQuaternion(T.q).invert();
+    const mid = T.v.copy(this.rest.leftEye).add(this.rest.rightEye).multiplyScalar(0.5);
+    const eyeW = this.nb('leftEye').getWorldPosition(T.v2).add(this.nb('rightEye').getWorldPosition(T.v3)).multiplyScalar(0.5);
+    const dir = T.v3.copy(this.eyeOv || this.fix.p).add(this.fix.micro).sub(eyeW).applyQuaternion(headQ); // eyeOv: the eyes alone (stage §6.3 #4)
+    let yaw = Math.atan2(dir.x, dir.z), pit = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
+    // eyesWide (freezeBody): she can look further, up from under her fringe at you
+    if (pose.eyesWide || this.eyeOv) { yaw = clamp(yaw, -0.34, 0.34); pit = clamp(pit, -0.22, 0.17); } else { yaw = clamp(yaw, -0.26, 0.26); pit = clamp(pit, -0.2, 0.16); }
+    const hl = this.eyeOv ? 0.05 : pose.fixate === 'lock' ? 0.012 : 0.022;
+    s.ey.to(yaw, hl, dt); s.ep.to(pit, hl, dt);
+    const q = T.q2.setFromEuler(T.e.set(-s.ep.x, s.ey.x, 0, 'YXZ'));
+    const U = this.unc;
+    // one eye lagging the other
+    const ER = this.eyR;
+    if (U.lag > 0) { const k = 1 - Math.exp(-dt / U.lag); ER.y += (s.ey.x - ER.y) * k; ER.p += (s.ep.x - ER.p) * k; } else { ER.y = s.ey.x; ER.p = s.ep.x; }
+    const o = U.eyeOff;
+    if (o[0] || o[1]) this.nb('leftEye').quaternion.setFromEuler(T.e.set(-(s.ep.x + o[1]), s.ey.x + o[0], 0, 'YXZ')); else this.nb('leftEye').quaternion.copy(q);
+    this.nb('rightEye').quaternion.setFromEuler(T.e.set(-(ER.p + o[3]), ER.y + o[2], 0, 'YXZ'));
+    void mid;
+  }
+
+  _arm(side, h, dt, H) {
+    const T = this._tmp; const st = this.s[side];
+    const pre = side === 'L' ? 'left' : 'right';
+    const upper = this.nb(pre + 'UpperArm'), lower = this.nb(pre + 'LowerArm'), hand = this.nb(pre + 'Hand');
+    // target orientation, then wrist from effector
+    let qT = this._handFrameQuat(side, h, new Q());
+    // writing / resting on the page: the wrist can't hook. Limit how far the hand bends away from the forearm
+    // (twist stays free); the arm then moves so the pen tip / palm still lands where it should.
+    const wmax = (h.grip === 'pen' && h.eff === 'pen') ? 0.42 : (h.eff === 'palm' && (h.grip === 'flat' || h.grip === 'rest')) ? 0.55 : 0;
+    if (wmax) qT = this._limitWrist(lower, qT, wmax);
+    const eff = this._effLocal(side, h.eff, new V3()).applyQuaternion(qT);
+    // writing: the fingers make the strokes, the hand glides. The hand follows a smoothed tip (at most 7 mm behind);
+    // _updateProps slides the pen in the grip so the tip still lands exactly on the stroke.
+    let target = h.pos;
+    if (side === (this.penSide || 'R') && h.grip === 'pen' && h.eff === 'pen') {
+      if (!st.glide) st.glide = new S3(h.pos);
+      st.glide.to(h.pos, 0.11, dt);
+      const lag = st.glide.x.clone().sub(h.pos);
+      if (lag.length() > 0.0025) st.glide.x.copy(h.pos).add(lag.setLength(0.0025));
+      target = st.glide.x; this.penTipTarget = h.pos.clone();
+    } else if (side === (this.penSide || 'R')) { st.glide = null; this.penTipTarget = null; this.penFlex = 0; }
+    const wT = new V3().copy(target).sub(eff);
+    st.wrist.to(wT, h.hl || H.hand, dt);
+    const k = 1 - Math.exp(-0.693 * dt / Math.max(0.01, (h.hl || H.hand) * 0.9));
+    st.q.slerp(qT, k);
+    st.pole.to(h.pole, H.pole, dt);
+    this._solveArm(side, upper, lower, hand, st.wrist.x, st.pole.x, st.q);
+    // fingers
+    this._fingers(side, h, dt, H.finger);
+  }
+
+  _limitWrist(lower, qT, max) {
+    const Ql = lower.getWorldQuaternion(new Q());
+    const rel = Ql.clone().invert().multiply(qT);
+    const tw = new Q(rel.x, 0, 0, rel.w); if (tw.lengthSq() < 1e-9) tw.set(0, 0, 0, 1); tw.normalize();
+    const sw = rel.clone().multiply(tw.clone().invert());
+    if (sw.w < 0) sw.set(-sw.x, -sw.y, -sw.z, -sw.w);
+    const ang = 2 * Math.acos(clamp(sw.w, 0, 1));
+    if (ang <= max) return qT;
+    const lim = new Q().slerpQuaternions(new Q(), sw, max / ang);
+    return Ql.multiply(lim).multiply(tw);
+  }
+
+  _solveArm(side, upper, lower, hand, W, pole, qHand) {
+    const sgn = side === 'L' ? 1 : -1;
+    const S = upper.getWorldPosition(new V3());
+    const a = this.lenU, b = this.lenL;
+    const D = new V3().copy(W).sub(S); let d = D.length();
+    const dir = D.clone().normalize();
+    d = clamp(d, Math.abs(a - b) + 0.01, (a + b) * 0.9995);
+    const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+    const n = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));
+    if (n.lengthSq() < 1e-8) n.set(0, -1, 0); n.normalize();
+    const uDir = dir.clone().multiplyScalar(cosA).add(n.clone().multiplyScalar(sinA)).normalize();
+    const E = S.clone().add(uDir.clone().multiplyScalar(a));
+    const Wc = S.clone().add(dir.clone().multiplyScalar(d));
+    const lDir = Wc.clone().sub(E).normalize();
+    let bend = lDir.clone().sub(uDir.clone().multiplyScalar(lDir.dot(uDir)));
+    if (bend.lengthSq() < 1e-6) bend = n.clone().negate(); bend.normalize();
+    // upper arm world basis: X -> sgn*uDir, Z -> bend
+    const ex = uDir.clone().multiplyScalar(sgn), ez = bend, ey = new V3().crossVectors(ez, ex).normalize();
+    const ez2 = new V3().crossVectors(ex, ey);
+    const Qu = new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, ez2));
+    const lx = lDir.clone().multiplyScalar(sgn), lz = new V3().crossVectors(lx, ey).normalize();
+    const ly = new V3().crossVectors(lz, lx);
+    const Ql = new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(lx, ly, lz));
+    const parentQ = upper.parent.getWorldQuaternion(new Q());
+    upper.quaternion.copy(parentQ.invert().multiply(Qu));
+    lower.quaternion.copy(Qu.clone().invert().multiply(Ql));
+    hand.quaternion.copy(Ql.clone().invert().multiply(qHand));
+    upper.updateMatrixWorld(true);
+    this._elbow = this._elbow || {}; this._elbow[side] = E;
+  }
+
+  _fingers(side, h, dt, hl) {
+    const st = this.s[side]; const pre = side === 'L' ? 'left' : 'right'; const s = side === 'L' ? 1 : -1;
+    const A = GRIPS[h.grip] || GRIPS.relaxed, B = h.grip2 ? GRIPS[h.grip2] || A : A, m = h.grip2 ? h.gmix : 0;
+    let i = 0;
+    const T = this._tmp;
+    for (let fi = 0; fi < 4; fi++) {
+      const off = (h.fingers ? h.fingers[fi + 1] || 0 : 0) + (side === (this.penSide || 'R') && h.grip === 'pen' && fi < 2 ? (this.penFlex || 0) * (fi === 0 ? 1 : 0.5) : 0);
+      for (let si = 0; si < 3; si++) {
+        const c = A.f[fi][si] * (1 - m) + B.f[fi][si] * m + off * (si === 0 ? 1 : 0.6);
+        const v = st.cs[i].to(c, hl, dt); i++;
+        const spread = (fi - 1.2) * 0.06 * (1 - Math.min(1, v));
+        this.nb(pre + FINGERS[fi] + SEGS[si]).quaternion.setFromEuler(T.e.set(0, si === 0 ? -spread * s : 0, -v * s, 'YXZ'));
+      }
+    }
+    const op = st.cs[15].to(A.op * (1 - m) + B.op * m, hl, dt);
+    const thOff = (h.fingers ? h.fingers[0] || 0 : 0) + (side === (this.penSide || 'R') && h.grip === 'pen' ? (this.penFlex || 0) * 0.6 : 0);
+    const axis = side === 'L' ? new V3(0.64, 0, -0.76) : new V3(0.64, 0, 0.76);
+    for (let si = 0; si < 3; si++) {
+      const c = A.th[si] * (1 - m) + B.th[si] * m + thOff;
+      const v = st.cs[12 + si].to(c, hl, dt);
+      const q = new Q().setFromAxisAngle(axis, v * (si === 0 ? 0.7 : 1));
+      if (si === 0) q.premultiply(T.q.setFromAxisAngle(new V3(0, 1, 0), op * 0.55 * (side === 'L' ? 1 : -1))).multiply(T.q2.setFromAxisAngle(new V3(1, 0, 0), op * 0.35 * (side === 'L' ? -1 : -1)));
+      this.nb(pre + THUMB[si]).quaternion.copy(q);
+    }
+  }
+
+  _afterPose(dt, pose, frozen) {
+    const em = this.vrm.expressionManager; const s = this.s;
+    if (!frozen) {
+      // blink
+      this._updateBlink(dt, pose);
+      for (const k in s.expr) em.setValue(k, s.expr[k].x);
+      // the upper lid follows the eyes down (looking at the page the lids drop; otherwise she stares, all white)
+      const down = clamp(-s.ep.x / 0.2, 0, 1);
+      // (0.52 shut it to a single line: head down at the page, small in a replay, that read as a broken eye, a dash and a cross
+      // with the fringe over it; at 0.3 a sliver of iris stays under the lid)
+      const lid = clamp(Math.max(s.lid.x, down * 0.3 + s.lid.x * 0.3), 0, 0.75);
+      em.setValue('blinkLeft', clamp(Math.max(this.blink.wL, lid), 0, 1));
+      em.setValue('blinkRight', clamp(Math.max(this.blink.wR, lid * 0.96), 0, 1));
+      const ms = this.mouthShapes || {};
+      em.setValue('aa', clamp(Math.max(s.mouth.x, ms.aa || 0, this.mouthVoice || 0) + (this.mouthExt || 0), 0, 0.8));
+      em.setValue('ou', clamp(ms.ou || 0, 0, 0.6));
+      this._updateProps(pose, dt);
+    }
+    if (this.poseHook) { try { this.poseHook(dt, pose); } catch (e) { console.error('[rig] poseHook', e); } if (!frozen) this._placePen(pose, 0); } // stage-owned whole-body pose (approach, pound): before the hair sees the bones; the pen follows the hand it moved
+    if (dt > 0) { this._applyHairBack(); this._vrmUpdate(dt); }
+    else { const v = this.vrm; v.humanoid.update(); v.expressionManager?.update(); v.nodeConstraintManager?.update(); } // paused: hair holds still too
+    this._applyMorphs();
+    if (!frozen) this._contacts(pose);
+  }
+
+  _startBlink(dbl) {
+    const B = this.blink; if (B.t >= 0) return;
+    B.t = 0; B.dbl = dbl ?? this.rng.chance(0.13); B.off = this.rng.range(-0.022, 0.022);
+    B.dur = this.rng.range(0.20, 0.30);
+  }
+  _updateBlink(dt, pose) {
+    const B = this.blink;
+    if (!pose.blink) { if (B.t >= 0) { B.t += dt; } else { B.wL = Math.max(0, B.wL - dt * 8); B.wR = Math.max(0, B.wR - dt * 8); return; } }
+    else if (this.unc.noBlink && B.t < 0) { B.next = Math.max(B.next, 0.3); }
+    else { B.next -= dt; if (B.next <= 0 && B.t < 0) { this._startBlink(); B.next = this.rng.interval(2.0, 6.0); } }
+    if (B.t < 0) { B.wL = B.wR = 0; return; }
+    B.t += dt;
+    const shape = (t) => { // close 65ms, hold 35ms, open slower
+      const c = 0.065, h = 0.035, o = B.dur - c - h;
+      if (t < 0) return 0; if (t < c) return ease.in2(t / c); if (t < c + h) return 1; if (t < c + h + o) return 1 - ease.out2((t - c - h) / o); return 0;
+    };
+    const t1 = B.t - Math.max(0, B.off), t2 = B.t - Math.max(0, -B.off);
+    let wL = shape(t1), wR = shape(t2);
+    if (B.dbl) { const g = B.dur + 0.06; wL = Math.max(wL, shape(t1 - g) * 0.92); wR = Math.max(wR, shape(t2 - g) * 0.92); }
+    B.wL = wL; B.wR = wR;
+    if (B.t > (B.dbl ? 2 : 1) * B.dur + 0.12) { B.t = -1; B.wL = B.wR = 0; }
+  }
+  blinkNow(dbl) { this.blink.t = -1; this._startBlink(dbl); }
+
+  // the pen goes where the right hand's grip is (bones final). Called from _updateProps, and again whenever
+  // something moves the bones after it (a stage pose hook, a jerk frame), so it never floats off the fingers.
+  syncPen() { if (this._lastPose) this._placePen(this._lastPose, 0); }
+  _placePen(pose, dt) {
+    const left = this.penSide === 'L', hand = this.nb(left ? 'leftHand' : 'rightHand');
+    const w = clamp(pose.penHeld, 0, 1);
+    const hp = this.penGrip.pos.clone(), hq = this.penGrip.q.clone();
+    if (left) { hp.x = -hp.x; hq.set(hq.x, -hq.y, -hq.z, hq.w); } // the same grip, mirrored into the left hand
+    hand.updateWorldMatrix(true, false);
+    const wpos = hand.localToWorld(hp); const wq = hand.getWorldQuaternion(new Q()).multiply(hq);
+    // let go all at once (a scare pose, the pound): the pen drops out of the fingers onto the page, never pops
+    const pw = this._penW ?? w; this._penW = w;
+    if (pw >= 0.98 && w <= 0.02 && !this.penFall && dt > 0) this.penFall = { t: 0, p0: this.pen.position.clone(), q0: this.pen.quaternion.clone(), landed: false };
+    if (this.penFall && w > 0.02) this.penFall = null;
+    if (this.penFall) {
+      const f = this.penFall; f.t += dt; const u = clamp(f.t / 0.3, 0, 1), k = u * u;
+      this.pen.position.lerpVectors(f.p0, this.penRest.pos, k); this.pen.quaternion.slerpQuaternions(f.q0, this.penRest.q, Math.min(1, u * 1.3));
+      if (u >= 1 && !f.landed) { f.landed = true; this.emit('pendrop', {}); }
+      if (u >= 1) this.penFall = null;
+      return;
+    }
+    if (w >= 0.999) {
+      this.pen.position.copy(wpos); this.pen.quaternion.copy(wq);
+      if (this.penTipTarget) {
+        this.pen.updateMatrixWorld(true);
+        const n = this.penTipTarget.clone().sub(this.pen.localToWorld(this.penTipLocal.clone()));
+        if (n.length() > 0.003) n.setLength(0.003);
+        this.pen.position.add(n);
+        // the index and thumb flex with it: pen pushed towards the tip -> fingers open a little
+        const tipDir = new V3(0, -1, 0).applyQuaternion(wq);
+        this.penFlex = clamp(-n.dot(tipDir) * 16, -0.15, 0.15);
+      }
+    }
+    else { this.pen.position.lerpVectors(this.penRest.pos, wpos, ease.sine(w)); this.pen.quaternion.slerpQuaternions(this.penRest.q, wq, ease.sine(w)); }
+  }
+  _updateProps(pose, dt = 0) {
+    const T = this._tmp;
+    const hand = this.nb('rightHand');
+    this._lastPose = pose; this._placePen(pose, dt);
+    // mug
+    const mw = clamp(pose.mugHeld, 0, 1);
+    if (mw <= 0.001) { this.mug.position.copy(this.mugRest.pos); this.mug.quaternion.copy(this.mugRest.q); }
+    else {
+      const mpos = hand.localToWorld(this.mugGrip.pos.clone()); const mq = hand.getWorldQuaternion(new Q()).multiply(this.mugGrip.q);
+      const e = ease.sine(mw);
+      this.mug.position.lerpVectors(this.mugRest.pos, mpos, e); this.mug.quaternion.slerpQuaternions(this.mugRest.q, mq, e);
+    }
+    const onDesk = mw < 0.02;
+    if (onDesk !== this.mugOnDesk) { this.mugOnDesk = onDesk; this.emit(onDesk ? 'cupdown' : 'cupup', {}); }
+    this._updatePhone(pose, dt);
+    // page flap
+    this._updatePage(pose.page, pose.pageDir);
+    void T;
+  }
+
+  // phone: on the desk (phoneDesk), in the left hand (pinch -> palm by phoneMix), or falling (dropPhone)
+  _updatePhone(pose, dt) {
+    const ph = this.phone; if (!ph) return;
+    const F = this.phoneFall;
+    if (F) {
+      F.t += dt;
+      const t = F.t;
+      if (t < F.T) { // airborne: ballistic, tumbling over onto its face
+        const u = t / F.T;
+        ph.position.lerpVectors(F.p0, F.p1, u); ph.position.y = F.p0.y + F.vy * t - 4.9 * t * t;
+        ph.quaternion.slerpQuaternions(F.q0, F.q1, ease.in2(Math.min(1, u * 1.08)));
+      } else {
+        if (!F.landed) { F.landed = true; this.emit('phoneland', {}); }
+        const b = t - F.T; // one small hop off a corner, then a rattle that dies out
+        const hop = b < 0.13 ? Math.sin(b / 0.13 * Math.PI) * 0.011 : 0;
+        const rat = b < 0.55 ? Math.sin(b * 46) * 0.05 * Math.exp(-b * 9) : 0;
+        ph.position.copy(F.p1); ph.position.y += hop;
+        ph.quaternion.copy(F.q1).multiply(this._tmp.q3.setFromAxisAngle(F.axis, hop * 9 + rat));
+        if (b > 0.6) { this.phoneFall = null; this.phoneDesk.pos.copy(F.p1); this.phoneDesk.q.copy(F.q1); ph.position.copy(F.p1); ph.quaternion.copy(F.q1); this.phoneState = 'down'; this.emit('phonesettle', {}); }
+      }
+    } else {
+      const w = clamp(pose.phoneHeld || 0, 0, 1);
+      if (w <= 0.001) { ph.position.copy(this.phoneDesk.pos); ph.quaternion.copy(this.phoneDesk.q); if (this.phoneState === 'held') this.phoneState = this.phoneDesk.faceDown ? 'down' : 'rest'; }
+      else {
+        const hand = this.nb('leftHand'); hand.updateMatrixWorld(true);
+        const m = clamp(pose.phoneMix || 0, 0, 1);
+        const lp = this._tmp.v.lerpVectors(this.phonePinch.pos, this.phoneGrip.pos, ease.io(m));
+        const lq = this._tmp.q.slerpQuaternions(this.pinchFor().q, this.phoneGrip.q, ease.io(m));
+        const wp = hand.localToWorld(lp.clone()), wq = hand.getWorldQuaternion(new Q()).multiply(lq);
+        const e = ease.sine(w);
+        ph.position.lerpVectors(this.phoneDesk.pos, wp, e); ph.quaternion.slerpQuaternions(this.phoneDesk.q, wq, e);
+        this.phoneState = 'held';
+      }
+    }
+    // screen: wakes when lifted, drives the glow on her face (stage reads phoneGlow)
+    const on = this.phoneState === 'held' ? clamp((pose.phoneHeld - 0.2) / 0.5, 0, 1) : 0;
+    const flare = this.phoneFlare || 0;
+    this.phoneGlow = this.phoneState === 'held' || (F && F.t < F.T * 0.6) ? Math.max(on, F ? 1 - F.t / (F.T * 0.6) : 0) : 0;
+    const k = clamp(this.phoneGlow * (0.86 + flare * 0.14), 0, 1);
+    this.phoneScreen.color.setRGB(0.043 + 0.957 * k, 0.051 + 0.949 * k, 0.075 + 0.925 * k);
+    // contact shadow: full on the desk, fades as it lifts
+    const sh = this.phoneShadow, hgt = ph.position.y - this.phoneRest.pos.y;
+    sh.position.set(ph.position.x, this.phoneRest.pos.y - this.phoneSize[2] / 2 + 0.0006, ph.position.z);
+    const tp = this._tmp.v2.set(0, 1, 0).applyQuaternion(ph.quaternion); sh.rotation.set(-Math.PI / 2, 0, Math.atan2(-tp.x, -tp.z));
+    sh.material.opacity = 0.38 * clamp(1 - hgt / 0.08, 0, 1);
+    sh.visible = ph.visible && sh.material.opacity > 0.01;
+  }
+  pinchFor() { return this.phoneDesk.faceDown ? this.phonePinchDown : this.phonePinch; }
+  // world centre of the phone screen and its facing
+  phoneScreenWorld(out = new V3(), nrm) {
+    const ph = this.phone; out.set(0, 0, this.phoneSize[2] / 2).applyQuaternion(ph.quaternion).add(ph.position);
+    if (nrm) nrm.set(0, 0, 1).applyQuaternion(ph.quaternion);
+    return out;
+  }
+  // let go: it falls from wherever it is and lands face down on the desk at land {x, z, yaw}
+  dropPhone(land = {}) {
+    const ph = this.phone, PD = this.phoneSize[2];
+    const p0 = ph.position.clone(), q0 = ph.quaternion.clone();
+    const p1 = new V3(land.x ?? 0.335, this.cfg.desk.top + PD / 2 + 0.0004, land.z ?? 0.335);
+    const q1 = phoneQuat(land.yaw ?? 0.42, false);
+    const vy = land.vy ?? 0.35, h = Math.max(0.005, p0.y - p1.y);
+    const T = (vy + Math.sqrt(vy * vy + 2 * 9.8 * h)) / 9.8;
+    this.phoneFall = { t: 0, T, p0, p1, q0, q1, vy, landed: false, axis: new V3(1, 0, 0.3).normalize() };
+    this.phoneDesk.faceDown = true; this.phoneState = 'fall';
+  }
+  // back to the drawn phone, face up, instantly
+  resetPhone() { this.phoneFall = null; this.phoneDesk.pos.copy(this.phoneRest.pos); this.phoneDesk.q.copy(this.phoneRest.q); this.phoneDesk.faceDown = false; this.phoneState = 'rest'; }
+
+  _updatePage(u, dir) {
+    const page = this.page;
+    if (!(u > 0.001 && u < 0.999)) { page.visible = false; return; }
+    page.visible = true;
+    const pos = page.geometry.attributes.position, base = this.pageBase, w = this.pageW;
+    // u: 0 lying on her right page (-X), 1 lying on her left page. Curl lags the free edge.
+    const prog = dir > 0 ? u : 1 - u;
+    const lift = Math.sin(Math.PI * prog);
+    for (let i = 0; i < pos.count; i++) {
+      const bx = base[i * 3], bz = base[i * 3 + 2];
+      const r = -bx / w; // 0 at spine, 1 at free edge
+      const lag = (dir > 0 ? -1 : 1) * 0.55 * lift * r * r;
+      const ang = Math.PI * prog + lag; // rotate about the spine (local z axis)
+      const rr = -bx;
+      pos.setXYZ(i, -rr * Math.cos(ang), rr * Math.sin(ang) + 0.0004 * r, bz);
+    }
+    pos.needsUpdate = true; page.geometry.computeVertexNormals();
+  }
+
+  _contacts(pose) {
+    // pen contact from the pen tip's real height: the sound follows what you see
+    if (pose.penHeld >= 0.999) {
+      const tip = this.pen.localToWorld(this._tmp.v.copy(this.penTipLocal));
+      const paper = this.cfg.notebook.top;
+      if (!this.penOn && tip.y < paper + 0.0016) { this.penOn = true; if (!this.penMute) this.emit('pen', { on: true }); }
+      else if (this.penOn && tip.y > paper + 0.0032) { this.penOn = false; if (!this.penMute) this.emit('pen', { on: false }); }
+    } else if (this.penOn) { this.penOn = false; if (!this.penMute) this.emit('pen', { on: false }); }
+  }
+  setPenMute(m) { if (m && !this.penMute && this.penOn) this.emit('pen', { on: false }); this.penMute = m; }
+
+  penTipWorld(out = new V3()) { return this.pen.localToWorld(out.copy(this.penTipLocal)); }
+  eyeWorld(which, out = new V3()) { return this.nb(which + 'Eye').localToWorld(out.copy(this.irisLocal[which])); }
+
+  // snap every spring to the current target (used after hard cuts and for posed renders)
+  snapAll(pose) {
+    const s = this.s;
+    s.hip.snap(pose.hip); s.lean.snap(pose.lean); s.head.snap(pose.head);
+    s.shL.snap(new V3(pose.shL.x, pose.shL.y, 0)); s.shR.snap(new V3(pose.shR.x, pose.shR.y, 0));
+    for (const k in s.expr) s.expr[k].snap(Math.min(0.5, pose.expr[k] || 0));
+    s.lid.snap(pose.lid); s.gazeHead.snap(pose.gaze); this.fix.p.copy(pose.gaze); this.fix.micro.set(0, 0, 0);
+    for (let i = 0; i < 3; i++) this.update(pose, 1 / 60, {});
+    for (const k of ['R', 'L']) {
+      const h = pose[k]; const st = s[k];
+      const qT = this._handFrameQuat(k, h, new Q()); st.q.copy(qT);
+      st.wrist.snap(new V3().copy(h.pos).sub(this._effLocal(k, h.eff, new V3()).applyQuaternion(qT)));
+      st.pole.snap(h.pole);
+    }
+    s.hy.v = s.hp.v = s.hr.v = 0;
+  }
+  resetPhysics() { this.vrm.springBoneManager?.reset(); }
+}
+
+// rotation that maps local u1 -> world w1 exactly and u2 -> w2 as closely as possible
+const _m1 = new THREE.Matrix4(), _m2 = new THREE.Matrix4();
+// a phone lying flat on the desk, its top edge pointing away from the lens (turned by yaw); faceUp: screen to the ceiling
+function phoneQuat(yaw, faceUp) {
+  const top = new V3(Math.sin(yaw), 0, -Math.cos(yaw)), nrm = new V3(0, faceUp ? 1 : -1, 0);
+  const x = new V3().crossVectors(top, nrm);
+  return new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, top, nrm));
+}
+export function quatFromPairs(u1, w1, u2, w2, out = new Q()) {
+  const a1 = u1.clone().normalize(), a2 = u2.clone().sub(a1.clone().multiplyScalar(u2.dot(a1))).normalize(), a3 = new V3().crossVectors(a1, a2);
+  const b1 = w1.clone().normalize(); let b2 = w2.clone().sub(b1.clone().multiplyScalar(w2.dot(b1)));
+  if (b2.lengthSq() < 1e-8) b2 = new V3(0, 1, 0).sub(b1.clone().multiplyScalar(b1.y)); b2.normalize();
+  const b3 = new V3().crossVectors(b1, b2);
+  _m1.makeBasis(a1, a2, a3); _m2.makeBasis(b1, b2, b3);
+  _m1.transpose(); _m2.multiply(_m1);
+  return out.setFromRotationMatrix(_m2);
+}
