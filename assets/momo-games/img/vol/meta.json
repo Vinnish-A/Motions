@@ -1,0 +1,23 @@
+{
+ "grip": {
+  "w": 306,
+  "h": 576,
+  "ax": 0.2124,
+  "ay": 0.9462,
+  "src_px": [
+   612,
+   1152
+  ]
+ },
+ "reach": {
+  "w": 371,
+  "h": 600,
+  "ax": 0.2695,
+  "ay": 0.9258,
+  "src_px": [
+   742,
+   1199
+  ]
+ },
+ "note": "arm from above (fades out at the top, into the picture); ax/ay = the pinch point, fraction of w/h"
+}

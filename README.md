@@ -67,3 +67,11 @@ python3 tools/verify_orchestration.py
 - `site/stage/` 取自 Wu `7a2d0d0aab787115a4d8d9b8bd04884d9afb725c`（对 `actions.js` 的 6 行兼容钩子说明见 [docs/orchestration.md](docs/orchestration.md)）。
 - 第三方改模参考资产与独立授权边界详见 [assets/momo/README.md](assets/momo/README.md)。
 - three.js r172（[许可](site/vendor/three/LICENSE)）、@pixiv/three-vrm 3.6.1（[许可](site/vendor/three-vrm/LICENSE)）与 pixiv `VRM1_Constraint_Twist_Sample`（[模型许可](site/models/LICENSE-placeholder.md)）随仓库提供。
+
+## Momo 游戏接入与资产交接
+
+**本仓库是 [Momo 主仓库](https://github.com/Vinnish-A/Momo) 游戏素材的唯一来源。** 所有新增和更新的素材在这里维护，包括建模源文件、可运行模型、动作、表情、贴图、场景和小游戏资产。Momo 通过 `Motions` 子模块记录素材版本，运行时从该检出读取游戏所需文件。
+
+- `site/models/momo-aloof.vrm` 是 Momo 游戏使用的新模型源文件。游戏服务器直接从该路径提供模型。
+- 新角色模型、表情、贴图和动作用工作台现有位置。游戏房间与小游戏的模型、场景参考、纹理和许可放入 [assets/momo-games](assets/momo-games/)，可运行场景用 `site/fixtures/`，计划和分镜用 `site/plans/`。
+- [旧动作和场景归档](Legacy/README.md)供重构对照。[动作缺口](docs/momo-motion-gaps.md)和[黑脸、全黑与突脸编排](docs/momo-scare-orchestration.md)记录下一批制作任务。

@@ -1,0 +1,50 @@
+{
+ "size": [
+  1920,
+  1080
+ ],
+ "quad": [
+  [
+   0.3943,
+   0.0898
+  ],
+  [
+   0.6354,
+   0.0898
+  ],
+  [
+   0.624,
+   0.3037
+  ],
+  [
+   0.4036,
+   0.3009
+  ]
+ ],
+ "quad_px": [
+  [
+   757.0,
+   97.0
+  ],
+  [
+   1220.0,
+   97.0
+  ],
+  [
+   1198.0,
+   328.0
+  ],
+  [
+   775.0,
+   325.0
+  ]
+ ],
+ "order": "TL, TR, BR, BL; normalised to the image (0..1); measured on the clean frame behind behind_you.jpg; the same quad fits behind_you_figure.jpg, behind_you_day.jpg and behind_you_figure_day.jpg (all pixel-aligned).",
+ "screen": "plain light grey, blank; overlay the live mini page with a perspective transform onto this quad. The quad is the lit area inside the bezel. Nothing in the frame overlaps it.",
+ "files": [
+  "behind_you.jpg",
+  "behind_you_figure.jpg",
+  "behind_you_day.jpg",
+  "behind_you_figure_day.jpg"
+ ]
+}

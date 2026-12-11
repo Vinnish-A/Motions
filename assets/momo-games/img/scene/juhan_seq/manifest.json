@@ -1,0 +1,72 @@
+{
+ "fps": 8,
+ "size": [
+  720,
+  1280
+ ],
+ "note": "phone front-camera video at ~8 fps; play each shot once in order (loop D last frames if it must hold). A, B, C share one background plate (the same landing).",
+ "shots": {
+  "A": {
+   "frames": [
+    "A/f01.jpg",
+    "A/f02.jpg",
+    "A/f03.jpg",
+    "A/f04.jpg",
+    "A/f05.jpg",
+    "A/f06.jpg",
+    "A/f07.jpg",
+    "A/f08.jpg",
+    "A/f09.jpg",
+    "A/f10.jpg"
+   ],
+   "what": "landing 3F, he talks while walking up"
+  },
+  "B": {
+   "frames": [
+    "B/f01.jpg",
+    "B/f02.jpg",
+    "B/f03.jpg",
+    "B/f04.jpg",
+    "B/f05.jpg",
+    "B/f06.jpg",
+    "B/f07.jpg",
+    "B/f08.jpg",
+    "B/f09.jpg",
+    "B/f10.jpg"
+   ],
+   "what": "the same landing again (same plate); he slows and notices; from f02 a small blurred figure stands in the dark doorway at the bottom of the stairs"
+  },
+  "C": {
+   "frames": [
+    "C/f01.jpg",
+    "C/f02.jpg",
+    "C/f03.jpg",
+    "C/f04.jpg",
+    "C/f05.jpg",
+    "C/f06.jpg",
+    "C/f07.jpg",
+    "C/f08.jpg",
+    "C/f09.jpg",
+    "C/f10.jpg"
+   ],
+   "what": "third time; he stops; the figure is halfway up the stairs (f01-f06); he turns: f07 is the swing frame (the phone jerks, the figure on the step right behind him, out of focus); f08-f10 he looks back, the stairs are empty",
+   "swing": 7
+  },
+  "D": {
+   "frames": [
+    "D/f01.jpg",
+    "D/f02.jpg",
+    "D/f03.jpg",
+    "D/f04.jpg",
+    "D/f05.jpg",
+    "D/f06.jpg",
+    "D/f07.jpg",
+    "D/f08.jpg",
+    "D/f09.jpg",
+    "D/f10.jpg"
+   ],
+   "what": "dorm, in his upper bunk; the curtain behind him parts (f04-f07); f08-f10 fingers on the curtain edge, no face",
+   "hand_from": 8
+  }
+ }
+}
