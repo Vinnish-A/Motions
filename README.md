@@ -50,6 +50,14 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist
 
 预览采用 Wu 的坐标和动作运行器，场景采用简化灯光与几何。涉及故事调度、画面合成、具体房间遮挡或音效的模组需要在 Wu 场景中做最终联调。
 
+## 探身拉音量（半成品）
+
+在「动作模组」中选择 `volume_reach`，或在运行本地预览后[打开逐帧预览](http://127.0.0.1:8000/?clip=volume_reach&paused=1)。
+
+动作从默认学习坐姿进入。运行器先放下右手的笔，再起身用左手撑桌，右手捏住滑块拉至满格，松手后坐回去。模组时钟在放笔结束后开始，约在第 2.18 秒捏住滑块，第 2.43 秒开始拖动，第 3.42 秒松手。事件栏依次显示 `grip`、`drag`、`release`。正常结束和打断都会收起预览滑块。滑块只用于核对手和道具的动作，Wu 的播放器合成和音量逻辑仍由 Wu 处理。
+
+默认坐姿已应用 Wu 的桌沿深度遮挡、衣服裁切和手掌接触高度修正。预览按实体桌面的后沿校准，正面和斜上方视角均适用。
+
 ## 无头验证
 
 静态构建没有 Python 第三方依赖。下列依赖仅供希望自动化预览的执行环境使用。
@@ -77,6 +85,6 @@ console.log(await finished)
 
 ## 来源
 
-- `site/stage/` 的三个运行时文件取自 Wu 的 `7a2d0d0aab787115a4d8d9b8bd04884d9afb725c`，位于原仓库 `v5/site/js/stage/`。
+- `site/stage/` 的三个运行时文件取自 Wu 的 `7a2d0d0aab787115a4d8d9b8bd04884d9afb725c`，位于原仓库 `v5/site/js/stage/`。本仓库随后同步了手掌与桌面的接触修正，以及音量动作使用的捏握目标。
 - three.js r172 与 @pixiv/three-vrm 3.6.1 随仓库提供，分别保留 [three.js 许可](site/vendor/three/LICENSE) 和 [three-vrm 许可](site/vendor/three-vrm/LICENSE)。
 - 占位模型为 pixiv 的 VRM1_Constraint_Twist_Sample，依 VRM Public License 1.0 再分发。详见 [模型许可](site/models/LICENSE-placeholder.md)。

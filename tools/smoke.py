@@ -56,6 +56,32 @@ with ThreadingHTTPServer(
                 if clip == "sip":
                     names = page.evaluate("motionLab.state().events.map(event => event.name)")
                     assert "cupup" in names and "cupdown" in names, names
+            volume = page.evaluate(
+                """async () => {
+                    const done = motionLab.play('volume_reach');
+                    motionLab.step(1);
+                    const first = motionLab.state().body;
+                    motionLab.step(450);
+                    const cues = motionLab.state().events
+                        .filter(event => event.name === 'motionCue').map(event => event.detail);
+                    return { first, cues, result: await done };
+                }"""
+            )
+            assert volume == {
+                "first": "pen_put",
+                "cues": ["grip", "drag", "release"],
+                "result": {"name": "volume_reach", "done": True},
+            }, volume
+            interrupted = page.evaluate(
+                """async () => {
+                    const done = motionLab.play('volume_reach');
+                    motionLab.step(100);
+                    motionLab.play('nod');
+                    motionLab.step(120);
+                    return await done;
+                }"""
+            )
+            assert interrupted == {"name": "volume_reach", "done": False}, interrupted
             page.set_viewport_size({"width": 390, "height": 844})
             page.select_option("#view", "desk")
             assert page.locator("#viewport canvas").is_visible()

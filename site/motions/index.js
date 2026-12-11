@@ -1,7 +1,8 @@
 import { ALIASES, CLIPS } from '../stage/actions.js';
 import listenBriefly from './listen-briefly.js';
+import volumeReach from './volume-reach.js';
 
-const modules = [listenBriefly];
+const modules = [listenBriefly, volumeReach];
 
 export const moduleActions = modules.map(({ name, zh, group, layer, hands, pen = 'any', dur, run, end }) => {
   if (!/^[a-z][a-z0-9_]*$/.test(name) || Object.hasOwn(CLIPS, name) || Object.hasOwn(ALIASES, name)) {

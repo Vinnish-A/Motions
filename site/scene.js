@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { loadRig, makeRng } from './stage/rig.js';
 import { Performer } from './stage/actions.js';
 import { Ink } from './stage/ink.js';
+import { volumeSliderPoint } from './motions/volume-reach.js';
 
 // World dimensions from Wu's STAGE_CONFIG. Keep prop and hand targets in the same frame.
 const cfg = {
@@ -41,8 +42,31 @@ function addDesk(scene) {
   scene.add(paper);
 }
 
+function addVolumeSlider(scene) {
+  const start = volumeSliderPoint(cfg.desk, 0);
+  const end = volumeSliderPoint(cfg.desk, 1);
+  const slider = new THREE.Group();
+  const track = new THREE.Mesh(
+    new THREE.BoxGeometry(end.x - start.x, 0.006, 0.01),
+    new THREE.MeshBasicMaterial({ color: 0x394755 }),
+  );
+  track.position.copy(start).lerp(end, 0.5);
+  const knob = new THREE.Mesh(
+    new THREE.SphereGeometry(0.012, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0xb0e4dd }),
+  );
+  slider.add(track, knob);
+  slider.visible = false;
+  scene.add(slider);
+  return (value) => {
+    slider.visible = value != null;
+    if (slider.visible) knob.position.lerpVectors(start, end, value);
+  };
+}
+
 export async function createPreview(viewport, onClip) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.localClippingEnabled = true;
   renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio));
   viewport.append(renderer.domElement);
   const scene = new THREE.Scene();
@@ -55,11 +79,40 @@ export async function createPreview(viewport, onClip) {
   rim.position.set(-0.8, 1.8, -0.9);
   scene.add(new THREE.HemisphereLight(0xfff8ef, 0x645768, 1.35), key, rim);
   addDesk(scene);
+  const showVolumeSlider = addVolumeSlider(scene);
 
   const rng = makeRng(42);
   const model = new URL('./models/placeholder.vrm', import.meta.url);
   const rig = await loadRig(model.href, scene, cfg, rng);
   rig.phone.visible = true;
+
+  // Same wardrobe mask as Wu, projected from the actual rear edge of the preview desk.
+  // The physical desk still handles depth for hands, forearms and props.
+  const { desk } = cfg;
+  const rear = desk.front - desk.depth;
+  const leftEdge = new THREE.Vector3(desk.x - desk.width / 2, desk.top, rear);
+  const rightEdge = new THREE.Vector3(desk.x + desk.width / 2, desk.top, rear);
+  const aboveDesk = new THREE.Vector3(desk.x, desk.top + 1, rear);
+  const deskEdge = new THREE.Plane();
+  // Limit the skin mask to the torso. The arms share the same skin material.
+  const torsoMask = [
+    deskEdge,
+    new THREE.Plane(new THREE.Vector3(-1, 0, 0), desk.x - 0.115),
+    new THREE.Plane(new THREE.Vector3(1, 0, 0), -desk.x - 0.115),
+    new THREE.Plane(new THREE.Vector3(0, 0, 1), -rear - 0.17),
+  ];
+  rig.vrm.scene.traverse((node) => {
+    for (const material of [].concat(node.material || [])) {
+      if (/^(Tops|Bottoms)_/.test(material.name)) {
+        material.clipping = true;
+        material.clippingPlanes = [deskEdge];
+      } else if (/^Body_.*_SKIN$/.test(material.name)) {
+        material.clipping = true;
+        material.clippingPlanes = torsoMask;
+        material.clipIntersection = true;
+      }
+    }
+  });
   const env = {
     cfg,
     points: {
@@ -71,6 +124,7 @@ export async function createPreview(viewport, onClip) {
     // Camera-facing gestures stay aimed at the stream lens when the inspection camera changes.
     camPos: () => new THREE.Vector3(...cfg.camera.pos),
     phoneLight() { rig.phoneFlare = 1; },
+    showVolumeSlider,
     onClip,
   };
   const perf = new Performer(rig, env, rng);
@@ -103,6 +157,8 @@ export async function createPreview(viewport, onClip) {
       camera.position.set(...cfg.camera.pos);
       camera.lookAt(...cfg.camera.look);
     }
+    deskEdge.setFromCoplanarPoints(camera.position, leftEdge, rightEdge);
+    if (deskEdge.distanceToPoint(aboveDesk) < 0) deskEdge.negate();
     render();
   }
   function update(dt) {

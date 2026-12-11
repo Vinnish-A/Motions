@@ -1027,6 +1027,7 @@ export class Rig {
     const s = side === 'L' ? 1 : -1;
     switch (eff) {
       case 'palm': return out.set(0.045 * s, -0.014, 0.004);
+      case 'volumeGrip': return out.set(0.082 * s, -0.017, 0.018);
       case 'tip': return out.set(0.125 * s, 0.0, 0.002);
       case 'knuckle': return out.set(0.066 * s, 0.008, 0.012);
       case 'back': return out.set(0.05 * s, 0.022, 0.0);
@@ -1298,6 +1299,17 @@ export class Rig {
     // writing: the fingers make the strokes, the hand glides. The hand follows a smoothed tip (at most 7 mm behind);
     // _updateProps slides the pen in the grip so the tip still lands exactly on the stroke.
     let target = h.pos;
+    const d = this.cfg.desk, nb = this.cfg.notebook;
+    if (h.eff === 'palm' && (h.grip === 'flat' || h.grip === 'rest') &&
+        target.z >= d.front - d.depth && target.z <= d.front &&
+        Math.abs(target.x - d.x) <= d.width / 2 && Math.abs(target.y - d.top) < 0.09) {
+      const x = target.x - nb.x, z = target.z - nb.z;
+      const cos = Math.cos(nb.rotY), sin = Math.sin(nb.rotY);
+      const overPage = Math.abs(x * cos - z * sin) < nb.w / 2 + 0.035 &&
+        Math.abs(x * sin + z * cos) < nb.d / 2 + 0.035;
+      const contactY = (overPage ? nb.top : d.top) + 0.018;
+      if (target.y < contactY) { target = target.clone(); target.y = contactY; }
+    }
     if (side === (this.penSide || 'R') && h.grip === 'pen' && h.eff === 'pen') {
       if (!st.glide) st.glide = new S3(h.pos);
       st.glide.to(h.pos, 0.11, dt);
