@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { handFlat, handPen } from '../stage/actions.js';
 import { makeRng, TAU } from '../stage/rig.js';
 import { ContactManager } from '../controllers/contact.js';
+import { ContinuityBridge } from '../controllers/continuity-bridge.js';
 import { JointConstraintController } from '../controllers/joint-constraints.js';
 import { FaceAdapter } from '../controllers/face-adapter.js';
 import { LegIKController } from '../controllers/leg-ik.js';
@@ -138,6 +139,7 @@ export class WorldState {
     this.face = new FaceAdapter(rig, bodyProfile);
     this.legIk = new LegIKController(rig);
     this.joints = new JointConstraintController(rig);
+    this.continuity = new ContinuityBridge(rig);
     this.debug = new DebugOverlay(scene);
     this._planRunning = false;
 
@@ -726,6 +728,7 @@ export class WorldState {
   }
 
   postRigStep(dt = 1 / 60) {
+    this.continuity.samplePostRig(dt, Boolean(this._planRunning));
     const m = this.legIk.measurePostRig(0);
     this.metrics.maxFootSlipM = Math.max(this.metrics.maxFootSlipM, m.maxSlipM);
     this.metrics.maxGroundPenetrationM = Math.max(this.metrics.maxGroundPenetrationM, m.maxPenetrationM);
@@ -824,6 +827,9 @@ export class WorldState {
         return w ? w.getAffordanceWorld('handle').pos : this.perf.env.points.window.clone();
       }
       if (spec === 'monitor') return this.perf.env.points.monitor.clone();
+      if (spec === 'curtain') return this.perf.env.points.curtain?.clone() || new V3(-0.54, 1.54, -1.34);
+      if (spec === 'phone') return this.perf.env.points.phone?.clone() || new V3(0.33, 1.004, 0.5);
+      if (spec === 'keyboard') return this.perf.env.points.keyboard?.clone() || new V3(0.03, 1.025, 0.36);
       if (spec === 'window_stance') {
         const w = this.objects.get('window_01');
         return w ? w.computeOptimalStance().pos : null;
@@ -945,6 +951,7 @@ export class WorldState {
       faceChannels: this.face.snapshot(),
       dynamics: { ...this.dynamics },
       joints: this.joints.snapshot(),
+      continuity: { ...this.continuity.telemetry },
     };
   }
 

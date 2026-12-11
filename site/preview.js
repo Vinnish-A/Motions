@@ -1,4 +1,5 @@
 import { moduleActions } from './motions/index.js';
+import { compilePlanInput, MotionDSLBuilder } from './orchestration/dsl.js';
 import { loadBuiltinPlans } from './plans/index.js';
 import { createPlayer } from './player.js';
 import { createPreview, MODEL_VARIANTS } from './scene.js';
@@ -17,6 +18,8 @@ const view = document.querySelector('#view');
 const speed = document.querySelector('#speed');
 const lighting = document.querySelector('#lighting');
 const eyeState = document.querySelector('#eye-state');
+const horrorModeSelect = document.querySelector('#horror-mode');
+const curtainHorrorSelect = document.querySelector('#curtain-horror');
 const eyeIntensity = document.querySelector('#eye-intensity');
 const eyeIntensityOut = document.querySelector('#eye-intensity-out');
 const detachedSmile = document.querySelector('#detached-smile');
@@ -32,6 +35,7 @@ const planSelect = document.querySelector('#plan-select');
 const planJson = document.querySelector('#plan-json');
 const planRunBtn = document.querySelector('#plan-run');
 const planValidateBtn = document.querySelector('#plan-validate');
+const planExpandDslBtn = document.querySelector('#plan-expand-dsl');
 const planCancelBtn = document.querySelector('#plan-cancel');
 const planTraceBtn = document.querySelector('#plan-trace');
 const debugToggle = document.querySelector('#debug-toggle');
@@ -45,6 +49,7 @@ const observedSection = document.querySelector('#observed-section');
 const observedReadout = document.querySelector('#observed-readout');
 const nodesSection = document.querySelector('#nodes-section');
 const nodeTree = document.querySelector('#node-tree');
+const reactiveButtons = document.querySelectorAll('[data-signal]');
 
 const metadata = new Map();
 for (const [label, actions] of [['动作模组', moduleActions], ['Wu 内置片段', ACTIONS]]) {
@@ -64,6 +69,10 @@ const requestedModel = options.get('model') === 'baseline' ? 'baseline' : 'momo'
 const requestedView = options.get('view');
 const requestedLight = options.get('light');
 const requestedEye = options.get('eye');
+const requestedHorror = options.get('horror');
+const requestedCurtain = options.get('curtain');
+const explicitPausedParam = options.get('paused') === '1';
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 modelSelect.value = requestedModel;
 if (metadata.has(requested)) action.value = requested;
@@ -74,9 +83,13 @@ let uiMode = 'legacy'; // 'legacy' | 'orchestration'
 let active = null;      // Legacy clip run
 let activePlanRun = null; // Orchestration plan run
 let paused = true;
+// Phase 2 Always-Alive Micro-Motion Loop: keeps idle Momo breathing, blinking, swaying hair & animating
+// live horror/curtain micro-motion at 60 Hz unless deterministic `?paused=1` mode was explicitly requested!
+let idleAlive = !explicitPausedParam && !reducedMotion;
 let elapsed = 0;
 let events = [];
 let accumulator = 0;
+let idleAcc = 0;
 let previousFrame = 0;
 let settleFrames = 0;
 
@@ -86,6 +99,14 @@ function log(name, detail = '') {
   item.textContent = `${elapsed.toFixed(2)} s  ${name}${detail ? ' · ' + detail : ''}`;
   eventList.prepend(item);
   if (eventList.children.length > 10) eventList.lastElementChild.remove();
+}
+
+function formatPlanForEditor(p) {
+  if (!p) return '';
+  if (p._compactSource) return JSON.stringify(p._compactSource, null, 2);
+  const copy = { ...p };
+  delete copy._compactSource;
+  return JSON.stringify(copy, null, 2);
 }
 
 try {
@@ -109,7 +130,7 @@ try {
     planSelect.append(new Option(pl.title || pl.id, pl.id));
   }
   if (builtinPlans.length > 0) {
-    planJson.value = JSON.stringify(builtinPlans[0], null, 2);
+    planJson.value = formatPlanForEditor(builtinPlans[0]);
   }
 
   for (const event of ['motionCue', 'pagelift', 'pageland', 'sip', 'cupup', 'cupdown', 'key', 'penclick']) {
@@ -136,6 +157,11 @@ try {
       `根位置: (${obs.rootPos[0].toFixed(2)}, ${obs.rootPos[2].toFixed(2)}) m  朝向: ${obs.rootYawDeg}°`,
       `持有: L=${obs.held.L || '空闲'}  R=${obs.held.R || '空闲'}`,
     ];
+    if (obs.continuity) {
+      lines.push(
+        `连续速率: 手L=${obs.continuity.handSpeedL.toFixed(2)}m/s 手R=${obs.continuity.handSpeedR.toFixed(2)}m/s 头=${obs.continuity.headAngSpeed.toFixed(2)}rad/s | C1交接=${obs.continuity.handoffCount}`,
+      );
+    }
     if (obs.windowAngleRad != null) {
       lines.push(`窗户: ${obs.windowAngleRad.toFixed(3)} rad (${obs.windowClosed ? '已关闭' : '开启'})`);
     }
@@ -220,11 +246,28 @@ try {
       if (fx !== 'desk_stream') {
         view.value = fx === 'study_room_court' || fx === 'study_room_boxing' ? 'court' : 'room';
         preview.setView(view.value);
+      } else {
+        view.value = 'front';
+        preview.setView('front');
       }
     }
     refreshOrchestrationPanels();
     preview.render();
   });
+
+  function syncHorrorSelectorsFromState() {
+    const h = preview.horrorController?.snapshot();
+    if (h && horrorModeSelect && [...horrorModeSelect.options].some((o) => o.value === h.mode)) {
+      horrorModeSelect.value = h.mode;
+    }
+    const c = preview.getCurtainHorror();
+    if (c && curtainHorrorSelect && [...curtainHorrorSelect.options].some((o) => o.value === c.mode)) {
+      curtainHorrorSelect.value = c.mode;
+    }
+    if ([...view.options].some((o) => o.value === preview.view)) {
+      view.value = preview.view;
+    }
+  }
 
   function startLegacy(name, startPaused = false) {
     if (!metadata.has(name)) throw new Error(`未知动作：${name}`);
@@ -258,6 +301,7 @@ try {
         active = null;
         settleFrames = paused ? 0 : 36;
         status.textContent = result.done ? '动作完成' : '动作中止';
+        syncHorrorSelectorsFromState();
         refreshControls();
       }
       return result;
@@ -269,14 +313,16 @@ try {
   }
 
   function startOrchestratedPlan(planInput, opts = {}) {
-    const plan = typeof planInput === 'string' ? builtinPlanMap.get(planInput) : planInput;
-    if (!plan) throw new Error(`未知计划：${planInput}`);
+    const rawPlan = typeof planInput === 'string'
+      ? (builtinPlanMap.get(planInput) || compilePlanInput(planInput))
+      : compilePlanInput(planInput);
+    if (!rawPlan) throw new Error(`未知计划：${planInput}`);
     const { world, executor } = preview;
 
     active = null;
-    if (opts.autoLoadFixture && plan.fixture && world.fixtureId !== plan.fixture) {
-      fixtureSelect.value = plan.fixture;
-      world.loadFixture(plan.fixture, { seed: opts.seed ?? 42 });
+    if (opts.autoLoadFixture && rawPlan.fixture && world.fixtureId !== rawPlan.fixture) {
+      fixtureSelect.value = rawPlan.fixture;
+      world.loadFixture(rawPlan.fixture, { seed: opts.seed ?? 42 });
     }
 
     eventList.replaceChildren();
@@ -286,7 +332,11 @@ try {
     time.value = '0.00 s';
     settleFrames = 0;
 
-    const handle = executor.startPlan(plan, { seed: opts.seed ?? 42, runId: opts.runId });
+    const handle = executor.startPlan(rawPlan, {
+      seed: opts.seed ?? 42,
+      runId: opts.runId,
+      smoothEntry: opts.smoothEntry !== false,
+    });
     activePlanRun = handle;
     paused = opts.startPaused ?? true;
 
@@ -301,6 +351,7 @@ try {
     handle.result.then((report) => {
       if (activePlanRun === handle) {
         status.textContent = `计划结束：${report.status}${report.reason ? ' (' + report.reason + ')' : ''}`;
+        syncHorrorSelectorsFromState();
         refreshControls();
         refreshOrchestrationPanels();
       }
@@ -311,6 +362,93 @@ try {
     refreshOrchestrationPanels();
     preview.render();
     return handle;
+  }
+
+  // Phase 3 Reactive Live Signal Preemption (`triggerSignal`):
+  // Seamlessly preempts any running clip/plan via ContinuityBridge C1 velocity handoff (zero cut/freeze!)
+  function triggerReactiveSignal(signal, opts = {}) {
+    const autoPlay = opts.autoPlay !== false && !explicitPausedParam;
+    const startPaused = !autoPlay;
+
+    if (signal === 'recover') {
+      if (preview.executor.currentRun && !preview.executor.currentRun.settled) {
+        preview.executor.cancel();
+      }
+      active = null;
+      preview.setBlackout(false);
+      preview.setCurtainHorror('none', 0.9);
+      preview.setHorrorMode('none', { intensity: 0.9, blackout: false });
+      preview.setView('front');
+      syncHorrorSelectorsFromState();
+      status.textContent = '已平滑恢复日常直播状态';
+      refreshControls();
+      preview.render();
+      return { signal, status: 'recovered' };
+    }
+
+    const signalPlans = {
+      danmaku: {
+        id: 'reactive_danmaku',
+        fixture: 'desk_stream',
+        flow: true,
+        overlap: 0.24,
+        steps: [
+          { do: 'react_danmaku', tone: opts.tone || 'warm' },
+          'resume_activity',
+          'write(0.6)',
+        ],
+      },
+      thunder: {
+        id: 'reactive_thunder',
+        fixture: 'desk_stream',
+        flow: true,
+        overlap: 0.24,
+        steps: [
+          { do: 'react_sound', source: opts.source || 'window', tier: opts.tier || 'startle' },
+          'resume_activity',
+          'write(0.6)',
+        ],
+      },
+      phone: {
+        id: 'reactive_phone',
+        fixture: 'desk_stream',
+        flow: true,
+        overlap: 0.22,
+        steps: [
+          { do: 'touch_phone', gestures: opts.gestures || 2 },
+          'resume_activity',
+          'write(0.5)',
+        ],
+      },
+      curtain_peek: {
+        id: 'reactive_curtain_peek',
+        fixture: 'desk_stream',
+        flow: true,
+        overlap: 0.22,
+        steps: [
+          { do: 'curtain_anomaly', mode: 'slit_peek', intensity: 1.0, duration: 0.85 },
+          { do: 'react_sound', source: 'curtain', tier: 'light' },
+          { do: 'horror_state', mode: 'juon_blood_tears', duration: 1.25 },
+          { do: 'horror_state', mode: 'black_face', duration: 0.75 },
+          'recover',
+        ],
+      },
+      gonjiam_climax: builtinPlanMap.get('curtain_juon_gonjiam_director'),
+    };
+
+    const targetPlan = signalPlans[signal];
+    if (!targetPlan) throw new Error(`未知实时信号：${signal}`);
+    return startOrchestratedPlan(targetPlan, {
+      startPaused,
+      autoLoadFixture: true,
+      smoothEntry: true,
+    });
+  }
+
+  for (const btn of reactiveButtons) {
+    btn.addEventListener('click', () => {
+      triggerReactiveSignal(btn.dataset.signal, { autoPlay: true });
+    });
   }
 
   function advance(frames, shouldRender = true) {
@@ -333,6 +471,7 @@ try {
     }
     time.value = `${elapsed.toFixed(2)} s`;
     if (shouldRender) {
+      syncHorrorSelectorsFromState();
       refreshOrchestrationPanels();
       preview.render();
     }
@@ -365,6 +504,7 @@ try {
   });
   step.addEventListener('click', () => {
     paused = true;
+    idleAlive = false;
     accumulator = 0;
     status.textContent = '已暂停';
     refreshControls();
@@ -384,10 +524,29 @@ try {
       intensity: val,
       detachedSmile: detachedSmile.checked,
     });
+    if (horrorModeSelect && horrorModeSelect.value !== 'none') {
+      preview.setHorrorMode(horrorModeSelect.value, { intensity: Math.max(0.25, val) });
+    }
+    if (curtainHorrorSelect && curtainHorrorSelect.value !== 'none') {
+      preview.setCurtainHorror(curtainHorrorSelect.value, Math.max(0.25, val));
+    }
   }
   eyeState.addEventListener('change', syncEyeFromUI);
   eyeIntensity.addEventListener('input', syncEyeFromUI);
   detachedSmile.addEventListener('change', syncEyeFromUI);
+
+  if (horrorModeSelect) {
+    horrorModeSelect.addEventListener('change', () => {
+      const val = Math.max(0.35, Number(eyeIntensity.value) || 0.9);
+      preview.setHorrorMode(horrorModeSelect.value, { intensity: val, blackout: false });
+    });
+  }
+  if (curtainHorrorSelect) {
+    curtainHorrorSelect.addEventListener('change', () => {
+      const val = Math.max(0.35, Number(eyeIntensity.value) || 0.95);
+      preview.setCurtainHorror(curtainHorrorSelect.value, val);
+    });
+  }
 
   modelSelect.addEventListener('change', async () => {
     const targetId = modelSelect.value;
@@ -442,7 +601,7 @@ try {
     const { world } = preview;
     const p = builtinPlanMap.get(planSelect.value);
     if (!p) return;
-    planJson.value = JSON.stringify(p, null, 2);
+    planJson.value = formatPlanForEditor(p);
     if (p.fixture && p.fixture !== world.fixtureId) {
       fixtureSelect.value = p.fixture;
       world.loadFixture(p.fixture);
@@ -460,22 +619,35 @@ try {
 
   planValidateBtn.addEventListener('click', () => {
     try {
-      const parsed = JSON.parse(planJson.value);
+      const parsed = compilePlanInput(JSON.parse(planJson.value));
       const res = preview.executor.validate(parsed);
       status.textContent = res.valid
-        ? `校验通过 (${res.warnings.length ? '警告: ' + res.warnings.length : '无冲突'})`
+        ? `校验通过 (${parsed.root?.type === 'flow' ? 'Phase 2/3 连续流' : '标准树'} · ${res.warnings.length ? '警告: ' + res.warnings.length : '无冲突'})`
         : `校验失败：${res.errors.join(' | ')}`;
     } catch (err) {
-      status.textContent = `JSON 语法错误：${err.message}`;
+      status.textContent = `JSON / DSL 语法错误：${err.message}`;
     }
   });
 
+  if (planExpandDslBtn) {
+    planExpandDslBtn.addEventListener('click', () => {
+      try {
+        const compiled = compilePlanInput(JSON.parse(planJson.value));
+        delete compiled._compactSource;
+        planJson.value = JSON.stringify(compiled, null, 2);
+        status.textContent = `已将 DSL 展开为 ${compiled.root?.type || 'sequence'} 计划树`;
+      } catch (err) {
+        status.textContent = `DSL 展开失败：${err.message}`;
+      }
+    });
+  }
+
   planRunBtn.addEventListener('click', () => {
     try {
-      const parsed = JSON.parse(planJson.value);
+      const parsed = compilePlanInput(JSON.parse(planJson.value));
       startOrchestratedPlan(parsed, { startPaused: false, autoLoadFixture: false });
     } catch (err) {
-      status.textContent = `JSON 语法错误：${err.message}`;
+      status.textContent = `JSON / DSL 语法错误：${err.message}`;
     }
   });
 
@@ -549,10 +721,19 @@ try {
     eyeState.value = requestedEye;
     syncEyeFromUI();
   }
+  if (requestedHorror && horrorModeSelect && [...horrorModeSelect.options].some((o) => o.value === requestedHorror)) {
+    horrorModeSelect.value = requestedHorror;
+    preview.setHorrorMode(requestedHorror, { intensity: 0.95 });
+  }
+  if (requestedCurtain && curtainHorrorSelect && [...curtainHorrorSelect.options].some((o) => o.value === requestedCurtain)) {
+    curtainHorrorSelect.value = requestedCurtain;
+    preview.setCurtainHorror(requestedCurtain, 0.95);
+  }
 
   function tick(now) {
+    const dtReal = Math.min(0.1, (now - previousFrame) / 1000);
     if (!paused && (isAnyRunning() || settleFrames > 0)) {
-      accumulator += Math.min(0.1, (now - previousFrame) / 1000) * Number(speed.value);
+      accumulator += dtReal * Number(speed.value);
       const count = Math.floor(accumulator / frame);
       if (count > 0) {
         accumulator -= count * frame;
@@ -564,22 +745,50 @@ try {
           preview.render();
         }
       }
+    } else if (idleAlive && !isAnyRunning()) {
+      // Phase 2 Always-Alive Micro-Motion Loop: idle Momo breathes, blinks, sways hair & runs
+      // live horror/curtain micro-motion at 60 Hz (without mutating `elapsed` clock)!
+      idleAcc += dtReal;
+      const count = Math.min(4, Math.floor(idleAcc / frame));
+      if (count > 0) {
+        idleAcc -= count * frame;
+        for (let i = 0; i < count; i++) preview.update(frame);
+        preview.render();
+      }
     }
     previousFrame = now;
     requestAnimationFrame(tick);
   }
 
-  // Unified `window.motionLab` API (Legacy Clips + Momo Eye/Model Controls + Phase 1 Orchestration)
+  // Unified `window.motionLab` API (Phase 1 Core + Phase 2 Continuous Flow + Phase 3 DSL & Reactive Preemption)
   window.motionLab = {
+    enginePhase: 3,
     clips: [...metadata.keys()],
     models: Object.keys(MODEL_VARIANTS),
     plans: [...builtinPlanMap.keys()],
+    horrorModes: Object.keys(preview.horrorModes || {}),
+    curtainHorrorModes: ['none', 'slit_peek', 'cloth_press', 'window_figure', 'both'],
+    signals: ['danmaku', 'thunder', 'phone', 'curtain_peek', 'gonjiam_climax', 'recover'],
     getPlan: (id) => JSON.parse(JSON.stringify(builtinPlanMap.get(id) || null)),
+    compilePlan: (input) => compilePlanInput(input),
+    dsl: (id = 'fluent_plan') =>
+      new MotionDSLBuilder(id, (plan, opts) =>
+        startOrchestratedPlan(plan, { startPaused: opts.autoPlay ? false : true, ...opts }),
+      ),
+    triggerSignal: (signal, opts = {}) => triggerReactiveSignal(signal, opts),
+    setIdleAlive(on) {
+      idleAlive = Boolean(on);
+      return idleAlive;
+    },
     capabilities: () => ({
+      enginePhase: 3,
+      nodeTypes: ['sequence', 'flow', 'parallel', 'synchronize', 'skill', 'if', 'condition', 'wait_until', 'hold', 'repeat', 'retry', 'fallback', 'checkpoint'],
       bodyProfile: preview.bodyProfile,
       skills: preview.skillRegistry.list(),
       predicates: preview.predicates,
       fixtures: Object.keys(preview.fixtures),
+      storySlots: preview.storySlots,
+      horrorModes: Object.keys(preview.horrorModes || {}),
     }),
     loadFixture(name, opts = {}) {
       const { world, executor } = preview;
@@ -620,6 +829,28 @@ try {
       if (typeof opts.detachedSmile === 'boolean') detachedSmile.checked = opts.detachedSmile;
       return preview.setEyeState(opts);
     },
+    setHorrorMode(mode = 'none', opts = {}) {
+      if (horrorModeSelect && [...horrorModeSelect.options].some((o) => o.value === mode)) {
+        horrorModeSelect.value = mode;
+      }
+      return preview.setHorrorMode(mode, opts);
+    },
+    setBlackout(on) {
+      return preview.setBlackout(on);
+    },
+    setCurtainHorror(mode = 'none', intensity = 0.95) {
+      if (curtainHorrorSelect && [...curtainHorrorSelect.options].some((o) => o.value === mode)) {
+        curtainHorrorSelect.value = mode;
+      }
+      return preview.setCurtainHorror(mode, intensity);
+    },
+    resetHorror() {
+      if (horrorModeSelect) horrorModeSelect.value = 'none';
+      if (curtainHorrorSelect) curtainHorrorSelect.value = 'none';
+      preview.setCurtainHorror('none', 0.9);
+      preview.setBlackout(false);
+      return preview.setHorrorMode('none', { intensity: 0.9, blackout: false });
+    },
     setDynamics(patch) {
       const d = preview.world.setDynamics(patch);
       syncUIFromDynamics();
@@ -632,8 +863,10 @@ try {
       preview.world.debug.setVisible(on);
       preview.render();
     },
-    validatePlan: (plan) => preview.executor.validate(typeof plan === 'string' ? builtinPlanMap.get(plan) : plan),
-    runPlan: (plan, opts = {}) => startOrchestratedPlan(plan, { startPaused: opts.autoPlay ? false : true, ...opts }),
+    validatePlan: (plan) =>
+      preview.executor.validate(typeof plan === 'string' && builtinPlanMap.has(plan) ? builtinPlanMap.get(plan) : plan),
+    runPlan: (plan, opts = {}) =>
+      startOrchestratedPlan(plan, { startPaused: opts.autoPlay ? false : true, ...opts }),
     cancel: (runId) => preview.executor.cancel(runId),
     trace: (runId) => preview.executor.getTrace(runId),
     injectFault(kind, opts = {}) {
@@ -653,12 +886,16 @@ try {
       }
       return world.observeSummary();
     },
-    play: (name) => startLegacy(name, true),
+    play: (name) => {
+      idleAlive = false;
+      return startLegacy(name, true);
+    },
     step(frames = 1, opts = {}) {
       if (!Number.isInteger(frames) || frames < 1 || frames > 7200) {
         throw new RangeError('frames 必须是 1 到 7200 的整数');
       }
       paused = true;
+      idleAlive = false;
       accumulator = 0;
       const doRender = opts?.render !== false;
       if (doRender) {
@@ -671,12 +908,17 @@ try {
       preview.render();
     },
     state: () => {
-      const { perf, rig, eyeController, world, executor } = preview;
+      const { perf, rig, eyeController, horrorController, world, executor } = preview;
       return {
+        enginePhase: 3,
+        idleAlive,
         model: preview.modelId,
         view: preview.view,
         lighting: preview.lighting,
         eye: eyeController ? eyeController.snapshot() : null,
+        horror: horrorController ? horrorController.snapshot() : null,
+        curtainHorror: preview.getCurtainHorror(),
+        storySlots: Object.keys(preview.storySlots || {}),
         time: elapsed,
         body: perf.layers.body?.name ?? null,
         head: perf.layers.head?.name ?? null,
@@ -699,7 +941,7 @@ try {
   player.play.disabled = false;
   status.textContent = requested && !metadata.has(requested) ? `未知动作：${requested}` : '模型已就绪';
   if (metadata.has(requested)) {
-    const startPaused = options.get('paused') === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const startPaused = explicitPausedParam || reducedMotion;
     startLegacy(requested, startPaused);
   }
   const requestedPlan = options.get('plan');
@@ -707,7 +949,7 @@ try {
     switchMode('orchestration');
     planSelect.value = requestedPlan;
     const pl = builtinPlanMap.get(requestedPlan);
-    planJson.value = JSON.stringify(pl, null, 2);
+    planJson.value = formatPlanForEditor(pl);
     if (pl.fixture) {
       fixtureSelect.value = pl.fixture;
       preview.world.loadFixture(pl.fixture);
@@ -716,7 +958,7 @@ try {
         preview.setView(view.value);
       }
     }
-    const startPaused = options.get('paused') === '1';
+    const startPaused = explicitPausedParam;
     startOrchestratedPlan(pl, { startPaused });
   }
   previousFrame = performance.now();
