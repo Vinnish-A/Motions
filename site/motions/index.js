@@ -1,14 +1,23 @@
-import { ALIASES, CLIPS } from '../stage/actions.js';
 import listenBriefly from './listen-briefly.js';
-import volumeReach from './volume-reach.js';
+import tipPenHolder from './tip-pen-holder.js';
+import volumeReach, { volumeSliderPoint } from './volume-reach.js';
+import { ACTIONS, CLIPS } from '../stage/actions.js';
 
-const modules = [listenBriefly, volumeReach];
+export const moduleActions = [listenBriefly, volumeReach, tipPenHolder];
 
-export const moduleActions = modules.map(({ name, zh, group, layer, hands, pen = 'any', dur, run, end }) => {
-  if (!/^[a-z][a-z0-9_]*$/.test(name) || Object.hasOwn(CLIPS, name) || Object.hasOwn(ALIASES, name)) {
-    throw new Error(`无效或重复的动作 ID：${name}`);
+export { volumeSliderPoint };
+
+for (const motion of moduleActions) {
+  if (Object.hasOwn(CLIPS, motion.name)) {
+    throw new Error(`Duplicate motion module name: ${motion.name}`);
   }
-  const meta = { name, zh, group, layer, hands, interruptible: true };
-  CLIPS[name] = { meta, pen, dur, run, end };
-  return meta;
-});
+  CLIPS[motion.name] = motion;
+  ACTIONS.push({
+    name: motion.name,
+    zh: motion.zh,
+    group: motion.group,
+    layer: motion.layer,
+    hands: motion.hands,
+    pen: motion.pen,
+  });
+}
