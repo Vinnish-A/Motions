@@ -1,0 +1,61 @@
+{
+  "id": "jump_shot_basketball",
+  "title": "示例 5 [高动态弹道]：走位拾球、屈膝起跳滞空压腕投篮与落地缓冲",
+  "version": 1,
+  "fixture": "study_room_court",
+  "dynamics": {
+    "speed": 1.0,
+    "intensity": 1.05
+  },
+  "root": {
+    "type": "sequence",
+    "nodeId": "js_root",
+    "children": [
+      {
+        "type": "synchronize",
+        "nodeId": "js_approach_ball",
+        "join": "all",
+        "children": [
+          { "trackId": "walk_ball", "type": "skill", "nodeId": "js_walk_to_ball", "id": "walk_to", "args": { "target": "shooting_spot", "speed": 0.92 } },
+          {
+            "trackId": "look_ball",
+            "type": "skill",
+            "nodeId": "js_look_ball",
+            "id": "look_at",
+            "startWhen": { "delay": 0.12 },
+            "args": { "target": "basketball_01" }
+          }
+        ]
+      },
+      { "type": "skill", "nodeId": "js_pickup", "id": "pickup_ball", "args": { "ball": "basketball_01" } },
+      { "type": "skill", "nodeId": "js_turn_hoop", "id": "turn_to", "args": { "target": "hoop_01.rim" } },
+      { "type": "skill", "nodeId": "js_lock_gaze_rim", "id": "look_at", "args": { "target": "hoop_01.rim", "duration": 0.25 } },
+      {
+        "type": "skill",
+        "nodeId": "js_execute_jump_shot",
+        "id": "jump_shot",
+        "intensity": 1.08,
+        "args": {
+          "ball": "basketball_01",
+          "hoop": "hoop_01",
+          "jumpHeightM": 0.25,
+          "requireScore": true
+        }
+      },
+      {
+        "type": "parallel",
+        "nodeId": "js_celebrate_swish",
+        "join": "all",
+        "children": [
+          { "type": "skill", "nodeId": "js_nod", "id": "nod", "args": { "double": true } },
+          { "type": "skill", "nodeId": "js_smile", "id": "face_set", "args": { "channel": "AU12", "weight": 0.36, "hold": 1.1 } },
+          { "type": "skill", "nodeId": "js_wave_cam", "id": "wave", "args": { "hand": "L" } }
+        ]
+      }
+    ]
+  },
+  "postconditions": [
+    { "op": "ball_scored", "object": "basketball_01" },
+    { "op": "actor_posture_is", "posture": "standing" }
+  ]
+}
