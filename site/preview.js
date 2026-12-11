@@ -1,9 +1,10 @@
 import { moduleActions } from './motions/index.js';
 import { loadBuiltinPlans } from './plans/index.js';
 import { createPlayer } from './player.js';
-import { createPreview } from './scene.js';
+import { createPreview, MODEL_VARIANTS } from './scene.js';
 import { ACTIONS, CLIPS } from './stage/actions.js';
 
+const modelSelect = document.querySelector('#model');
 const action = document.querySelector('#action');
 const description = document.querySelector('#description');
 const play = document.querySelector('#play');
@@ -14,6 +15,11 @@ const status = document.querySelector('#status');
 const eventList = document.querySelector('#events');
 const view = document.querySelector('#view');
 const speed = document.querySelector('#speed');
+const lighting = document.querySelector('#lighting');
+const eyeState = document.querySelector('#eye-state');
+const eyeIntensity = document.querySelector('#eye-intensity');
+const eyeIntensityOut = document.querySelector('#eye-intensity-out');
+const detachedSmile = document.querySelector('#detached-smile');
 
 // Orchestration UI elements
 const tabLegacy = document.querySelector('#tab-legacy');
@@ -54,6 +60,12 @@ for (const [label, actions] of [['动作模组', moduleActions], ['Wu 内置片�
 
 const options = new URLSearchParams(location.search);
 const requested = options.get('clip');
+const requestedModel = options.get('model') === 'baseline' ? 'baseline' : 'momo';
+const requestedView = options.get('view');
+const requestedLight = options.get('light');
+const requestedEye = options.get('eye');
+
+modelSelect.value = requestedModel;
 if (metadata.has(requested)) action.value = requested;
 description.textContent = metadata.get(action.value).zh;
 
@@ -79,14 +91,17 @@ function log(name, detail = '') {
 try {
   const viewport = document.querySelector('#viewport');
   const player = createPlayer(viewport);
-  const preview = await createPreview(viewport, player, (name, on) => {
-    if (active) log(on ? '开始' : '结束', name);
-  });
-  const { perf, rig, world, executor } = preview;
+  const preview = await createPreview(
+    viewport,
+    player,
+    (name, on) => {
+      if (active) log(on ? '开始' : '结束', name);
+    },
+    requestedModel,
+  );
   const builtinPlans = await loadBuiltinPlans();
   const builtinPlanMap = new Map(builtinPlans.map((p) => [p.id, p]));
 
-  // Populate Fixture & Built-in Plan dropdowns
   for (const fx of Object.values(preview.fixtures)) {
     fixtureSelect.append(new Option(fx.label, fx.id));
   }
@@ -98,21 +113,23 @@ try {
   }
 
   for (const event of ['motionCue', 'pagelift', 'pageland', 'sip', 'cupup', 'cupdown', 'key', 'penclick']) {
-    perf.on(event, (payload) => {
+    preview.onPerf(event, (payload) => {
       if (active) log(event, payload.phase || (payload.enter ? 'Enter' : ''));
     });
   }
 
-  world.onOrchestrationEvent = (rec) => {
+  preview.setOrchestrationEventListener((rec) => {
     log(`[${rec.type}] ${rec.eventId}`, rec.skillId || rec.nodeId || '');
-  };
+  });
 
   function isAnyRunning() {
+    const { executor } = preview;
     return Boolean(active || (executor.currentRun && !executor.currentRun.settled));
   }
 
   function refreshOrchestrationPanels() {
     if (uiMode !== 'orchestration') return;
+    const { world, executor } = preview;
     const obs = world.observeSummary();
     const lines = [
       `场景: ${obs.fixture}  姿态: ${obs.actorPosture}`,
@@ -159,6 +176,7 @@ try {
   }
 
   function refreshControls() {
+    const { executor } = preview;
     const running = isAnyRunning();
     pause.disabled = !running;
     step.disabled = !running;
@@ -182,6 +200,7 @@ try {
   }
 
   tabLegacy.addEventListener('click', () => {
+    const { world, executor } = preview;
     if (executor.currentRun && !executor.currentRun.settled) executor.cancel();
     world.loadFixture('desk_stream');
     view.value = 'front';
@@ -191,6 +210,7 @@ try {
   });
 
   tabOrch.addEventListener('click', () => {
+    const { world } = preview;
     switchMode('orchestration');
     const selectedPlan = builtinPlanMap.get(planSelect.value);
     const fx = selectedPlan?.fixture || 'study_room';
@@ -198,18 +218,17 @@ try {
       fixtureSelect.value = fx;
       world.loadFixture(fx);
       if (fx !== 'desk_stream') {
-        view.value = 'room';
-        preview.setView('room');
+        view.value = fx === 'study_room_court' || fx === 'study_room_boxing' ? 'court' : 'room';
+        preview.setView(view.value);
       }
     }
-    if (shouldRender) {
-      refreshOrchestrationPanels();
-      preview.render();
-    }
+    refreshOrchestrationPanels();
+    preview.render();
   });
 
   function startLegacy(name, startPaused = false) {
     if (!metadata.has(name)) throw new Error(`未知动作：${name}`);
+    const { perf, world, executor } = preview;
     if (executor.currentRun && !executor.currentRun.settled) executor.cancel();
     preview.setOrchestrationLoopActive(false);
     if (world.fixtureId !== 'desk_stream') {
@@ -252,6 +271,7 @@ try {
   function startOrchestratedPlan(planInput, opts = {}) {
     const plan = typeof planInput === 'string' ? builtinPlanMap.get(planInput) : planInput;
     if (!plan) throw new Error(`未知计划：${planInput}`);
+    const { world, executor } = preview;
 
     active = null;
     if (opts.autoLoadFixture && plan.fixture && world.fixtureId !== plan.fixture) {
@@ -294,7 +314,14 @@ try {
   }
 
   function advance(frames, shouldRender = true) {
-    for (let i = 0; i < frames && isAnyRunning(); i++) {
+    const { perf, executor } = preview;
+    for (let i = 0; i < frames; i++) {
+      if (!isAnyRunning() && active === null && !executor.currentRun) {
+        elapsed += frame;
+        preview.update(frame);
+        continue;
+      }
+      if (!isAnyRunning()) break;
       elapsed += frame;
       preview.update(frame);
       if (active) {
@@ -347,55 +374,94 @@ try {
     description.textContent = metadata.get(action.value).zh;
   });
   view.addEventListener('change', () => preview.setView(view.value));
+  lighting.addEventListener('change', () => preview.setLighting(lighting.value));
+
+  function syncEyeFromUI() {
+    const val = Number(eyeIntensity.value);
+    eyeIntensityOut.textContent = val.toFixed(2);
+    preview.setEyeState({
+      mode: eyeState.value,
+      intensity: val,
+      detachedSmile: detachedSmile.checked,
+    });
+  }
+  eyeState.addEventListener('change', syncEyeFromUI);
+  eyeIntensity.addEventListener('input', syncEyeFromUI);
+  detachedSmile.addEventListener('change', syncEyeFromUI);
+
+  modelSelect.addEventListener('change', async () => {
+    const targetId = modelSelect.value;
+    modelSelect.disabled = true;
+    status.textContent = '正在切换角色模型…';
+    try {
+      const wasActiveName = active?.name || null;
+      active = null;
+      activePlanRun = null;
+      await preview.setModel(targetId);
+      status.textContent = `已加载：${MODEL_VARIANTS[targetId]?.label || targetId}`;
+      if (wasActiveName) startLegacy(wasActiveName, true);
+      else {
+        refreshControls();
+        refreshOrchestrationPanels();
+      }
+    } catch (err) {
+      status.textContent = `模型切换失败：${err.message}`;
+      console.error(err);
+    } finally {
+      modelSelect.disabled = false;
+    }
+  });
 
   // Orchestration Panel UI events
   fixtureSelect.addEventListener('change', () => {
+    const { world, executor } = preview;
     if (executor.currentRun && !executor.currentRun.settled) executor.cancel();
     world.loadFixture(fixtureSelect.value);
     if (fixtureSelect.value === 'desk_stream') {
       view.value = 'front';
       preview.setView('front');
     } else if (view.value === 'front' || view.value === 'desk') {
-      view.value = 'room';
-      preview.setView('room');
+      view.value = fixtureSelect.value === 'study_room_court' || fixtureSelect.value === 'study_room_boxing' ? 'court' : 'room';
+      preview.setView(view.value);
     }
     status.textContent = `已加载场景：${fixtureSelect.value}`;
-    if (shouldRender) {
-      refreshOrchestrationPanels();
-      preview.render();
-    }
+    refreshOrchestrationPanels();
+    preview.render();
   });
 
   fixtureReset.addEventListener('click', () => {
+    const { world, executor } = preview;
     if (executor.currentRun && !executor.currentRun.settled) executor.cancel();
     world.loadFixture(fixtureSelect.value);
     status.textContent = `已重置场景：${fixtureSelect.value}`;
-    if (shouldRender) {
-      refreshOrchestrationPanels();
-      preview.render();
-    }
+    refreshOrchestrationPanels();
+    preview.render();
   });
 
   planSelect.addEventListener('change', () => {
+    const { world } = preview;
     const p = builtinPlanMap.get(planSelect.value);
     if (!p) return;
     planJson.value = JSON.stringify(p, null, 2);
     if (p.fixture && p.fixture !== world.fixtureId) {
       fixtureSelect.value = p.fixture;
       world.loadFixture(p.fixture);
-      view.value = p.fixture === 'desk_stream' ? 'front' : (p.fixture === 'study_room_court' ? 'court' : 'room');
+      view.value =
+        p.fixture === 'desk_stream'
+          ? 'front'
+          : p.fixture === 'study_room_court' || p.fixture === 'study_room_boxing'
+            ? 'court'
+            : 'room';
       preview.setView(view.value);
     }
-    if (shouldRender) {
-      refreshOrchestrationPanels();
-      preview.render();
-    }
+    refreshOrchestrationPanels();
+    preview.render();
   });
 
   planValidateBtn.addEventListener('click', () => {
     try {
       const parsed = JSON.parse(planJson.value);
-      const res = executor.validate(parsed);
+      const res = preview.executor.validate(parsed);
       status.textContent = res.valid
         ? `校验通过 (${res.warnings.length ? '警告: ' + res.warnings.length : '无冲突'})`
         : `校验失败：${res.errors.join(' | ')}`;
@@ -414,8 +480,7 @@ try {
   });
 
   planCancelBtn.addEventListener('click', () => {
-    if (executor.cancel()) {
-      // Step recovery frames if paused so cancellation settles immediately on click
+    if (preview.executor.cancel()) {
       if (paused) advance(36);
       status.textContent = '已请求安全取消';
       refreshControls();
@@ -424,7 +489,7 @@ try {
   });
 
   planTraceBtn.addEventListener('click', () => {
-    const tr = executor.getTrace();
+    const tr = preview.executor.getTrace();
     if (!tr) {
       status.textContent = '尚无执行记录可导出';
       return;
@@ -443,7 +508,7 @@ try {
     const inten = Number(dynIntensity.value);
     dynSpeedVal.textContent = `${spd.toFixed(1)}×`;
     dynIntensityVal.textContent = `${inten.toFixed(1)}×`;
-    world.setDynamics({
+    preview.world.setDynamics({
       speed: spd,
       intensity: inten,
       elbowBias: dynElbow.value,
@@ -452,7 +517,7 @@ try {
     refreshOrchestrationPanels();
   }
   function syncUIFromDynamics() {
-    const d = world.getDynamics();
+    const d = preview.world.getDynamics();
     dynSpeed.value = String(d.speed);
     dynSpeedVal.textContent = `${d.speed.toFixed(1)}×`;
     dynIntensity.value = String(d.intensity);
@@ -468,9 +533,22 @@ try {
   dynShoulderMax.addEventListener('change', syncDynamicsFromUI);
 
   debugToggle.addEventListener('change', () => {
-    world.debug.setVisible(debugToggle.checked);
+    preview.world.debug.setVisible(debugToggle.checked);
     preview.render();
   });
+
+  if (requestedView && [...view.options].some((o) => o.value === requestedView)) {
+    view.value = requestedView;
+    preview.setView(requestedView);
+  }
+  if (requestedLight && [...lighting.options].some((o) => o.value === requestedLight)) {
+    lighting.value = requestedLight;
+    preview.setLighting(requestedLight);
+  }
+  if (requestedEye && [...eyeState.options].some((o) => o.value === requestedEye)) {
+    eyeState.value = requestedEye;
+    syncEyeFromUI();
+  }
 
   function tick(now) {
     if (!paused && (isAnyRunning() || settleFrames > 0)) {
@@ -491,9 +569,10 @@ try {
     requestAnimationFrame(tick);
   }
 
-  // Public `window.motionLab` Deterministic Testing & Orchestration API (Spec §5.2)
+  // Unified `window.motionLab` API (Legacy Clips + Momo Eye/Model Controls + Phase 1 Orchestration)
   window.motionLab = {
     clips: [...metadata.keys()],
+    models: Object.keys(MODEL_VARIANTS),
     plans: [...builtinPlanMap.keys()],
     getPlan: (id) => JSON.parse(JSON.stringify(builtinPlanMap.get(id) || null)),
     capabilities: () => ({
@@ -503,6 +582,7 @@ try {
       fixtures: Object.keys(preview.fixtures),
     }),
     loadFixture(name, opts = {}) {
+      const { world, executor } = preview;
       if (executor.currentRun && !executor.currentRun.settled) executor.cancel();
       fixtureSelect.value = name;
       const obs = world.loadFixture(name, opts);
@@ -511,27 +591,53 @@ try {
       preview.render();
       return obs;
     },
+    async setModel(modelId) {
+      if (!MODEL_VARIANTS[modelId]) throw new Error(`未知模型：${modelId}`);
+      active = null;
+      activePlanRun = null;
+      modelSelect.value = modelId;
+      await preview.setModel(modelId);
+      refreshControls();
+      refreshOrchestrationPanels();
+      return preview.modelId;
+    },
     setView(v) {
-      view.value = v;
+      if ([...view.options].some((o) => o.value === v)) view.value = v;
       preview.setView(v);
+      return preview.view;
+    },
+    setLighting(preset) {
+      const next = preview.setLighting(preset);
+      lighting.value = next;
+      return next;
+    },
+    setEyeState(opts = {}) {
+      if (opts.mode) eyeState.value = opts.mode;
+      if (typeof opts.intensity === 'number') {
+        eyeIntensity.value = String(opts.intensity);
+        eyeIntensityOut.textContent = Number(opts.intensity).toFixed(2);
+      }
+      if (typeof opts.detachedSmile === 'boolean') detachedSmile.checked = opts.detachedSmile;
+      return preview.setEyeState(opts);
     },
     setDynamics(patch) {
-      const d = world.setDynamics(patch);
+      const d = preview.world.setDynamics(patch);
       syncUIFromDynamics();
       refreshOrchestrationPanels();
       return d;
     },
-    getDynamics: () => world.getDynamics(),
+    getDynamics: () => preview.world.getDynamics(),
     setDebugOverlay(on) {
       debugToggle.checked = Boolean(on);
-      world.debug.setVisible(on);
+      preview.world.debug.setVisible(on);
       preview.render();
     },
-    validatePlan: (plan) => executor.validate(typeof plan === 'string' ? builtinPlanMap.get(plan) : plan),
+    validatePlan: (plan) => preview.executor.validate(typeof plan === 'string' ? builtinPlanMap.get(plan) : plan),
     runPlan: (plan, opts = {}) => startOrchestratedPlan(plan, { startPaused: opts.autoPlay ? false : true, ...opts }),
-    cancel: (runId) => executor.cancel(runId),
-    trace: (runId) => executor.getTrace(runId),
+    cancel: (runId) => preview.executor.cancel(runId),
+    trace: (runId) => preview.executor.getTrace(runId),
     injectFault(kind, opts = {}) {
+      const { world } = preview;
       if (kind === 'contact_loss') {
         world.contacts.injectContactLoss(opts.hand || 'R');
       } else if (kind === 'clear_contact_loss') {
@@ -561,20 +667,33 @@ try {
       }
       advance(frames, doRender);
     },
-    state: () => ({
-      time: elapsed,
-      body: perf.layers.body?.name ?? null,
-      head: perf.layers.head?.name ?? null,
-      headQuaternion: rig.nb('head').quaternion.toArray(),
-      rightHand: rig.nb('rightHand').getWorldPosition(perf.P.R.pos.clone()).toArray(),
-      events: [...events],
-      fixture: world.fixtureId,
-      runId: executor.currentRun?.id ?? null,
-      planStatus: executor.currentRun?.status ?? null,
-      observed: world.observeSummary(),
-    }),
+    render() {
+      preview.render();
+    },
+    state: () => {
+      const { perf, rig, eyeController, world, executor } = preview;
+      return {
+        model: preview.modelId,
+        view: preview.view,
+        lighting: preview.lighting,
+        eye: eyeController ? eyeController.snapshot() : null,
+        time: elapsed,
+        body: perf.layers.body?.name ?? null,
+        head: perf.layers.head?.name ?? null,
+        headQuaternion: rig.nb('head').quaternion.toArray(),
+        leftEyeQuaternion: rig.nb('leftEye').quaternion.toArray(),
+        rightEyeQuaternion: rig.nb('rightEye').quaternion.toArray(),
+        rightHand: rig.nb('rightHand').getWorldPosition(perf.P.R.pos.clone()).toArray(),
+        events: [...events],
+        fixture: world.fixtureId,
+        runId: executor.currentRun?.id ?? null,
+        planStatus: executor.currentRun?.status ?? null,
+        observed: world.observeSummary(),
+      };
+    },
   };
 
+  modelSelect.disabled = false;
   action.disabled = false;
   play.disabled = false;
   player.play.disabled = false;
@@ -591,10 +710,10 @@ try {
     planJson.value = JSON.stringify(pl, null, 2);
     if (pl.fixture) {
       fixtureSelect.value = pl.fixture;
-      world.loadFixture(pl.fixture);
+      preview.world.loadFixture(pl.fixture);
       if (pl.fixture !== 'desk_stream') {
-        view.value = 'room';
-        preview.setView('room');
+        view.value = pl.fixture === 'study_room_court' || pl.fixture === 'study_room_boxing' ? 'court' : 'room';
+        preview.setView(view.value);
       }
     }
     const startPaused = options.get('paused') === '1';
