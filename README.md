@@ -1,92 +1,70 @@
 # Motions
 
-用于编写和检查 Wu 角色动作模组的独立工作台。仓库带有与 Wu v5 相同的占位 VRM、动作运行器、骨骼 IK、手指和道具逻辑，以及可直接播放的示例模组。浏览器会用本地文件渲染 Wu 的三维房间原型和 16:9 直播播放器。
+用于编写、编排和验证 Wu 角色动作模组与全身具身任务的独立工作台。仓库同时保留原有的**单动作模组预览模式**（与 Wu v5 兼容的直播桌面环境）以及 **Phase 1 确定性动作编排、解剖限位与执行验证运行时**（支持全身步行绕障、视线/表情/手势同步协同、接触闭环物体交互、关节活动度限位、速度/强度实时调节及高动态弹道跳投与拳击摇闪实验）。
 
 ## 拉取、构建、启动
 
-需要 Git、Python 3.10+ 和支持 WebGL 2 / import maps 的现代浏览器。运行依赖随仓库提供。首次克隆后可以离线构建和预览。
+需要 Git、Python 3.10+ 和支持 WebGL 2 / import maps 的现代浏览器。运行依赖随仓库提供，可完全离线构建和预览。
 
 ```bash
 git clone https://github.com/Vinnish-A/Motions.git
 cd Motions
-python tools/build.py
-python -m http.server 8000 --bind 127.0.0.1 --directory dist
+python3 tools/build.py
+python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
-打开 [本地预览](http://127.0.0.1:8000/)。选择动作并播放，可切换直播镜头和斜上方检查视角、慢放、暂停、逐帧前进。事件栏显示实际触发的动作和道具事件。用 [暂停在起始帧的示例](http://127.0.0.1:8000/?clip=write_listen_briefly&paused=1) 可以直接进入逐帧检查。
+打开 `http://127.0.0.1:8000/`：
 
-构建将 `site/` 复制到静态产物目录 `dist/`，重新构建会替换旧产物。开发时可以把启动命令的 `--directory dist` 换成 `--directory site`，改文件后刷新浏览器即可。远程执行环境可以通过端口转发访问。Windows 上可将命令中的 `python` 换成 `py -3`。
+- **单动作模式**：播放、慢放、逐帧检查 `site/motions/` 下的动作模组与 Wu 内置片段（如 `?clip=write_listen_briefly&paused=1` 或 `?clip=volume_reach&paused=1`）。
+- **任务编排模式**：点击右侧顶部「任务编排」标签（或直接访问 `?plan=close_window_and_resume`），可切换 `study_room` 全身书房、`court_arena` 球场、`boxing_gym` 拳馆与各类故障实验场景，编辑/校验/执行结构化 JSON 计划，切换 6 个检查机位（直播镜头、斜上方、全身广角、球场/拳馆机位、侧面检查、俯视路径），开启路径/足底支撑锁/接触锚点调试叠层，并实时调节**动作速度（`0.4×–2.0×`）**、**动作强度（`0.3×–1.6×`）**、**肘部方向（自然/内收/外展）**与**肩关节活动度上限（`168° / 115° / 82°`）**。
 
 | 路径 | 用途 |
 | --- | --- |
-| `site/motions/` | 动作模组，`index.js` 注册模组，`listen-briefly.js` 是示例 |
-| `site/stage/` | Wu v5 的 `Performer`、VRM rig 和笔迹实现 |
-| `site/scene.js`、`site/room.js` | 预览相机、三维房间、角色和道具坐标 |
-| `site/player.js` | 直播框内的播放、静音和音量滑块，以及滑块的屏幕坐标 |
-| `site/models/` | VRM 1.0 占位模型及许可 |
-| `tools/` | 静态构建和无头浏览器测试 |
+| `site/orchestration/` | 计划 Schema 校验、资源锁仲裁、谓词引擎、VRM 身体能力探测、60 Hz 任务执行器与世界状态管理 |
+| `site/skills/` | 50 项显式分段技能（`Entry 起始 → Breakdowns 中割序列 → Terminal 终末提交`） |
+| `site/controllers/` | 接触闭环修正、双腿双骨解析 IK 与足底锁定、解剖关节活动度与肘向限位（Swing-Twist）、A* 绕障规划、FACS 面部适配 |
+| `site/fixtures/` | 铰链窗 `window_01`、可挪动书椅 `chair_01`、线性滑块 `slider_01`、篮筐 `hoop_01`、篮球 `ball_01`、重沙袋 `bag_01` 与三维调试叠层 |
+| `site/plans/` | 6 个内置核心展示 JSON 计划（无自然语言、无 LLM） |
+| `site/motions/`、`site/stage/` | 兼容原有的动作模组注册表与 Wu v5 `Performer` / `Rig` / `Ink` 运行时 |
+| `tools/smoke.py`、`tools/verify_orchestration.py` | 旧动作无头回归测试 + 38 项真实 VRM 全量编排、限位与高动态运动/搏击验收套件 |
+| `docs/` | [能力与限位矩阵](docs/capabilities.md)、[编排协议与上游差异](docs/orchestration.md)、[量化验证报告](docs/validation.md) |
 
-## 编写动作模组
+## 内置核心展示示例 (`site/plans/`)
 
-1. 复制 [示例模组](site/motions/listen-briefly.js)，在 `site/motions/` 下创建文件，使用独立的小写下划线动作 ID。
-2. 在 [注册表](site/motions/index.js) 中导入并加入 `modules`。刷新预览，在「动作模组」中选择它。
-3. 从自然速度检查整体节奏，再用慢放和单帧看手的位置、视线、笔和道具接触。需要进入 Wu 时一并交付动作文件、ID、预期触发和结束条件。
+1. **`slider_and_compose`（示例 1 · 多通道并行表演 + 接触闭环拉音量滑块）**：写字同时双点头与 `AU12` 微笑 → 停笔保持右手持笔并向镜头左手挥手 → 放笔、左手撑桌建立支撑、右手闭环捏握将滑块拖至 `1.0`、松手取笔恢复书写。
+2. **`walk_chair_and_crouch`（示例 2 · 全身绕障步行、下蹲起立与推拉挪椅入座）**：停笔放笔、退椅起身 → 边绕桌行走边注视窗户并微笑 → 参数化屈膝下蹲与起立（双足锁地零穿地）→ 走到椅后抓握靠背、同步迈步将椅子推拉挪至新位置 → 绕行至新座面正前方落座搭膝。
+3. **`close_window_and_resume`（示例 3 · 19 节点端到端起身绕桌、边走边抬手关窗并返回续写）**：坐姿写字出发 → 检查任务、停笔放笔、退椅起身转向 → **`synchronize` 同步绕桌步行 + 注视窗把手 + 距离触发提前抬手预抓握（`prepare_reach`）** → 可达检查、抓握窗把手、**铰链—抓握—手部闭环**将窗扇推关至 `<= 2°`、松手核验 → 转身绕桌返回、落座拉椅、重新拾笔恢复原有书写。
+4. **`joint_limits_and_dynamics`（示例 4 · 关节活动度限位、肘向骨骼控制与速度/强度分级对比）**：展示肩仰角 `82°` 受限截断与 `162°` 全活动度对比、肘关节内收贴肋与外展旋转（`elbowBias` + `elbowSwivelDeg`）、腕摆角限位，以及慢速轻柔（`0.65× / 0.48×`）与快速高强度（`1.55× / 1.45×`）同动作对比。
+5. **`jump_shot_basketball`（示例 5 · 全身走位拾球、屈膝起跳滞空压腕投篮与落地缓冲）**：同步走位与注视球架 → 双手屈膝包夹拾球进入三威胁持球袋 → 沉球蓄力、三关节爆发蹬伸腾空（双足离地 `+26.6 cm` 脚尖自然跖屈）→ 最高点右臂伸展鹅颈压腕发射真实重力抛体篮球（抛物线顶点 `2.36 m`、穿筐径向误差 `6.5 cm` 空心入网）→ 前掌触地屈膝缓冲卸力与挥手微笑庆祝。
+6. **`boxing_slip_weave_combo`（示例 6 · 拳击正架抱架、左右侧闪 + U型潜闪摇闪 + 四连击重拳沙袋）**：进入前后分腿侧身护腮正架（双肘内收护肋）→ 刺拳（`jab`）→ 左侧闪脱离来拳中线（`18.3 cm`）衔接转髋拧跟迎击后手直拳（`cross`）→ 右侧闪接 U 型深蹲潜闪摇闪（`boxing_weave`，头顶下潜穿出平勾扫掠线）→ 外展平抬肘前手平勾拳（`lead_hook`）+ 后手上勾拳（`rear_uppercut`）真实冲量驱动单摆重沙袋摆动 → 潜闪回撤解除抱架。
 
-### 动作接口
+## 编写单动作模组（兼容原有工作流）
 
-| 字段 | 用法 |
-| --- | --- |
-| `name`, `zh`, `group`, `hands` | ID、中文说明、分组、占用的手。手用 `L`、`R`、`both` 或 `none` |
-| `layer` | `body` 驱动身体或手部，`head` 可叠在身体动作上。头部预览会同时运行写字 |
-| `pen` | `need` 要求手中有笔，`free` 要求放下笔，`any` 接受当前状态。运行器会为身体动作执行所需交接 |
-| `dur(rng, opts)` | 返回正数秒数。运行器可能对实际时长作小幅变化 |
-| `run(c)` | 每帧从基础姿势上修改 `c.P`。用 `c.t`、`c.dur` 或归一进度 `c.u` 控制起势、保持、回落 |
-| `end(c)` | 可选。结束和打断时都会调用，适合清理模组创建的状态 |
+1. 复制 [示例模组](site/motions/listen-briefly.js)，在 `site/motions/` 下创建文件，并在 [注册表](site/motions/index.js) 中导入加入 `modules`。
+2. 模组接口保留 `name`, `zh`, `group`, `hands`, `layer`, `pen`, `dur(rng, opts)`, `run(c)`, `end(c)`（`c.completed` 可区分正常完成与被打断清理）。
 
-- 世界单位为米、Y 向上、+Z 朝直播镜头。姿势旋转用弧度，`c.P.L` 和 `c.P.R` 以角色左右手为准。读目标点时用 `c.look('camera' / 'window' / 'monitor')`、`c.nbPt(x, z, h)` 或 `c.head(x, y, z)`。
-- 直接改 `c.P` 的身体、头部、手部或表情目标，让 rig 做平滑与 IK。已有片段可参考 [actions.js](site/stage/actions.js)，例如 `nod`、`wave_small` 和 `sip`。
-- `c.env4(t0, t1, t2, t3)` 提供进入、保持、退出包络。`c.r(key, min, max)` 为当前动作实例记住随机值，`c.saved(key, fn)` 可记住初始姿势或目标。用 `c.emit(t, event, detail)` 或 `c.at(t, fn)` 在某一时刻触发一次。
-- 写字片段使用 `write` 开头的 ID，运行器会在每次笔迹生成后用真实笔尖位置更新右手目标。用 `writeActive` 请求继续写，用 `writePause` 在片段内暂时停笔。示例里的 `motionCue` 是演示事件。
-- 回接 Wu 时，将模组导入 `v5/site/js/stage/actions.js`，把元数据加入 `T`，并用 `def(name, { pen, dur, run, end })` 注册。按项目所需设置冷却、打断和可调用方，再用 `stage.play(name)` 验证。需要待机调度、对话候选或环境事件触发时，在 Wu 接入相应调用点。
-
-预览采用 Wu 的坐标和动作运行器，场景采用简化灯光与几何。涉及故事调度、画面合成、具体房间遮挡或音效的模组需要在 Wu 场景中做最终联调。
-
-## 探身拉音量（半成品）
-
-在「动作模组」中选择 `volume_reach`，或在运行本地预览后[打开逐帧预览](http://127.0.0.1:8000/?clip=volume_reach&paused=1)。
-
-动作从默认学习坐姿进入。运行器先放下右手的笔，再起身用左手撑桌，右手捏住滑块拉至满格，松手后坐回去。模组时钟在放笔结束后开始，约在第 2.18 秒捏住滑块，第 2.43 秒开始拖动，第 3.42 秒松手。事件栏依次显示 `grip`、`drag`、`release`。右手根据直播播放器的滑块坐标定位。正常结束时滑块停在 100%，中途打断会恢复动作前的音量值。音量控件操作的是预览数值。斜上方视角可以查看三维房间及手部路径，播放器控件在直播镜头显示。
-
-默认坐姿已应用 Wu 的桌沿深度遮挡、衣服裁切和手掌接触高度修正。预览按实体桌面的后沿校准，正面和斜上方视角均适用。
-
-## 无头验证
-
-静态构建没有 Python 第三方依赖。下列依赖仅供希望自动化预览的执行环境使用。
+## 无头浏览器自动化验证
 
 ```bash
-python -m pip install playwright==1.58.0
-python -m playwright install chromium
-python tools/build.py
-python tools/smoke.py
+python3 -m pip install playwright==1.58.0
+python3 -m playwright install chromium
+python3 tools/build.py
+python3 tools/smoke.py
+python3 tools/verify_orchestration.py
 ```
 
-精简 Linux 镜像缺 Chromium 系统库时，可在具备系统安装权限的环境中运行 `python -m playwright install --with-deps chromium`。测试会临时启动本地 HTTP 服务，用 Chromium 软件渲染真实 VRM，检查示例、点头、喝水、翻页和窄屏布局。
-
-浏览器也提供固定 60 Hz 的调试入口。打开首页，从控制台执行以下代码可读取中间姿态，或者在浏览器自动化中用同样的接口截图。
+浏览器控制台同样可通过 `window.motionLab` 驱动固定 60 Hz 步进与检查：
 
 ```js
-const finished = motionLab.play('write_listen_briefly')
-motionLab.step(72)
-console.log(motionLab.state())
-motionLab.step(160)
-console.log(await finished)
+motionLab.loadFixture('study_room', { seed: 42 })
+motionLab.setDynamics({ speed: 1.2, intensity: 1.25, elbowBias: 'outward' })
+const run = motionLab.runPlan(motionLab.getPlan('close_window_and_resume'))
+motionLab.step(940)
+console.log(await run.result)
+console.log(motionLab.state().observed.joints)
 ```
 
-`play()` 从暂停状态启动并返回完成 Promise。先调用 `step(n)` 再等待完成。`state()` 可读模拟时间、两层动作 ID、头部四元数、右手世界坐标和事件。需要重复同一初始条件时刷新页面，预览会从固定随机种子重新初始化。
+## 来源与许可
 
-## 来源
-
-- `site/stage/` 的三个运行时文件取自 Wu 的 `7a2d0d0aab787115a4d8d9b8bd04884d9afb725c`，位于原仓库 `v5/site/js/stage/`。本仓库随后同步了手掌与桌面的接触修正，以及音量动作使用的捏握目标。
-- 房间几何来自 Wu 的 `v5/dev/blockout.html`，侧桌按 Wu 直播背景的布局补齐。播放器图标来自 Wu 的 `v5/site/img/ui/icons.svg`。
-- three.js r172 与 @pixiv/three-vrm 3.6.1 随仓库提供，分别保留 [three.js 许可](site/vendor/three/LICENSE) 和 [three-vrm 许可](site/vendor/three-vrm/LICENSE)。
-- 占位模型为 pixiv 的 VRM1_Constraint_Twist_Sample，依 VRM Public License 1.0 再分发。详见 [模型许可](site/models/LICENSE-placeholder.md)。
+- `site/stage/` 取自 Wu `7a2d0d0aab787115a4d8d9b8bd04884d9afb725c`（对 `actions.js` 的 6 行兼容钩子说明见 [docs/orchestration.md](docs/orchestration.md)）。
+- three.js r172（[许可](site/vendor/three/LICENSE)）、@pixiv/three-vrm 3.6.1（[许可](site/vendor/three-vrm/LICENSE)）与 pixiv `VRM1_Constraint_Twist_Sample`（[模型许可](site/models/LICENSE-placeholder.md)）随仓库提供。
