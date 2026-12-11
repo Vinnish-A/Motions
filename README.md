@@ -3,7 +3,7 @@
 用于编写、编排和验证**寞寞（Momo）**角色动作模组、三态神态与全身具身任务的独立工作台。仓库同时集成：
 1. **寞寞（Momo）清冷疏离精修 VRM 1.0 模型与三态眼部系统**（`site/models/momo-aloof.vrm` + `site/eye-state.js`：轻盈齐眉防塌陷刘海、柔和杏眼与栗棕琥珀虹膜、圆润自然鹅蛋下巴、右鬓 3D 香槟银珍珠发卡、收窄垂坠袖筒与重磅棉针织法线/亨利贝母扣/微刺绣口袋，以及 `daily / gaze / anomaly` 三态眼神渐进与笑眼分离；同时完整保留 `placeholder.vrm` 随时一键对照）。
 2. **单动作与神态模式**（兼容 Wu v5 直播桌面环境，内置 `write_listen_briefly`、`volume_reach`、`tease_tip_pen_holder` 挑逗式推倒笔筒滚笔及全部内置片段，支持普通直播与雨夜冷窗双光照及 11 个检查机位）。
-3. **Phase 1 确定性动作编排、解剖限位与执行验证运行时**（支持 50 项三段式技能、全身步行 A* 绕障、视线/表情/手势同步重叠协同、接触闭环交互、Swing-Twist 解剖关节活动度 ROM 限位、速度/强度实时调节，以及高动态**跳跃投篮**与**带摇闪潜闪的四连击拳击**）。
+3. **Phase 1–3 连续动作编排、极简 DSL、反应式抢占与恐怖导演运行时**（支持 **57 项**三段式连续技能、`flow` 预热重叠与 $C^1$ 最小加加速度无定格衔接、`steps` 简写与 `motionLab.dsl()` 链式编译、`triggerSignal` 实时弹幕/惊雷/手机/恐怖异变平滑抢占、精修桌面直播间与**缩短版 3D 窗帘三层藏脸系统**、六态实时 3D 恐怖表情控制器、全身步行 A* 绕障、视线/表情/手势同步重叠协同、接触闭环交互、Swing-Twist 解剖关节活动度 ROM 限位、速度/强度实时调节，以及高动态**跳跃投篮**与**带摇闪潜闪的四连击拳击**）。
 
 ## 拉取、构建、启动
 
@@ -50,6 +50,8 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 4. **`joint_limits_and_dynamics`（示例 4 · 关节活动度限位、肘向骨骼控制与速度/强度分级对比）**：展示肩仰角 `82°` 受限截断与 `162°` 全活动度对比、肘关节内收贴肋与外展旋转（`elbowBias` + `elbowSwivelDeg`）、腕摆角限位，以及慢速轻柔与快速高强度同动作对比。
 5. **`jump_shot_basketball`（示例 5 · 全身走位拾球、屈膝起跳滞空压腕投篮与落地缓冲）**：同步走位与注视球架 → 双手屈膝包夹拾球进入三威胁持球袋 → 沉球蓄力、三关节爆发蹬伸腾空（双足离地 `+26.6 cm`）→ 最高点鹅颈压腕发射真实重力抛体篮球空心入网 → 前掌触地屈膝缓冲卸力与挥手微笑庆祝。
 6. **`boxing_slip_weave_combo`（示例 6 · 拳击正架抱架、左右侧闪 + U型潜闪摇闪 + 四连击重拳沙袋）**：前后分腿侧身护腮正架 → 刺拳（`jab`）→ 左侧闪衔接转髋拧跟迎击后手直拳（`cross`）→ 右侧闪接 U 型深蹲潜闪摇闪（`boxing_weave`）→ 外展平抬肘前手平勾拳（`lead_hook`）+ 后手上勾拳（`rear_uppercut`）驱动单摆重沙袋摆动 → 潜闪回撤收架。
+7. **`live_stream_reactive_flow`（示例 7 · Phase 2/3 连续流直播互动）**：采用 `steps` 紧凑 DSL 与 `flow` 连续重叠（零节点间定格），连贯串联写字 → 视线先行扫副屏弹幕、微表情点头与键盘敲击回复（`react_danmaku`）→ 触碰点亮手机滑动浏览（`touch_phone`）→ 雨夜惊雷缩肩抚胸缓气并确认窗帘（`react_sound`）→ 无缝回页续写。
+8. **`curtain_juon_gonjiam_director`（示例 8 · Phase 2/3 窗帘藏脸与五段式连续恐怖演出）**：写字中缩短版 3D 窗帘缓慢扒开黑缝露出半脸与苍白手指（`slit_peek`）→ 异响察觉 → 轻拍笑眼失配（`subtle_mismatch`）→ 窗帘布后顶脸（`cloth_press`）+ 面部跟踪撕裂（`tracking_glitch`）→ 局部噬光黑脸（`black_face`）→ 有界全黑 → 近距夜视手电漆黑满瞳鬼语（`gonjiam_possessed`）与折颈血丝下三白脱臼张口（`juon_kayako`）→ 主播第一人称桌面（`host_pov`）及无痕恢复。
 
 ## 无头浏览器自动化验证
 
@@ -60,6 +62,7 @@ python3 tools/build.py
 python3 tools/smoke.py
 python3 tools/verify_momo_model.py
 python3 tools/verify_orchestration.py
+python3 tools/verify_phase3_and_horror.py
 ```
 
 ## 来源与许可

@@ -2,6 +2,7 @@
 // Executes structured JSON plans over segmented skills (Entry -> Breakdowns -> Terminal),
 // enforces resource locks, supports BML-style `startWhen` co-articulation triggers,
 // handles safe-point / recovery cancellations, and records full inspectable traces.
+import { compilePlanInput } from './dsl.js';
 import { evaluatePredicate } from './predicates.js';
 import { validatePlan } from './schema.js';
 
@@ -24,10 +25,22 @@ export class PlanExecutor {
     });
   }
 
-  startPlan(plan, opts = {}) {
-    // Cancel any in-flight run cleanly before starting a new plan.
+  startPlan(rawPlan, opts = {}) {
+    // Capture C1 momentum before preempting any in-flight run so reactive interrupts never snap or freeze!
     if (this.currentRun && !this.currentRun.settled) {
+      this.world.continuity?.captureHandoff(this.world.perf?.P, 0.28);
       this._finalizeRun(this.currentRun, 'cancelled', 'superseded_by_new_plan');
+    } else if (opts.smoothEntry) {
+      this.world.continuity?.captureHandoff(this.world.perf?.P, 0.24);
+    }
+
+    let plan = rawPlan;
+    try {
+      if (Array.isArray(rawPlan) || typeof rawPlan === 'string' || (rawPlan && typeof rawPlan === 'object')) {
+        plan = compilePlanInput(rawPlan);
+      }
+    } catch (_) {
+      plan = rawPlan;
     }
 
     const runId = opts.runId || `${plan?.id || 'plan'}-${String(_runSeq++).padStart(3, '0')}`;
@@ -76,6 +89,7 @@ export class PlanExecutor {
       return { id: runId, result: resultPromise, validation: check };
     }
 
+    this.world.continuity?.resetTelemetry();
     this.world.onPlanStart(run);
     let autoId = 1;
     const rootDyn = { speed: plan.dynamics?.speed ?? 1, intensity: plan.dynamics?.intensity ?? 1, elbowBias: plan.dynamics?.elbowBias ?? null, elbowSwivelDeg: plan.dynamics?.elbowSwivelDeg ?? null, jointLimits: { ...(plan.dynamics?.jointLimits || {}) } };
@@ -292,6 +306,31 @@ export class PlanExecutor {
     return false;
   }
 
+  _collectNodeResources(spec) {
+    if (!spec || typeof spec !== 'object') return [];
+    if (spec.type === 'skill') {
+      const def = this.skills.get(spec.id);
+      if (!def) return [];
+      return typeof def.resources === 'function' ? def.resources(spec.args || {}, { world: this.world }) : (def.resources || []);
+    }
+    if (Array.isArray(spec.children) && spec.children.length > 0) {
+      if (spec.type === 'sequence' || spec.type === 'flow') return this._collectNodeResources(spec.children[0]);
+      return spec.children.flatMap((c) => this._collectNodeResources(c));
+    }
+    return [];
+  }
+
+  _canPrewarmWithoutConflict(childRt) {
+    const needed = this._collectNodeResources(childRt.spec);
+    if (needed.length === 0) return true;
+    const snap = this.world.resources.snapshot();
+    for (const r of needed) {
+      const id = typeof r === 'string' ? r : r.id;
+      if (id && Object.hasOwn(snap, id)) return false;
+    }
+    return true;
+  }
+
   _tickNodePre(rt, dt, run, syncCtx) {
     if (rt.state === 'succeeded' || rt.state === 'failed' || rt.state === 'cancelled') return;
 
@@ -323,6 +362,28 @@ export class PlanExecutor {
         for (const ch of rt.children) {
           if (ch.state === 'succeeded') continue;
           this._tickNodePre(ch, dt, run, syncCtx);
+          break;
+        }
+        break;
+      }
+      case 'flow': {
+        const defaultOverlap = typeof rt.spec.overlap === 'number' ? rt.spec.overlap : 0.22;
+        for (let i = 0; i < rt.children.length; i++) {
+          const ch = rt.children[i];
+          if (ch.state === 'succeeded') continue;
+          this._tickNodePre(ch, dt, run, syncCtx);
+
+          // Phase 2 Continuous Overlap Lookahead: if current node is in its closing window,
+          // pre-warm the next node immediately if resources are disjoint, or prepare C1 handoff!
+          const next = rt.children[i + 1];
+          if (next && (next.state === 'pending' || next.state === 'running')) {
+            const ov = typeof next.spec.overlap === 'number' ? next.spec.overlap : defaultOverlap;
+            if (next.state === 'running') {
+              this._tickNodePre(next, dt, run, syncCtx);
+            } else if (ov > 0 && (ch.progress || 0) >= 1 - ov && this._canPrewarmWithoutConflict(next)) {
+              this._tickNodePre(next, dt, run, syncCtx);
+            }
+          }
           break;
         }
         break;
@@ -489,6 +550,47 @@ export class PlanExecutor {
           rt.state = 'failed';
           rt.reason = sub.reason;
           rt.failedNode = sub.failedNode;
+        }
+        this._syncNodeSummary(run, rt);
+        return rt;
+      }
+      case 'flow': {
+        let doneCount = 0;
+        let failedChild = null;
+        let activeProgressSum = 0;
+        for (let i = 0; i < rt.children.length; i++) {
+          const ch = rt.children[i];
+          if (ch.state === 'succeeded') {
+            doneCount++;
+            continue;
+          }
+          if (ch.state === 'running') {
+            const sub = this._tickNodePost(ch, dt, run, syncCtx);
+            if (sub.state === 'succeeded') {
+              doneCount++;
+              // Capture C1 Hermite velocity handoff into the next child so limbs never stop at zero velocity!
+              if (i + 1 < rt.children.length && rt.children[i + 1].state === 'pending') {
+                this.world.continuity?.captureHandoff(this.world.perf?.P, 0.22);
+              }
+            } else if (sub.state === 'failed' && !failedChild) {
+              failedChild = sub;
+            } else {
+              activeProgressSum += ch.progress || 0;
+            }
+          }
+        }
+        if (failedChild) {
+          for (const ch of rt.children) {
+            if (ch !== failedChild && ch.state === 'running') this._abortSubtree(ch, run, 'flow_sibling_failed');
+          }
+          rt.state = 'failed';
+          rt.reason = failedChild.reason;
+          rt.failedNode = failedChild.failedNode;
+        } else if (doneCount === rt.children.length) {
+          rt.state = 'succeeded';
+          rt.progress = 1;
+        } else {
+          rt.progress = Math.min(0.99, (doneCount + activeProgressSum) / rt.children.length);
         }
         this._syncNodeSummary(run, rt);
         return rt;
@@ -762,6 +864,8 @@ export class PlanExecutor {
         maxGroundPenetrationM: Number((this.world.metrics.maxGroundPenetrationM || 0).toFixed(4)),
         retries: run.retries,
         leakedLocksCleaned: leaked.length,
+        handoffCount: this.world.continuity?.telemetry.handoffCount ?? 0,
+        maxDeadFreezeStreak: this.world.continuity?.telemetry.maxDeadFreezeStreak ?? 0,
       },
     };
     run.finalReport = report;
