@@ -1,6 +1,6 @@
 # Motions
 
-用于编写和检查 Wu 角色动作模组的独立工作台。仓库带有与 Wu v5 相同的占位 VRM、动作运行器、骨骼 IK、手指和道具逻辑，以及可直接播放的示例模组。浏览器会用本地文件渲染简化的桌面场景。
+用于编写和检查 Wu 角色动作模组的独立工作台。仓库带有与 Wu v5 相同的占位 VRM、动作运行器、骨骼 IK、手指和道具逻辑，以及可直接播放的示例模组。浏览器会用本地文件渲染 Wu 的三维房间原型和 16:9 直播播放器。
 
 ## 拉取、构建、启动
 
@@ -13,7 +13,7 @@ python tools/build.py
 python -m http.server 8000 --bind 127.0.0.1 --directory dist
 ```
 
-打开 [本地预览](http://127.0.0.1:8000/)。选择动作并播放，可切换正面和斜上方视角、慢放、暂停、逐帧前进。事件栏显示实际触发的动作和道具事件。用 [暂停在起始帧的示例](http://127.0.0.1:8000/?clip=write_listen_briefly&paused=1) 可以直接进入逐帧检查。
+打开 [本地预览](http://127.0.0.1:8000/)。选择动作并播放，可切换直播镜头和斜上方检查视角、慢放、暂停、逐帧前进。事件栏显示实际触发的动作和道具事件。用 [暂停在起始帧的示例](http://127.0.0.1:8000/?clip=write_listen_briefly&paused=1) 可以直接进入逐帧检查。
 
 构建将 `site/` 复制到静态产物目录 `dist/`，重新构建会替换旧产物。开发时可以把启动命令的 `--directory dist` 换成 `--directory site`，改文件后刷新浏览器即可。远程执行环境可以通过端口转发访问。Windows 上可将命令中的 `python` 换成 `py -3`。
 
@@ -21,7 +21,8 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist
 | --- | --- |
 | `site/motions/` | 动作模组，`index.js` 注册模组，`listen-briefly.js` 是示例 |
 | `site/stage/` | Wu v5 的 `Performer`、VRM rig 和笔迹实现 |
-| `site/scene.js` | 预览桌面、模型加载、相机和实物坐标 |
+| `site/scene.js`、`site/room.js` | 预览相机、三维房间、角色和道具坐标 |
+| `site/player.js` | 直播框内的播放、静音和音量滑块，以及滑块的屏幕坐标 |
 | `site/models/` | VRM 1.0 占位模型及许可 |
 | `tools/` | 静态构建和无头浏览器测试 |
 
@@ -54,7 +55,7 @@ python -m http.server 8000 --bind 127.0.0.1 --directory dist
 
 在「动作模组」中选择 `volume_reach`，或在运行本地预览后[打开逐帧预览](http://127.0.0.1:8000/?clip=volume_reach&paused=1)。
 
-动作从默认学习坐姿进入。运行器先放下右手的笔，再起身用左手撑桌，右手捏住滑块拉至满格，松手后坐回去。模组时钟在放笔结束后开始，约在第 2.18 秒捏住滑块，第 2.43 秒开始拖动，第 3.42 秒松手。事件栏依次显示 `grip`、`drag`、`release`。正常结束和打断都会收起预览滑块。滑块只用于核对手和道具的动作，Wu 的播放器合成和音量逻辑仍由 Wu 处理。
+动作从默认学习坐姿进入。运行器先放下右手的笔，再起身用左手撑桌，右手捏住滑块拉至满格，松手后坐回去。模组时钟在放笔结束后开始，约在第 2.18 秒捏住滑块，第 2.43 秒开始拖动，第 3.42 秒松手。事件栏依次显示 `grip`、`drag`、`release`。右手根据直播播放器的滑块坐标定位。正常结束时滑块停在 100%，中途打断会恢复动作前的音量值。音量控件操作的是预览数值。斜上方视角可以查看三维房间及手部路径，播放器控件在直播镜头显示。
 
 默认坐姿已应用 Wu 的桌沿深度遮挡、衣服裁切和手掌接触高度修正。预览按实体桌面的后沿校准，正面和斜上方视角均适用。
 
@@ -86,5 +87,6 @@ console.log(await finished)
 ## 来源
 
 - `site/stage/` 的三个运行时文件取自 Wu 的 `7a2d0d0aab787115a4d8d9b8bd04884d9afb725c`，位于原仓库 `v5/site/js/stage/`。本仓库随后同步了手掌与桌面的接触修正，以及音量动作使用的捏握目标。
+- 房间几何来自 Wu 的 `v5/dev/blockout.html`，侧桌按 Wu 直播背景的布局补齐。播放器图标来自 Wu 的 `v5/site/img/ui/icons.svg`。
 - three.js r172 与 @pixiv/three-vrm 3.6.1 随仓库提供，分别保留 [three.js 许可](site/vendor/three/LICENSE) 和 [three-vrm 许可](site/vendor/three-vrm/LICENSE)。
 - 占位模型为 pixiv 的 VRM1_Constraint_Twist_Sample，依 VRM Public License 1.0 再分发。详见 [模型许可](site/models/LICENSE-placeholder.md)。

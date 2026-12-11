@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { loadRig, makeRng } from './stage/rig.js';
 import { Performer } from './stage/actions.js';
 import { Ink } from './stage/ink.js';
-import { volumeSliderPoint } from './motions/volume-reach.js';
+import { buildRoom } from './room.js';
 
 // World dimensions from Wu's STAGE_CONFIG. Keep prop and hand targets in the same frame.
 const cfg = {
-  camera: { pos: [0, 1.52, 1.55], look: [0, 1.23, 0] },
+  camera: { pos: [0, 1.52, 1.55], look: [0, 1.27, 0] },
   desk: { top: 1, front: 0.75, depth: 0.72, width: 2.4, x: 0 },
   notebook: { x: 0.04, z: 0.42, rotY: 0.1, top: 1.012, w: 0.42, d: 0.3 },
   mug: { x: -0.36, z: 0.36, r: 0.042, h: 0.095, color: 0xe9e2d4, handleYaw: 2.4 },
@@ -17,14 +17,7 @@ const cfg = {
 };
 
 function addDesk(scene) {
-  const { desk, notebook } = cfg;
-  const mesh = new THREE.Mesh(
-    new THREE.BoxGeometry(desk.width, 0.06, desk.depth),
-    new THREE.MeshStandardMaterial({ color: 0x655149, roughness: 0.9 }),
-  );
-  mesh.position.set(desk.x, desk.top - 0.03, desk.front - desk.depth / 2);
-  scene.add(mesh);
-
+  const { notebook } = cfg;
   const paper = new THREE.Group();
   paper.position.set(notebook.x, notebook.top, notebook.z);
   paper.rotation.y = notebook.rotY;
@@ -42,44 +35,38 @@ function addDesk(scene) {
   scene.add(paper);
 }
 
-function addVolumeSlider(scene) {
-  const start = volumeSliderPoint(cfg.desk, 0);
-  const end = volumeSliderPoint(cfg.desk, 1);
-  const slider = new THREE.Group();
-  const track = new THREE.Mesh(
-    new THREE.BoxGeometry(end.x - start.x, 0.006, 0.01),
-    new THREE.MeshBasicMaterial({ color: 0x394755 }),
-  );
-  track.position.copy(start).lerp(end, 0.5);
-  const knob = new THREE.Mesh(
-    new THREE.SphereGeometry(0.012, 16, 12),
-    new THREE.MeshBasicMaterial({ color: 0xb0e4dd }),
-  );
-  slider.add(track, knob);
-  slider.visible = false;
-  scene.add(slider);
-  return (value) => {
-    slider.visible = value != null;
-    if (slider.visible) knob.position.lerpVectors(start, end, value);
-  };
-}
-
-export async function createPreview(viewport, onClip) {
+export async function createPreview(viewport, player, onClip) {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.localClippingEnabled = true;
   renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio));
   viewport.append(renderer.domElement);
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x283644);
-  const camera = new THREE.PerspectiveCamera(34, 4 / 3, 0.03, 20);
+  const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.03, 20);
+  const streamCamera = camera.clone();
+  streamCamera.position.set(...cfg.camera.pos);
+  streamCamera.lookAt(...cfg.camera.look);
+  streamCamera.updateMatrixWorld();
 
-  const key = new THREE.DirectionalLight(0xffecd9, 2.1);
+  let knobPosition;
+  // Aim in the live camera even while inspecting the same motion from above.
+  function volumeTarget(depth) {
+    const [x, y] = knobPosition;
+    const origin = streamCamera.position;
+    const direction = new THREE.Vector3(2 * x - 1, 1 - 2 * y, 0.5)
+      .unproject(streamCamera).sub(origin);
+    return direction.multiplyScalar((depth - origin.z) / direction.z).add(origin);
+  }
+
+  const key = new THREE.DirectionalLight(0xffecd9, 1.25);
   key.position.set(0.35, 2.4, 1.3);
-  const rim = new THREE.DirectionalLight(0xa9d9ff, 1.2);
+  const rim = new THREE.DirectionalLight(0x9cb4f0, 0.65);
   rim.position.set(-0.8, 1.8, -0.9);
-  scene.add(new THREE.HemisphereLight(0xfff8ef, 0x645768, 1.35), key, rim);
+  const lamp = new THREE.PointLight(0xffdfb3, 0.075, 0.85);
+  lamp.position.set(0.24, 1.41, -0.08);
+  scene.add(new THREE.HemisphereLight(0xb5c3dc, 0x554c46, 0.95), key, rim, lamp);
+  scene.add(buildRoom(cfg.desk));
   addDesk(scene);
-  const showVolumeSlider = addVolumeSlider(scene);
 
   const rng = makeRng(42);
   const model = new URL('./models/placeholder.vrm', import.meta.url);
@@ -124,7 +111,11 @@ export async function createPreview(viewport, onClip) {
     // Camera-facing gestures stay aimed at the stream lens when the inspection camera changes.
     camPos: () => new THREE.Vector3(...cfg.camera.pos),
     phoneLight() { rig.phoneFlare = 1; },
-    showVolumeSlider,
+    showVolumeSlider(value, completed) {
+      player.animateVolume(value, completed);
+      if (value != null) knobPosition = player.knobPosition();
+    },
+    volumeTarget,
     onClip,
   };
   const perf = new Performer(rig, env, rng);
@@ -150,13 +141,17 @@ export async function createPreview(viewport, onClip) {
     renderer.render(scene, camera);
   }
   function setView(view) {
+    viewport.dataset.view = view;
     if (view === 'desk') {
-      camera.position.set(0.83, 1.91, 1.47);
-      camera.lookAt(0, 1.23, 0.23);
+      camera.fov = 37;
+      camera.position.set(0.91, 1.95, 1.68);
+      camera.lookAt(0, 1.27, 0.23);
     } else {
+      camera.fov = streamCamera.fov;
       camera.position.set(...cfg.camera.pos);
       camera.lookAt(...cfg.camera.look);
     }
+    camera.updateProjectionMatrix();
     deskEdge.setFromCoplanarPoints(camera.position, leftEdge, rightEdge);
     if (deskEdge.distanceToPoint(aboveDesk) < 0) deskEdge.negate();
     render();
@@ -171,8 +166,9 @@ export async function createPreview(viewport, onClip) {
     const { clientWidth: width, clientHeight: height } = viewport;
     if (!width || !height) return;
     renderer.setSize(width, height, false);
-    camera.aspect = width / height;
+    camera.aspect = streamCamera.aspect = width / height;
     camera.updateProjectionMatrix();
+    streamCamera.updateProjectionMatrix();
     render();
   };
   setView('front');

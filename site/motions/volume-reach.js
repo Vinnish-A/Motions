@@ -1,4 +1,4 @@
-// Wu's desktop volume prototype, adapted to the motion lab's world-space slider.
+// Wu's desktop volume prototype. The preview supplies the slider's screen-space target.
 import { Vector3 } from 'three';
 import { handHang } from '../stage/actions.js';
 import { ease } from '../stage/rig.js';
@@ -9,7 +9,7 @@ const dragEnd = 3.42;
 const lift = dragEnd + 0.16;
 const duration = lift + 1.42;
 
-export function volumeSliderPoint(desk, value) {
+function volumeSliderPoint(desk, value) {
   return new Vector3(desk.x - 0.39 + 0.15 * value, desk.top + 0.055, desk.front - 0.30);
 }
 
@@ -37,8 +37,8 @@ export default {
     const grip = fade(touch, dragStart) * (1 - fade(dragEnd, lift + 0.06));
     const value = fade(dragStart, dragEnd);
     const { desk } = c.cfg;
-    const target = volumeSliderPoint(desk, value);
     c.env.showVolumeSlider?.(value);
+    const target = c.env.volumeTarget?.(desk.front - 0.30) ?? volumeSliderPoint(desk, value);
 
     // Correct the aim from the previous solved pinch, as Wu does against its player control.
     const handCorrection = c.saved('handCorrection', () => new Vector3());
@@ -48,7 +48,9 @@ export default {
       const thumb = bone('ThumbDistal');
       index.addScaledVector(index.clone().sub(bone('IndexIntermediate')), 0.48);
       thumb.addScaledVector(thumb.clone().sub(bone('ThumbProximal')), 0.42);
-      handCorrection.addScaledVector(target.clone().sub(index.lerp(thumb, 0.5)), 0.22);
+      const pinch = index.lerp(thumb, 0.5);
+      const aim = c.env.volumeTarget?.(pinch.z) ?? target;
+      handCorrection.addScaledVector(aim.clone().sub(pinch), 0.22);
       handCorrection.clampLength(0, 0.075);
     } else handCorrection.multiplyScalar(0.7);
     target.add(handCorrection);
@@ -123,6 +125,6 @@ export default {
   },
   end(c) {
     c.P.L.grip2 = c.P.R.grip2 = null;
-    c.env.showVolumeSlider?.(null);
+    c.env.showVolumeSlider?.(null, c.u >= 1);
   },
 };

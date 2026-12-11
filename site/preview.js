@@ -1,6 +1,7 @@
 import { ACTIONS, CLIPS } from './stage/actions.js';
 import { moduleActions } from './motions/index.js';
 import { createPreview } from './scene.js';
+import { createPlayer } from './player.js';
 
 const action = document.querySelector('#action');
 const description = document.querySelector('#description');
@@ -48,7 +49,9 @@ function log(name, detail = '') {
 }
 
 try {
-  const preview = await createPreview(document.querySelector('#viewport'), (name, on) => {
+  const viewport = document.querySelector('#viewport');
+  const player = createPlayer(viewport);
+  const preview = await createPreview(viewport, player, (name, on) => {
     if (active) log(on ? '开始' : '结束', name);
   });
   const { perf, rig } = preview;
@@ -62,6 +65,7 @@ try {
     pause.disabled = !active;
     step.disabled = !active;
     pause.textContent = paused ? '继续' : '暂停';
+    player.setPlaying(Boolean(active && !paused));
   }
 
   function start(name, startPaused = false) {
@@ -109,11 +113,16 @@ try {
   }
 
   play.addEventListener('click', () => start(action.value));
-  pause.addEventListener('click', () => {
+  function togglePause() {
     paused = !paused;
     accumulator = 0;
     status.textContent = paused ? '已暂停' : '播放中';
     refreshControls();
+  }
+  pause.addEventListener('click', togglePause);
+  player.play.addEventListener('click', () => {
+    if (active) togglePause();
+    else start(action.value);
   });
   step.addEventListener('click', () => {
     paused = true;
@@ -171,6 +180,7 @@ try {
 
   action.disabled = false;
   play.disabled = false;
+  player.play.disabled = false;
   status.textContent = requested && !metadata.has(requested) ? `未知动作：${requested}` : '模型已就绪';
   if (metadata.has(requested)) {
     const startPaused = options.get('paused') === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches;

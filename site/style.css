@@ -14,7 +14,7 @@ header { display: flex; align-items: baseline; gap: 1rem; margin-bottom: 1.5rem;
 h1 { font-size: clamp(2rem, 4vw, 3rem); line-height: 1.1; margin: 0; letter-spacing: -.04em; }
 header span { color: var(--muted); }
 .workspace { display: grid; grid-template-columns: minmax(0, 1fr) 20rem; align-items: start; gap: 1rem; }
-.viewport { aspect-ratio: 4 / 3; min-width: 0; overflow: hidden; background: #222e3a; border: 1px solid var(--outline); border-radius: .75rem; }
+.viewport { position: relative; aspect-ratio: 16 / 9; min-width: 0; overflow: hidden; background: #222e3a; border: 1px solid var(--outline); border-radius: .75rem; }
 canvas { display: block; width: 100%; height: 100%; }
 aside { background: #192530; border: 1px solid var(--outline); padding: 1rem; border-radius: .75rem; }
 label, h2 { font-size: .875rem; font-weight: 650; }
@@ -34,3 +34,54 @@ section { margin-top: 1.1rem; border-top: 1px solid var(--outline); }
 #events { padding: 0; margin: 0; list-style-type: none; line-height: 1.6; overflow-wrap: anywhere; }
 @media (max-width: 54rem) { .workspace { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 32rem) { main { width: calc(100% - 1.5rem); padding: 1.35rem 0; } header { margin-bottom: 1rem; } }
+
+.viewport canvas { position: absolute; inset: 0; }
+.stream-badge, .stream-controls { position: absolute; z-index: 1; }
+.stream-badge {
+  top: 10px; left: 10px; padding: .2rem .48rem; border-radius: 4px;
+  background: rgba(13, 18, 25, .72); color: #fff; font-size: .75rem; line-height: 1.25;
+}
+.stream-badge::before {
+  content: ''; display: inline-block; width: 6px; height: 6px;
+  margin: 0 5px 2px 0; border-radius: 50%; background: #f07079;
+}
+.stream-controls {
+  right: 0; bottom: 0; left: 0; height: max(34px, 13%);
+  display: flex; align-items: center; padding: 0 8px; color: white;
+  background: linear-gradient(to top, rgba(8, 10, 14, .76), rgba(8, 10, 14, 0));
+}
+.stream-controls button {
+  display: grid; place-items: center; min-height: 28px; width: 34px; padding: 0;
+  border: 0; background: transparent; color: inherit;
+}
+.stream-controls button:hover, .stream-controls button:focus-visible { background: rgba(255, 255, 255, .14); }
+.stream-controls button:disabled { opacity: 1; }
+.stream-controls svg { width: 20px; height: 20px; }
+.stream-volume {
+  position: absolute; left: max(82px, 22%); display: flex; align-items: center;
+  width: clamp(78px, 17%, 150px); transform: translateX(-34px);
+}
+.stream-volume input {
+  --thumb-size: 14px;
+  appearance: none; flex: 1; min-width: 0; height: 24px; margin: 0;
+  background: transparent; cursor: pointer;
+}
+.stream-volume input:disabled { cursor: default; opacity: 1; }
+.stream-volume input::-webkit-slider-runnable-track {
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, #fff var(--volume), #9dabb6a6 var(--volume));
+}
+.stream-volume input::-moz-range-track {
+  height: 4px; border-radius: 2px;
+  background: linear-gradient(to right, #fff var(--volume), #9dabb6a6 var(--volume));
+}
+.stream-volume input::-webkit-slider-thumb {
+  appearance: none; box-sizing: border-box; width: var(--thumb-size); height: var(--thumb-size);
+  margin-top: -5px; border: 1px solid #d6dce3; border-radius: 50%; background: white;
+}
+.stream-volume input::-moz-range-thumb {
+  box-sizing: border-box; width: var(--thumb-size); height: var(--thumb-size);
+  border: 1px solid #d6dce3; border-radius: 50%; background: white;
+}
+.viewport[data-view="desk"] .stream-badge,
+.viewport[data-view="desk"] .stream-controls { visibility: hidden; }

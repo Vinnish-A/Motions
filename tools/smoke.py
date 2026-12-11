@@ -56,22 +56,37 @@ with ThreadingHTTPServer(
                 if clip == "sip":
                     names = page.evaluate("motionLab.state().events.map(event => event.name)")
                     assert "cupup" in names and "cupdown" in names, names
+            volume_control = page.get_by_role("slider", name="音量")
+            mute = page.get_by_role("button", name="静音", exact=True)
+            mute.click()
+            assert volume_control.input_value() == "0"
+            page.get_by_role("button", name="取消静音", exact=True).click()
+            assert volume_control.input_value() == "80"
             volume = page.evaluate(
                 """async () => {
                     const done = motionLab.play('volume_reach');
                     motionLab.step(1);
                     const first = motionLab.state().body;
-                    motionLab.step(450);
+                    const slider = document.querySelector('#stream-volume');
+                    let dragged = false;
+                    for (let i = 0; i < 30; i++) {
+                        motionLab.step(15);
+                        dragged ||= slider.disabled && slider.value > 0 && slider.value < 100;
+                    }
                     const cues = motionLab.state().events
                         .filter(event => event.name === 'motionCue').map(event => event.detail);
-                    return { first, cues, result: await done };
+                    return { first, cues, dragged, result: await done };
                 }"""
             )
             assert volume == {
                 "first": "pen_put",
                 "cues": ["grip", "drag", "release"],
+                "dragged": True,
                 "result": {"name": "volume_reach", "done": True},
             }, volume
+            assert volume_control.input_value() == "100"
+            assert volume_control.is_enabled()
+            volume_control.fill("53")
             interrupted = page.evaluate(
                 """async () => {
                     const done = motionLab.play('volume_reach');
@@ -82,9 +97,14 @@ with ThreadingHTTPServer(
                 }"""
             )
             assert interrupted == {"name": "volume_reach", "done": False}, interrupted
+            assert volume_control.input_value() == "53"
+            assert volume_control.is_enabled()
             page.set_viewport_size({"width": 390, "height": 844})
+            assert volume_control.is_visible()
+            assert page.get_by_role("button", name="播放动作").is_visible()
             page.select_option("#view", "desk")
             assert page.locator("#viewport canvas").is_visible()
+            assert volume_control.is_hidden()
             assert page.evaluate("document.documentElement.scrollWidth === innerWidth")
             assert not errors, errors
             browser.close()

@@ -24,7 +24,20 @@
       <span>VRM 动作台</span>
     </header>
     <div class="workspace">
-      <div class="viewport" id="viewport" aria-label="角色动作预览"></div>
+      <div class="viewport" id="viewport" aria-label="直播间动作预览">
+        <div class="stream-badge" id="stream-badge">直播</div>
+        <div class="stream-controls" id="stream-controls" role="group" aria-label="直播播放器">
+          <button id="stream-play" type="button" aria-label="播放动作" disabled>
+            <svg aria-hidden="true"><use href="./player-icons.svg#i-play"></use></svg>
+          </button>
+          <div class="stream-volume">
+            <button id="stream-mute" type="button" aria-label="静音">
+              <svg aria-hidden="true"><use href="./player-icons.svg#i-volume"></use></svg>
+            </button>
+            <input id="stream-volume" type="range" min="0" max="100" step="1" value="80" aria-label="音量">
+          </div>
+        </div>
+      </div>
       <aside aria-label="动作控制">
         <label for="action">动作</label>
         <select id="action" disabled></select>
@@ -32,7 +45,7 @@
         <div class="settings">
           <label>视角
             <select id="view">
-              <option value="front">正面</option>
+              <option value="front">直播镜头</option>
               <option value="desk">斜上方</option>
             </select>
           </label>
