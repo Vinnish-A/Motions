@@ -4,7 +4,7 @@
 
 | 内容 | 归档位置 |
 | --- | --- |
-| 旧占位模型、预览和授权 | [momo-v5/site/models](momo-v5/site/models/) |
+| 旧占位模型、预览、授权和工作贴图 | [模型](momo-v5/site/models/)、[工作贴图与预览](momo-v5/art/model/) |
 | 动作清单、关键帧、表情和调度器 | [actions.js](momo-v5/site/js/stage/actions.js) |
 | 骨架、眼神、面部、手部 IK 与道具接触 | [rig.js](momo-v5/site/js/stage/rig.js) |
 | 直播舞台、窗雨、纸笔、笔筒、手机、越界动作 | [stage 目录](momo-v5/site/js/stage/) |
