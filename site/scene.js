@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { EyeStateController } from './eye-state.js';
 import { probeBodyProfile } from './orchestration/body-profile.js';
 import { PlanExecutor } from './orchestration/executor.js';
 import { KNOWN_PREDICATES } from './orchestration/predicates.js';
@@ -21,6 +22,19 @@ const cfg = {
   keyboard: [0.03, 1.025, 0.36],
 };
 
+export const MODEL_VARIANTS = {
+  momo: {
+    id: 'momo',
+    label: '寞寞精修正式版 (momo-aloof.vrm)',
+    url: new URL('./models/momo-aloof.vrm', import.meta.url).href,
+  },
+  baseline: {
+    id: 'baseline',
+    label: '原始基线对照 (placeholder.vrm)',
+    url: new URL('./models/placeholder.vrm', import.meta.url).href,
+  },
+};
+
 function addDesk(scene) {
   const { notebook } = cfg;
   const paper = new THREE.Group();
@@ -41,7 +55,7 @@ function addDesk(scene) {
   return paper;
 }
 
-export async function createPreview(viewport, player, onClip) {
+export async function createPreview(viewport, player, onClip, initialModelId = 'momo') {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.localClippingEnabled = true;
   renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio));
@@ -55,7 +69,6 @@ export async function createPreview(viewport, player, onClip) {
   streamCamera.updateMatrixWorld();
 
   let knobPosition;
-  // Aim in the live camera even while inspecting the same motion from above.
   function volumeTarget(depth) {
     const [x, y] = knobPosition;
     const origin = streamCamera.position;
@@ -64,25 +77,19 @@ export async function createPreview(viewport, player, onClip) {
     return direction.multiplyScalar((depth - origin.z) / direction.z).add(origin);
   }
 
+  const hemi = new THREE.HemisphereLight(0xb5c3dc, 0x554c46, 0.95);
   const key = new THREE.DirectionalLight(0xffecd9, 1.25);
   key.position.set(0.35, 2.4, 1.3);
   const rim = new THREE.DirectionalLight(0x9cb4f0, 0.65);
   rim.position.set(-0.8, 1.8, -0.9);
   const lamp = new THREE.PointLight(0xffdfb3, 0.075, 0.85);
   lamp.position.set(0.24, 1.41, -0.08);
-  scene.add(new THREE.HemisphereLight(0xb5c3dc, 0x554c46, 0.95), key, rim, lamp);
+  scene.add(hemi, key, rim, lamp);
 
   const legacyRoomGroup = buildRoom(cfg.desk);
   scene.add(legacyRoomGroup);
   const legacyPaperGroup = addDesk(scene);
 
-  const rng = makeRng(42);
-  const model = new URL('./models/placeholder.vrm', import.meta.url);
-  const rig = await loadRig(model.href, scene, cfg, rng);
-  rig.phone.visible = true;
-
-  // Same wardrobe mask as Wu, projected from the actual rear edge of the preview desk.
-  // Disabled dynamically in full-body `study_room` mode so legs/feet/walking are never clipped!
   const { desk } = cfg;
   const rear = desk.front - desk.depth;
   const leftEdge = new THREE.Vector3(desk.x - desk.width / 2, desk.top, rear);
@@ -95,22 +102,40 @@ export async function createPreview(viewport, player, onClip) {
     new THREE.Plane(new THREE.Vector3(1, 0, 0), -desk.x - 0.115),
     new THREE.Plane(new THREE.Vector3(0, 0, 1), -rear - 0.17),
   ];
-  const clippedClothes = [];
-  const clippedTorsoSkins = [];
-  rig.vrm.scene.traverse((node) => {
-    for (const material of [].concat(node.material || [])) {
-      if (/^(Tops|Bottoms)_/.test(material.name)) {
-        material.clipping = true;
-        material.clippingPlanes = [deskEdge];
-        clippedClothes.push(material);
-      } else if (/^Body_.*_SKIN$/.test(material.name)) {
-        material.clipping = true;
-        material.clippingPlanes = torsoMask;
-        material.clipIntersection = true;
-        clippedTorsoSkins.push(material);
-      }
-    }
-  });
+
+  let rig = null;
+  let perf = null;
+  let ink = null;
+  let eyeController = null;
+  let bodyProfile = null;
+  const skillRegistry = createSkillRegistry();
+  let world = null;
+  let executor = null;
+  let currentModelId = MODEL_VARIANTS[initialModelId] ? initialModelId : 'momo';
+  let currentLighting = 'stream';
+  let currentView = 'front';
+  let clippedClothes = [];
+  let clippedTorsoSkins = [];
+  const perfListeners = [];
+  let orchEventListener = null;
+
+  const env = {
+    cfg,
+    points: {
+      monitor: new THREE.Vector3(0.5, 1.28, 0.3),
+      window: new THREE.Vector3(-0.98, 1.62, -1.39),
+      phone: new THREE.Vector3(...cfg.phone.pos),
+      keyboard: new THREE.Vector3(...cfg.keyboard),
+    },
+    camPos: () => new THREE.Vector3(...cfg.camera.pos),
+    phoneLight() { if (rig) rig.phoneFlare = 1; },
+    showVolumeSlider(value, completed) {
+      player.animateVolume(value, completed);
+      if (value != null) knobPosition = player.knobPosition();
+    },
+    volumeTarget,
+    onClip,
+  };
 
   function setWardrobeClip(enabled) {
     for (const m of clippedClothes) {
@@ -123,60 +148,27 @@ export async function createPreview(viewport, player, onClip) {
     }
   }
 
-  const env = {
-    cfg,
-    points: {
-      monitor: new THREE.Vector3(0.5, 1.28, 0.3),
-      window: new THREE.Vector3(-0.98, 1.62, -1.39),
-      phone: new THREE.Vector3(...cfg.phone.pos),
-      keyboard: new THREE.Vector3(...cfg.keyboard),
-    },
-    camPos: () => new THREE.Vector3(...cfg.camera.pos),
-    phoneLight() { rig.phoneFlare = 1; },
-    showVolumeSlider(value, completed) {
-      player.animateVolume(value, completed);
-      if (value != null) knobPosition = player.knobPosition();
-    },
-    volumeTarget,
-    onClip,
-  };
-  const perf = new Performer(rig, env, rng);
-  perf.idle(false);
-  const ink = new Ink(scene, perf.writer, rig, 43);
-  ink.prefill();
-  perf.on('pagelift', ({ dir }) => {
-    rig.pageBlank();
-    if (dir > 0) {
-      ink.stampOnto(rig.pageCanvas.getContext('2d'), rig.pageCanvas.width, rig.pageCanvas.height, ...rig.pageSize);
-      rig.pageTex.needsUpdate = true;
-      ink.clear();
-    }
-  });
-  perf.on('pageland', ({ dir }) => {
-    if (dir < 0) {
-      ink.fillPage();
-      perf.writer.pageFull = true;
-    }
-  });
-
-  // Initialize Phase 1 Orchestration Kernel, BodyProfile, WorldState & SkillRegistry
-  const bodyProfile = probeBodyProfile(rig);
-  const skillRegistry = createSkillRegistry();
-  const world = new WorldState({
-    scene,
-    rig,
-    perf,
-    player,
-    bodyProfile,
-    legacyRoomGroup,
-    legacyPaperGroup,
-    setWardrobeClip,
-  });
-  const executor = new PlanExecutor({ world, skillRegistry, bodyProfile });
-
-  perf.orchestrationDriveHook = null;
+  function attachClipPlanes(targetRig) {
+    clippedClothes = [];
+    clippedTorsoSkins = [];
+    targetRig.vrm.scene.traverse((node) => {
+      for (const material of [].concat(node.material || [])) {
+        if (/^(Tops|Bottoms)_/.test(material.name)) {
+          material.clipping = true;
+          material.clippingPlanes = [deskEdge];
+          clippedClothes.push(material);
+        } else if (/^Body_.*_SKIN$/.test(material.name)) {
+          material.clipping = true;
+          material.clippingPlanes = torsoMask;
+          material.clipIntersection = true;
+          clippedTorsoSkins.push(material);
+        }
+      }
+    });
+  }
 
   function setOrchestrationLoopActive(on) {
+    if (!world || !perf || !executor) return;
     world._planRunning = Boolean(on);
     if (on) {
       perf.orchestrationDriveHook = (P, dt) => {
@@ -188,28 +180,191 @@ export async function createPreview(viewport, player, onClip) {
     }
   }
 
+  async function mountModel(modelId) {
+    const variant = MODEL_VARIANTS[modelId] || MODEL_VARIANTS.momo;
+    const prevEyeCfg = eyeController ? eyeController.snapshot() : null;
+    const prevFixture = world ? world.fixtureId : 'desk_stream';
+    const prevDynamics = world ? world.getDynamics() : null;
+    const prevDebug = world?.debug?.group?.visible || false;
+
+    if (executor?.currentRun && !executor.currentRun.settled) {
+      executor.cancel();
+    }
+    if (world) {
+      if (world.origCfg) Object.assign(cfg, JSON.parse(JSON.stringify(world.origCfg)));
+      if (world.roomGroup) scene.remove(world.roomGroup);
+      if (world._deskSlider?.group) scene.remove(world._deskSlider.group);
+      if (world.debug?.group) scene.remove(world.debug.group);
+    }
+    if (rig) {
+      if (eyeController) eyeController.dispose();
+      for (const obj of [rig.vrm.scene, rig.pen, rig.mug, rig.cup2, rig.phone, rig.phoneShadow, rig.page]) {
+        if (obj) scene.remove(obj);
+      }
+    }
+    if (ink?.mesh) scene.remove(ink.mesh);
+
+    legacyRoomGroup.visible = true;
+    legacyPaperGroup.visible = true;
+
+    const rng = makeRng(42);
+    rig = await loadRig(variant.url, scene, cfg, rng);
+    rig.phone.visible = true;
+    attachClipPlanes(rig);
+
+    perf = new Performer(rig, env, rng);
+    perf.idle(false);
+    ink = new Ink(scene, perf.writer, rig, 43);
+    ink.prefill();
+
+    perf.on('pagelift', ({ dir }) => {
+      rig.pageBlank();
+      if (dir > 0) {
+        ink.stampOnto(rig.pageCanvas.getContext('2d'), rig.pageCanvas.width, rig.pageCanvas.height, ...rig.pageSize);
+        rig.pageTex.needsUpdate = true;
+        ink.clear();
+      }
+    });
+    perf.on('pageland', ({ dir }) => {
+      if (dir < 0) {
+        ink.fillPage();
+        perf.writer.pageFull = true;
+      }
+    });
+    for (const [evt, fn] of perfListeners) perf.on(evt, fn);
+
+    // Mount EyeStateController first so WorldState's leg & post-IK joint solvers chain after it
+    eyeController = new EyeStateController(rig, env);
+    if (prevEyeCfg) {
+      eyeController.setState({
+        mode: prevEyeCfg.mode,
+        intensity: prevEyeCfg.intensity,
+        detachedSmile: prevEyeCfg.detachedSmile,
+      });
+    }
+
+    bodyProfile = probeBodyProfile(rig);
+    world = new WorldState({
+      scene,
+      rig,
+      perf,
+      player,
+      bodyProfile,
+      legacyRoomGroup,
+      legacyPaperGroup,
+      setWardrobeClip,
+    });
+    if (orchEventListener) world.onOrchestrationEvent = orchEventListener;
+    if (prevDynamics) world.setDynamics(prevDynamics);
+    if (prevDebug) world.debug.setVisible(true);
+    if (prevFixture && prevFixture !== 'desk_stream') {
+      world.loadFixture(prevFixture);
+    }
+
+    executor = new PlanExecutor({ world, skillRegistry, bodyProfile });
+    perf.orchestrationDriveHook = null;
+
+    currentModelId = variant.id;
+    setView(currentView);
+    return currentModelId;
+  }
+
   function render() {
     renderer.render(scene, camera);
   }
+
+  function setLighting(preset = 'stream') {
+    currentLighting = preset === 'rain_night' ? 'rain_night' : 'stream';
+    if (currentLighting === 'rain_night') {
+      scene.background.setHex(0x151e2a);
+      hemi.color.setHex(0x7892bf);
+      hemi.groundColor.setHex(0x322c2a);
+      hemi.intensity = 0.66;
+      key.color.setHex(0x9ab6e8);
+      key.intensity = 0.76;
+      key.position.set(-0.92, 2.05, 1.15);
+      rim.color.setHex(0x7fa6ec);
+      rim.intensity = 0.72;
+      rim.position.set(-1.15, 1.72, -1.15);
+      lamp.color.setHex(0xffd29e);
+      lamp.intensity = 0.125;
+      lamp.distance = 1.15;
+      lamp.position.set(0.24, 1.41, -0.04);
+    } else {
+      scene.background.setHex(0x283644);
+      hemi.color.setHex(0xb5c3dc);
+      hemi.groundColor.setHex(0x554c46);
+      hemi.intensity = 0.95;
+      key.color.setHex(0xffecd9);
+      key.intensity = 1.25;
+      key.position.set(0.35, 2.4, 1.3);
+      rim.color.setHex(0x9cb4f0);
+      rim.intensity = 0.65;
+      rim.position.set(-0.8, 1.8, -0.9);
+      lamp.color.setHex(0xffdfb3);
+      lamp.intensity = 0.075;
+      lamp.distance = 0.85;
+      lamp.position.set(0.24, 1.41, -0.08);
+    }
+    render();
+    return currentLighting;
+  }
+
   function setView(view) {
-    viewport.dataset.view = view;
-    if (view === 'desk') {
+    currentView = view || 'front';
+    viewport.dataset.view = currentView;
+
+    const inRoomFixture = Boolean(world && world.fixtureId !== 'desk_stream');
+    if (!inRoomFixture) {
+      const isFullBody = currentView === 'full_body';
+      legacyRoomGroup.visible = !isFullBody;
+      legacyPaperGroup.visible = !isFullBody;
+      if (rig) {
+        setWardrobeClip(!isFullBody);
+        if (rig.mug) rig.mug.visible = !isFullBody;
+        if (rig.phone) rig.phone.visible = !isFullBody;
+        if (rig.pen) rig.pen.visible = !isFullBody || perf?.P?.penHeld > 0.5;
+      }
+      if (ink?.mesh) ink.mesh.visible = !isFullBody;
+    }
+
+    if (currentView === 'desk') {
       camera.fov = 37;
       camera.position.set(0.91, 1.95, 1.68);
       camera.lookAt(0, 1.27, 0.23);
-    } else if (view === 'room') {
+    } else if (currentView === 'desk_closeup') {
+      camera.fov = 25;
+      camera.position.set(0, 1.445, 0.96);
+      camera.lookAt(0, 1.345, 0.03);
+    } else if (currentView === 'face_front') {
+      camera.fov = 21;
+      camera.position.set(0, 1.432, 0.62);
+      camera.lookAt(0, 1.418, 0.04);
+    } else if (currentView === 'three_quarter') {
+      camera.fov = 22;
+      camera.position.set(-0.28, 1.442, 0.57);
+      camera.lookAt(0, 1.415, 0.03);
+    } else if (currentView === 'profile') {
+      camera.fov = 22;
+      camera.position.set(-0.56, 1.432, 0.23);
+      camera.lookAt(0, 1.415, 0.04);
+    } else if (currentView === 'full_body') {
+      camera.fov = 36;
+      camera.position.set(0.32, 0.92, 2.52);
+      camera.lookAt(0, 0.80, 0);
+    } else if (currentView === 'room') {
       camera.fov = 44;
       camera.position.set(1.25, 1.88, 2.15);
       camera.lookAt(-0.42, 0.78, 0.22);
-    } else if (view === 'side') {
+    } else if (currentView === 'side') {
       camera.fov = 42;
       camera.position.set(0.55, 1.38, 2.05);
       camera.lookAt(-0.82, 0.85, 0.48);
-    } else if (view === 'court') {
+    } else if (currentView === 'court') {
       camera.fov = 48;
       camera.position.set(1.42, 1.96, 2.38);
       camera.lookAt(-0.42, 1.14, 0.32);
-    } else if (view === 'top') {
+    } else if (currentView === 'top') {
       camera.fov = 46;
       camera.position.set(-0.35, 3.35, 0.28);
       camera.lookAt(-0.35, 0.25, 0.22);
@@ -223,11 +378,12 @@ export async function createPreview(viewport, player, onClip) {
     if (deskEdge.distanceToPoint(aboveDesk) < 0) deskEdge.negate();
     render();
   }
+
   function update(dt) {
-    const runningPlan = Boolean(executor.currentRun && !executor.currentRun.settled);
+    const runningPlan = Boolean(executor?.currentRun && !executor.currentRun.settled);
     if (runningPlan && !perf.orchestrationDriveHook) setOrchestrationLoopActive(true);
     perf.update(dt);
-    if (world.orchestrationActive || runningPlan) {
+    if (world && (world.orchestrationActive || runningPlan)) {
       world.postRigStep(dt);
     }
     if (runningPlan) {
@@ -239,6 +395,8 @@ export async function createPreview(viewport, player, onClip) {
     ink.update(perf.P.penHeld >= 0.999 && !rig.frozen);
     rig.phoneFlare = Math.max(0, (rig.phoneFlare || 0) - dt * 2);
   }
+
+  await mountModel(currentModelId);
 
   const resize = () => {
     const { clientWidth: width, clientHeight: height } = viewport;
@@ -254,15 +412,34 @@ export async function createPreview(viewport, player, onClip) {
   new ResizeObserver(resize).observe(viewport);
 
   return {
-    perf,
-    rig,
-    ink,
-    bodyProfile,
+    get perf() { return perf; },
+    get rig() { return rig; },
+    get ink() { return ink; },
+    get eyeController() { return eyeController; },
+    get bodyProfile() { return bodyProfile; },
+    get world() { return world; },
+    get executor() { return executor; },
+    get modelId() { return currentModelId; },
+    get lighting() { return currentLighting; },
+    get view() { return currentView; },
     skillRegistry,
-    world,
-    executor,
     fixtures: FIXTURE_PRESETS,
     predicates: [...KNOWN_PREDICATES],
+    onPerf(evt, fn) {
+      perfListeners.push([evt, fn]);
+      if (perf) perf.on(evt, fn);
+    },
+    setOrchestrationEventListener(fn) {
+      orchEventListener = fn;
+      if (world) world.onOrchestrationEvent = fn;
+    },
+    setModel: mountModel,
+    setLighting,
+    setEyeState(opts) {
+      const snap = eyeController.setState(opts);
+      render();
+      return snap;
+    },
     setOrchestrationLoopActive,
     update,
     render,
