@@ -181,6 +181,18 @@ export class JointConstraintController {
       const armCfg = this.effectiveConfig(side);
       const armScale = clamp(armCfg.jointLimitScale ?? scale, 0.35, 1.35);
       const h = P[side];
+      if (world.fixtureId !== 'desk_stream' && world.staticObstacles?.some((o) => o.id === 'desk_01')) {
+        const d = world.perf.env.cfg.desk;
+        const dRear = d.front - d.depth;
+        const curW = this.rig.s?.[side]?.wrist?.x;
+        const overTarget = Math.abs(h.pos.x - d.x) < d.width * 0.5 + 0.03 && h.pos.z > dRear - 0.03 && h.pos.z < d.front + 0.03;
+        const crossingRear = curW && ((curW.z <= dRear + 0.02 && h.pos.z > dRear) || (curW.z > dRear && h.pos.z <= dRear + 0.02))
+          && Math.abs(curW.x - d.x) < d.width * 0.5 + 0.04;
+        if ((overTarget && h.pos.y > d.top - 0.18 && h.pos.y < d.top + 0.032) || (crossingRear && h.pos.y < d.top + 0.055)) {
+          h.pos.y = d.top + 0.052;
+          if (!h.hl || h.hl > 0.045) h.hl = 0.04;
+        }
+      }
       const shBone = this.rig.nb((side === 'L' ? 'left' : 'right') + 'UpperArm');
       const shPos = shBone ? shBone.getWorldPosition(new V3()) : new V3(0.11 * sgn, 1.25, 0);
 
