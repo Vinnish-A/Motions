@@ -2,6 +2,7 @@ import { ALIASES, CLIPS } from '../stage/actions.js';
 import danmakuReadReply from './danmaku-read-reply.js';
 import horrorCurtainGaze from './horror-curtain-gaze.js';
 import horrorGonjiamClimax from './horror-gonjiam-climax.js';
+import horrorWraithStalk from './horror-wraith-stalk.js';
 import listenBriefly from './listen-briefly.js';
 import thunderStartleReact from './thunder-startle-react.js';
 import tipPenHolder from './tip-pen-holder.js';
@@ -15,6 +16,7 @@ const modules = [
   tipPenHolder,
   horrorCurtainGaze,
   horrorGonjiamClimax,
+  horrorWraithStalk,
 ];
 
 export const moduleActions = modules.map(({ name, zh, group, layer, hands, pen = 'any', dur, init, run, end }) => {
