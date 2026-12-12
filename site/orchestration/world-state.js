@@ -286,6 +286,10 @@ export class WorldState {
     this.staticObstacles = [];
     this.namedTargets.clear();
 
+    this._studyMonitorCtrl = null;
+    this._studyLampCtrl = null;
+    this._studyPenCupWorld = null;
+    this._studyCurtainMesh = null;
     if (preset.mode === 'desk') {
       // Restore 100% original desk_stream configuration & legacy posture
       this.orchestrationActive = false;
@@ -379,6 +383,105 @@ export class WorldState {
       this.rig.mugRest.pos.set(-0.35, deskCfg.top, 0.30);
       this.rig.phone.visible = false;
       this.rig.page.position.set(nbCfg.x, nbCfg.top + 0.0015, nbCfg.z);
+
+      // 3D Secondary Monitor on right of study_room desk (facing seated Momo for `watch_monitor_learn`!)
+      const studyMonGroup = new THREE.Group();
+      studyMonGroup.name = 'study_room_monitor';
+      studyMonGroup.position.set(0.43, deskCfg.top, 0.21);
+      studyMonGroup.rotation.y = -1.16;
+      const monStand = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.008, 0.09), mat(0x2a303c, 0.5));
+      monStand.position.set(0, 0.004, -0.02);
+      const monNeck = new THREE.Mesh(new THREE.BoxGeometry(0.024, 0.16, 0.014), mat(0x2a303c, 0.5));
+      monNeck.position.set(0, 0.085, -0.03);
+      const monBezel = new THREE.Mesh(new THREE.BoxGeometry(0.31, 0.19, 0.012), mat(0x1b2029, 0.45));
+      monBezel.position.set(0, 0.175, 0);
+      const monCv = document.createElement('canvas');
+      monCv.width = 256;
+      monCv.height = 160;
+      const drawStudyMon = (mode = 'normal', label = '') => {
+        const c = monCv.getContext('2d');
+        c.fillStyle = mode === 'tutorial' ? '#101b2d' : '#141c27';
+        c.fillRect(0, 0, 256, 160);
+        c.fillStyle = mode === 'tutorial' ? '#38bdf8' : '#4f6b8a';
+        c.fillRect(0, 0, 256, 16);
+        if (mode === 'tutorial') {
+          c.fillStyle = '#e2e8f0';
+          c.font = '700 15px sans-serif';
+          c.fillText(String(label || '动作学习示范').slice(0, 14), 14, 56);
+          c.strokeStyle = '#7dd3fc';
+          c.lineWidth = 2.4;
+          c.beginPath();
+          c.arc(204, 52, 10, 0, Math.PI * 2);
+          c.moveTo(204, 62); c.lineTo(204, 106);
+          c.moveTo(204, 74); c.lineTo(182, 60);
+          c.moveTo(204, 74); c.lineTo(226, 86);
+          c.moveTo(204, 106); c.lineTo(188, 138);
+          c.moveTo(204, 106); c.lineTo(222, 136);
+          c.stroke();
+          c.fillStyle = '#38bdf8';
+          c.fillRect(14, 118, 126, 7);
+        } else {
+          c.fillStyle = '#94a3b8';
+          c.font = '12px monospace';
+          c.fillText('LIVE CHAT · 自习室', 14, 48);
+          c.fillStyle = '#334155';
+          for (let r = 0; r < 4; r++) c.fillRect(14, 64 + r * 20, 165 - (r % 2) * 35, 8);
+        }
+      };
+      drawStudyMon('normal', '');
+      const studyMonTex = new THREE.CanvasTexture(monCv);
+      studyMonTex.colorSpace = THREE.SRGBColorSpace;
+      const studyMonScreen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.292, 0.172),
+        new THREE.MeshBasicMaterial({ map: studyMonTex }),
+      );
+      studyMonScreen.position.set(0, 0.175, 0.007);
+      studyMonGroup.add(monStand, monNeck, monBezel, studyMonScreen);
+      this.roomGroup.add(studyMonGroup);
+      this._studyMonitorCtrl = {
+        setMode(mode, label = '') {
+          drawStudyMon(mode, label);
+          studyMonTex.needsUpdate = true;
+        },
+        screenWorld: new V3(0.42, deskCfg.top + 0.175, 0.21),
+      };
+
+      // 3D Study Desk Lamp (`study_lamp`) & Pen Cup (`study_pencup`) & Back-Wall Curtain (`study_curtain`)
+      const lampBase = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.014, 18), mat(0x2c3038, 0.45));
+      lampBase.position.set(0.25, deskCfg.top + 0.007, 0.14);
+      const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.007, 0.008, 0.28, 10), mat(0x2c3038, 0.45));
+      lampStem.position.set(0.25, deskCfg.top + 0.145, 0.14);
+      const lampBulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4b5 });
+      const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.058, 0.085, 18), mat(0xd8cfc0, 0.6));
+      lampShade.position.set(0.22, deskCfg.top + 0.275, 0.17);
+      lampShade.rotation.z = 0.35;
+      const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), lampBulbMat);
+      lampBulb.position.set(0.21, deskCfg.top + 0.245, 0.17);
+      this.roomGroup.add(lampBase, lampStem, lampShade, lampBulb);
+      this._studyLampCtrl = {
+        on: true,
+        switchWorld: new V3(0.25, deskCfg.top + 0.026, 0.14),
+        toggle(forceOn = null) {
+          this.on = forceOn != null ? Boolean(forceOn) : !this.on;
+          lampBulbMat.color.setHex(this.on ? 0xffe4b5 : 0x262c36);
+          return this.on;
+        },
+      };
+
+      const penCupMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.088, 16), mat(0x5c6f68, 0.75));
+      penCupMesh.position.set(-0.26, deskCfg.top + 0.044, 0.19);
+      this.roomGroup.add(penCupMesh);
+      this._studyPenCupWorld = new V3(-0.26, deskCfg.top + 0.055, 0.19);
+
+      const backCurtain = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.92, 0.025), mat(0x63777b, 0.88));
+      backCurtain.position.set(-0.72, 1.38, -1.40);
+      this.roomGroup.add(backCurtain);
+      this._studyCurtainMesh = backCurtain;
+
+      // Subtle right-wall study room doorway frame for M61 hallway check
+      const doorPanel = new THREE.Mesh(new THREE.BoxGeometry(0.035, 1.95, 0.68), mat(0x52463d, 0.85));
+      doorPanel.position.set(1.62, 0.975, -0.55);
+      this.roomGroup.add(doorPanel);
 
       this.staticObstacles.push({
         id: 'desk_01',
@@ -826,8 +929,23 @@ export class WorldState {
         const w = this.objects.get('window_01');
         return w ? w.getAffordanceWorld('handle').pos : this.perf.env.points.window.clone();
       }
-      if (spec === 'monitor') return this.perf.env.points.monitor.clone();
-      if (spec === 'curtain') return this.perf.env.points.curtain?.clone() || new V3(-0.54, 1.54, -1.34);
+      if (spec === 'monitor') {
+        return this._studyMonitorCtrl ? this._studyMonitorCtrl.screenWorld.clone() : this.perf.env.points.monitor.clone();
+      }
+      if (spec === 'lamp_switch') {
+        return this._studyLampCtrl ? this._studyLampCtrl.switchWorld.clone() : new V3(0.33, this.perf.env.cfg.desk.top + 0.025, 0.075);
+      }
+      if (spec === 'pen_cup') {
+        return this._studyPenCupWorld ? this._studyPenCupWorld.clone() : new V3(0.30, this.perf.env.cfg.desk.top + 0.05, 0.22);
+      }
+      if (spec === 'curtain') {
+        return this._studyCurtainMesh ? new V3(-0.72, 1.26, -1.36) : (this.perf.env.points.curtain?.clone() || new V3(-0.54, 1.54, -1.34));
+      }
+      if (spec === 'stage_center') return new V3(0.42, 0, 1.06);
+      if (spec === 'stage_runway') return new V3(0.82, 0, 0.96);
+      if (spec === 'desk_front_plank') return new V3(0.0, 0, 1.04);
+      if (spec === 'curtain_stance') return new V3(-0.72, 0, -0.96);
+      if (spec === 'door_peek_stance') return new V3(1.02, 0, -0.58);
       if (spec === 'phone') return this.perf.env.points.phone?.clone() || new V3(0.33, 1.004, 0.5);
       if (spec === 'keyboard') return this.perf.env.points.keyboard?.clone() || new V3(0.03, 1.025, 0.36);
       if (spec === 'window_stance') {
@@ -883,6 +1001,11 @@ export class WorldState {
       const b = this.objects.get('heavy_bag_01');
       return b ? b.computeBoxingStance() : null;
     }
+    if (spec === 'stage_center') return { pos: new V3(0.42, 0, 1.06), yaw: 0 };
+    if (spec === 'stage_runway') return { pos: new V3(0.82, 0, 0.96), yaw: 0 };
+    if (spec === 'desk_front_plank') return { pos: new V3(0.0, 0, 1.04), yaw: Math.PI };
+    if (spec === 'curtain_stance') return { pos: new V3(-0.72, 0, -0.96), yaw: Math.PI };
+    if (spec === 'door_peek_stance') return { pos: new V3(1.02, 0, -0.58), yaw: 1.35 };
     const pos = this.resolveTargetPoint(spec);
     return pos ? { pos, yaw: null } : null;
   }
@@ -896,6 +1019,10 @@ export class WorldState {
     const rHand = this.rig.nb('rightHand').getWorldPosition(new V3());
     const lHand = this.rig.nb('leftHand').getWorldPosition(new V3());
     const hipsW = this.rig.nb('hips').getWorldPosition(new V3());
+    const headBone = this.rig.nb('head');
+    const chestBone = this.rig.nb('upperChest') || this.rig.nb('chest');
+    const headW = headBone ? headBone.getWorldPosition(new V3()) : hipsW.clone().add(new V3(0, 0.48, 0.03));
+    const chestW = chestBone ? chestBone.getWorldPosition(new V3()) : hipsW.clone().lerp(headW, 0.62);
 
     return {
       fixture: this.fixtureId,
@@ -905,6 +1032,8 @@ export class WorldState {
       rootPos: this.actor.rootPos.toArray().map((v) => Number(v.toFixed(3))),
       rootYawDeg: Number(((this.actor.rootYaw * 180) / Math.PI).toFixed(1)),
       pelvisWorld: hipsW.toArray().map((v) => Number(v.toFixed(3))),
+      headWorld: headW.toArray().map((v) => Number(v.toFixed(3))),
+      chestWorld: chestW.toArray().map((v) => Number(v.toFixed(3))),
       rootSpeedMps: Number((this.legIk.observed.rootSpeedMps || 0).toFixed(3)),
       activity: this.actor.activity,
       activityPaused: this.actor.activityPaused,
@@ -973,6 +1102,28 @@ export class WorldState {
       wristMaxSwingDeg: this.dynamics.wristMaxSwingDeg,
     });
     return { ...this.dynamics };
+  }
+
+  setMonitorTutorial(active, label = '') {
+    if (this._studyMonitorCtrl) {
+      this._studyMonitorCtrl.setMode(active ? 'tutorial' : 'normal', label);
+    }
+    if (this.legacyRoomGroup?.userData?.setMonitorOmen) {
+      this.legacyRoomGroup.userData.setMonitorOmen(active ? 'tutorial' : 'normal', label);
+    }
+  }
+
+  toggleStudyLamp(forceOn = null) {
+    if (this._studyLampCtrl) {
+      return this._studyLampCtrl.toggle(forceOn);
+    }
+    if (this.legacyRoomGroup?.userData?.setLampOmen) {
+      const cur = this.legacyRoomGroup.userData.getRoomOmenState?.()?.lampMode || 'normal';
+      const next = forceOn === false || (forceOn == null && cur === 'normal') ? 'cold_out' : 'normal';
+      this.legacyRoomGroup.userData.setLampOmen(next);
+      return next === 'normal';
+    }
+    return true;
   }
 
   getDynamics() {

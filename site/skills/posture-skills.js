@@ -83,6 +83,11 @@ export function registerPostureSkills(registry) {
           }
           legIk.rootPos.z = state.chair.pos.z + 0.02;
           P.lean.x = 0.22 - 0.06 * k;
+          const deskTop = world.perf.env.cfg.desk.top;
+          for (const [sd, sgn] of [['L', 1], ['R', -1]]) {
+            P[sd].pos.set(legIk.rootPos.x + 0.14 * sgn, deskTop + 0.065, mix(0.26, legIk.rootPos.z + 0.18, k));
+            P[sd].hl = 0.04;
+          }
         },
         checkError({ state }) {
           return state.blockErr || null;
@@ -358,6 +363,13 @@ export function registerPostureSkills(registry) {
           const lean = mix(0.32, 0.15, k);
           P.lean.x = lean;
           world.actor.torsoLean.set(lean, 0, 0);
+          // Lift hands cleanly over the rear desk edge onto the tabletop as chair pulls in!
+          const deskTop = world.perf.env.cfg.desk.top;
+          const arcLift = deskTop + 0.055 + 0.065 * Math.sin(Math.PI * k);
+          for (const [sd, sgn] of [['L', 1], ['R', -1]]) {
+            P[sd].pos.set(anchor.x + 0.12 * sgn, arcLift, mix(anchor.z + 0.16, 0.28, k));
+            P[sd].hl = 0.038;
+          }
         },
         onExit({ legIk }) {
           legIk.lockFoot('L');

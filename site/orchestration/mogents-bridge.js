@@ -3,6 +3,7 @@
 // directly to Motions Phase 3 continuous flow executor, EyeStateController, HorrorController, and 3D room props.
 
 import { compilePlanInput } from './dsl.js';
+import { buildRequestedActionPlan, getRequestedActionSpec } from '../plans/requested-actions-catalog.js';
 
 export const MOGENTS_3D_EFFECTORS = Object.freeze([
   'lamp_cold_out',
@@ -103,6 +104,22 @@ function normalizeMogentsStep(step) {
 
 export function translateMogentsPlan(mogentsPlan = {}) {
   if (!mogentsPlan || typeof mogentsPlan !== 'object') return null;
+  if (mogentsPlan.requested_action) {
+    const req = typeof mogentsPlan.requested_action === 'string'
+      ? { id: mogentsPlan.requested_action }
+      : mogentsPlan.requested_action;
+    const spec = getRequestedActionSpec(req.id || req.code || req.skillId || req.skill_id);
+    if (spec) {
+      const rawPlan = buildRequestedActionPlan(spec, {
+        variant: req.variant || (mogentsPlan.eye_state === 'anomaly' ? 'anomaly' : 'normal'),
+        extraArgs: req.args || {},
+      });
+      if (!spec.leaveChair && mogentsPlan.fixture === 'desk_stream') {
+        rawPlan.fixture = 'desk_stream';
+      }
+      return compilePlanInput(rawPlan);
+    }
+  }
   if (mogentsPlan.root) return compilePlanInput(mogentsPlan);
 
   const rawSteps = Array.isArray(mogentsPlan.steps) ? mogentsPlan.steps : ['write(0.8)'];
@@ -283,11 +300,14 @@ export function createMogentsBridge(sceneCtrl, opts = {}) {
 
     let planHandle = null;
     if (v2Plan && sceneCtrl.executor && sceneCtrl.world) {
-      if (sceneCtrl.world.fixtureId !== 'desk_stream') {
-        sceneCtrl.world.loadFixture('desk_stream');
-      }
       const compiled = translateMogentsPlan(v2Plan);
       if (compiled) {
+        const targetFx = compiled.fixture || 'desk_stream';
+        if (sceneCtrl.world.fixtureId !== targetFx) {
+          sceneCtrl.world.loadFixture(targetFx);
+          if (targetFx !== 'desk_stream') sceneCtrl.setView?.('room');
+          else sceneCtrl.setView?.('front');
+        }
         planHandle = sceneCtrl.executor.startPlan(compiled, {
           smoothEntry: true,
           seed: runOpts.seed ?? 42,
