@@ -3,6 +3,7 @@
 //   - `watch_monitor_learn` ("先看旁边副屏假装学一会") for complex dances / martial arts / tricks,
 //   - Full chair-exit (`clear_seat_space` -> `stand_up` -> `walk_to` obstacle-free stage) & return (`walk_to` -> `sit_down` -> `take_pen_if_required` -> `resume_activity`) for all leaving-chair motions,
 //   - Clean `put_pen_if_held` / `take_pen_if_required` transitions for seated two-handed gestures.
+import { compileParallelBreakdownPlan } from '../orchestration/parallel-decomposer.js';
 import { buildFullBodyStagePlan, buildSeatedActionPlan } from '../skills/base-transition-skills.js';
 
 export const REQUESTED_ACTION_SPECS = [
@@ -93,15 +94,283 @@ export const REQUESTED_ACTION_SPECS = [
   { code: 'M68', id: 'm68_nailoong_pout_poke_fingers', skillId: 'nailoong_pout_poke_fingers', zh: 'M68 奶龙高频Pose：委屈巴巴缩肩鼓腮对手指', category: 'nailoong_meme', highFrequency: true, leaveChair: false, putPenDown: true, learnFirst: false },
   { code: 'M69', id: 'm69_nailoong_fire_breath_roar', skillId: 'nailoong_fire_breath_roar', zh: 'M69 奶龙高频Pose：奶凶鼓腮蓄气前扑亮爪喷火「嗷呜」', category: 'nailoong_meme', highFrequency: true, leaveChair: true, stageTarget: 'stage_center', stageFacing: 'camera', learnFirst: false },
   { code: 'M70', id: 'm70_nailoong_pat_tummy_greedy', skillId: 'nailoong_pat_tummy_greedy', zh: 'M70 奶龙高频Pose：惬意后靠摸圆肚拍肚皮+打小饱嗝掩嘴', category: 'nailoong_meme', highFrequency: true, leaveChair: false, putPenDown: true, learnFirst: false },
+
+  // ---- Category 10: 街舞大招与网友高频必点经典舞蹈类（全中割分解 + 多通道并行执行，M71–M84） ----
+  {
+    code: 'M71',
+    id: 'm71_bboy_thomas_flare',
+    skillId: 'bboy_thomas_flare_core',
+    zh: 'M71 街舞托马斯大回旋（看屏拆解中割 → 摇滚步下潜撑地 → 双手交替撑地分腿大回旋两周 → 推地抱臂站起）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_flare',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnTopic: '托马斯大回旋3中割分解',
+    parallelBreakdowns: [
+      { id: 'B1_windup_drop', label: '① 摇滚步拧身下潜左掌撑地', duration: 0.56, channels: { power_core: { skillId: 'bboy_thomas_flare_core', phase: 'B1_windup_drop' }, head_gaze: 'spot_camera' } },
+      { id: 'B2_double_flare_orbit', label: '② 双掌交替撑地分腿圆周回旋', duration: 1.64, channels: { power_core: { skillId: 'bboy_thomas_flare_core', phase: 'B2_double_flare_orbit' }, head_gaze: 'flare_whip_spot' } },
+      { id: 'B3_pike_stand_recover', label: '③ 推地收腿起身B-girl抱臂定格', duration: 0.68, channels: { power_core: { skillId: 'bboy_thomas_flare_core', phase: 'B3_pike_stand_recover' }, head_gaze: 'fierce_vogue_chin' } },
+    ],
+  },
+  {
+    code: 'M72',
+    id: 'm72_bboy_windmill_freeze',
+    skillId: 'bboy_windmill_freeze_core',
+    zh: 'M72 街舞大风车接单手定格 Freeze（看屏拆解中割 → 旋身风车扫腿 → 单手撑地斜踢比耶 Nike Freeze → 弹起）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_flare',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnTopic: '街舞风车接Freeze中割',
+    parallelBreakdowns: [
+      { id: 'B1_windmill_sweep', label: '① 旋身下潜螺旋风车扫腿', duration: 1.18, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B1_windmill_helical_sweep' }, head_gaze: 'flare_whip_spot' } },
+      { id: 'B2_nike_freeze', label: '② 单手撑地空中斜踢Nike定格', duration: 0.92, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B2_nike_freeze_lock' }, head_gaze: 'joy_groove_nod' } },
+      { id: 'B3_spring_stand', label: '③ 推地弹起收势站稳', duration: 0.56, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B3_spring_stand' }, head_gaze: 'spot_camera' } },
+    ],
+  },
+  {
+    code: 'M73',
+    id: 'm73_bboy_toprock_6step',
+    skillId: 'bboy_toprock_6step_core',
+    zh: 'M73 街舞摇滚步 Toprock 接地板六步 Footwork（交叉摇滚步 → 下蹲撑地环绕六步 → 弹起指镜头）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_flare',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnTopic: 'Toprock摇滚步与地板六步',
+    parallelBreakdowns: [
+      { id: 'B1_toprock', label: '① 左右交叉摇滚步开胸甩腕', duration: 0.96, channels: { power_core: { skillId: 'bboy_toprock_6step_core', phase: 'B1_indian_toprock' }, head_gaze: 'joy_groove_nod' } },
+      { id: 'B2_six_step', label: '② 下潜换手撑地环绕地板六步', duration: 1.32, channels: { power_core: { skillId: 'bboy_toprock_6step_core', phase: 'B2_floor_six_step' }, head_gaze: 'spot_camera' } },
+      { id: 'B3_battle_point', label: '③ 弹起起身指镜头Battle定格', duration: 0.68, channels: { power_core: { skillId: 'bboy_toprock_6step_core', phase: 'B3_pop_up_battle_point' }, head_gaze: 'fierce_vogue_chin' } },
+    ],
+  },
+  {
+    code: 'M74',
+    id: 'm74_hiphop_locking_point',
+    skillId: 'chan_lower_body',
+    zh: 'M74 街舞 Locking 锁舞（5通道并行：双腕绕环 Twirl → 耸肩急停 Lock → 跨步指镜头 Uncle Sam Point）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_center',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnTopic: 'Locking锁舞绕腕急停指人',
+    parallelBreakdowns: [
+      { id: 'B1_wrist_twirl', label: '① 律动弹膝+双腕高举绕环Twirl', duration: 0.82, channels: { lower_body: { move: 'bounce_groove', cycles: 2 }, torso_core: 'upright_groove', arm_left: { move: 'twirl_roll', cycles: 2 }, arm_right: { move: 'twirl_roll', cycles: 2 }, head_gaze: 'joy_groove_nod' } },
+      { id: 'B2_funk_lock', label: '② 阔步沉胯+耸肩架肘急停Lock', duration: 0.72, channels: { lower_body: 'wide_funk_step', torso_core: 'funk_lock_freeze', arm_left: 'lock_elbow_up', arm_right: 'lock_elbow_up', head_gaze: 'spot_camera' } },
+      { id: 'B3_uncle_sam_point', label: '③ 左叉腰+右食指卡点暴指镜头Point', duration: 0.92, channels: { lower_body: 'wide_funk_step', torso_core: 'funk_lock_freeze', arm_left: 'akimbo', arm_right: 'point_camera', head_gaze: 'fierce_vogue_chin' } },
+    ],
+  },
+  {
+    code: 'M75',
+    id: 'm75_street_waacking_vogue',
+    skillId: 'chan_lower_body',
+    zh: 'M75 街舞 Waacking 甩手舞接 Vogue 画框（5通道并行：高速轮臂甩手 → 双手L型脸部画框超模定格）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_center',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnTopic: 'Waacking轮臂与Vogue画框',
+    parallelBreakdowns: [
+      { id: 'B1_waack_whips', label: '① 拧腰摆胯+双臂高速过顶甩手Waack', duration: 1.05, channels: { lower_body: { move: 'hip_sway_8', cycles: 2 }, torso_core: { move: 'waack_twist', cycles: 2 }, arm_left: { move: 'waack_whip_circle', cycles: 2 }, arm_right: { move: 'waack_whip_circle', cycles: 2 }, head_gaze: 'fierce_vogue_chin' } },
+      { id: 'B2_vogue_face_frame', label: '② 顶胯急停+上下错层Vogue脸部画框', duration: 1.02, channels: { lower_body: 'wide_funk_step', torso_core: 'swan_poise', arm_left: 'vogue_frame_top', arm_right: 'vogue_frame_chin', head_gaze: 'fierce_vogue_chin' } },
+    ],
+  },
+  {
+    code: 'M76',
+    id: 'm76_hiphop_dab_groove',
+    skillId: 'chan_lower_body',
+    zh: 'M76 街舞律动接经典 Dab 斜指掩面定格（5通道并行：交叉摇滚步 → 深弓步右臂横额+左臂斜射苍穹 Dab）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_center',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnTopic: '街舞交叉步与Dab斜射定格',
+    parallelBreakdowns: [
+      { id: 'B1_toprock_prep', label: '① 街舞交叉踏步摇摆蓄势', duration: 0.68, channels: { lower_body: 'cross_toprock', torso_core: 'upright_groove', arm_left: 'twirl_roll', arm_right: 'twirl_roll', head_gaze: 'joy_groove_nod' } },
+      { id: 'B2_dab_hit', label: '② 深弓步沉身+斜射苍穹经典Dab定格', duration: 1.15, channels: { lower_body: 'deep_dab_lunge', torso_core: 'dab_lean', arm_left: 'dab_sky_shoot', arm_right: 'dab_brow_guard', head_gaze: 'dab_tuck_look' } },
+    ],
+  },
+  {
+    code: 'M77',
+    id: 'm77_kpop_body_wave_groove',
+    skillId: 'chan_lower_body',
+    zh: 'M77 韩舞女团 S 型 Body Wave 胸腹波浪舞（5通道并行：顶胸传导S波浪+8字扭胯+指尖顺滑抚腰）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_center',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnTopic: '韩舞胸腹传导BodyWave',
+    parallelBreakdowns: [
+      { id: 'B1_wave_ripple', label: '① 胸腔前顶向骨盆传导S型BodyWave', duration: 1.35, channels: { lower_body: { move: 'hip_sway_8', cycles: 2 }, torso_core: { move: 'body_wave_s', cycles: 2 }, arm_left: 'body_wave_trace', arm_right: 'body_wave_trace', head_gaze: 'swan_grace_tilt' } },
+      { id: 'B2_hip_pose_wink', label: '② 侧顶胯叉腰+单手比耶营业定格', duration: 0.86, channels: { lower_body: 'wide_funk_step', torso_core: 'swan_poise', arm_left: 'peace_v', arm_right: 'akimbo', head_gaze: 'joy_groove_nod' } },
+    ],
+  },
+  {
+    code: 'M78',
+    id: 'm78_ballet_pirouette_swan',
+    skillId: 'chan_lower_body',
+    zh: 'M78 芭蕾天鹅臂踮脚转圈与四小天鹅舞步（5通道并行：五位花冠臂踮脚碎步 → 单腿吸腿360°旋转 → 展翅致意）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_center',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnTopic: '芭蕾五位手与吸腿旋转',
+    parallelBreakdowns: [
+      { id: 'B1_demi_pointe_crown', label: '① 踮脚尖五位碎步+头顶花冠天鹅臂', duration: 0.92, channels: { lower_body: 'demi_pointe_bourree', torso_core: 'swan_poise', arm_left: 'swan_crown_high', arm_right: 'swan_crown_high', head_gaze: 'swan_grace_tilt' } },
+      { id: 'B2_coupe_pirouette', label: '② 右足吸腿Coupé原地360°芭蕾旋转', duration: 1.35, channels: { lower_body: 'pirouette_360', torso_core: 'swan_poise', arm_left: 'swan_crown_high', arm_right: 'swan_crown_high', head_gaze: 'spot_camera' } },
+      { id: 'B3_swan_wings', label: '③ 双臂如天鹅羽翼轻颤展开致礼', duration: 0.82, channels: { lower_body: 'demi_pointe_bourree', torso_core: 'swan_poise', arm_left: 'swan_wing_flutter', arm_right: 'swan_wing_flutter', head_gaze: 'swan_grace_tilt' } },
+    ],
+  },
+  {
+    code: 'M79',
+    id: 'm79_latin_tango_rose_pose',
+    skillId: 'chan_lower_body',
+    zh: 'M79 拉丁探戈扭胯与戏剧甩头定格（5通道并行：拉丁8字伦巴扭胯 → 大跨步反弓+探戈疾速甩头 Corte）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_center',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnTopic: '拉丁伦巴胯与探戈甩头',
+    parallelBreakdowns: [
+      { id: 'B1_latin_hip_walk', label: '① 拉丁8字扭胯+单臂高扬绕花', duration: 0.95, channels: { lower_body: { move: 'hip_sway_8', cycles: 2 }, torso_core: 'waack_twist', arm_left: 'flower_spin', arm_right: 'akimbo', head_gaze: 'fierce_vogue_chin' } },
+      { id: 'B2_tango_corte_snap', label: '② 探戈大弓步反弓+戏剧性甩头定格', duration: 1.10, channels: { lower_body: 'tango_corte_lunge', torso_core: 'tango_arch', arm_left: 'tango_rose_arch', arm_right: 'tango_waist_wrap', head_gaze: 'tango_head_snap' } },
+    ],
+  },
+  {
+    code: 'M80',
+    id: 'm80_xinjiang_neck_slide',
+    skillId: 'chan_lower_body',
+    zh: 'M80 新疆舞移颈动脖子与翻腕托帽手（5通道并行：双肩锁平不动 + 头颈卡点左右平移 + 双掌托盘翻腕）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_center',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnTopic: '新疆舞锁肩移颈翻腕分解',
+    parallelBreakdowns: [
+      { id: 'B1_iso_neck_tray', label: '① 双肩锁平+头颈左右卡点移颈+翻腕托盘手', duration: 1.45, channels: { lower_body: { move: 'bounce_groove', cycles: 2 }, torso_core: 'level_shoulders_iso', arm_left: { move: 'xinjiang_wrist_tray', cycles: 2 }, arm_right: { move: 'xinjiang_wrist_tray', cycles: 2 }, head_gaze: { move: 'neck_slide_iso', cycles: 3 } } },
+      { id: 'B2_spin_tray_pose', label: '② 托腕轻快旋转一周定格移颈微笑', duration: 1.25, channels: { lower_body: 'pirouette_360', torso_core: 'level_shoulders_iso', arm_left: 'xinjiang_wrist_tray', arm_right: 'akimbo', head_gaze: { move: 'neck_slide_iso', cycles: 2 } } },
+    ],
+  },
+  {
+    code: 'M81',
+    id: 'm81_dunhuang_flying_pipa',
+    skillId: 'chan_lower_body',
+    zh: 'M81 敦煌飞天三道弯反弹琵琶舞（5通道并行：单足勾腿S型三道弯 + 肩后高举兰花指反弹琵琶）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_center',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnStyle: 'finger',
+    learnTopic: '敦煌三道弯与反弹琵琶兰花指',
+    parallelBreakdowns: [
+      { id: 'B1_flower_mudra_entry', label: '① 双手兰花指胸前旋腕起势', duration: 0.78, channels: { lower_body: 'demi_pointe_bourree', torso_core: 'swan_poise', arm_left: 'flower_spin', arm_right: 'flower_spin', head_gaze: 'swan_grace_tilt' } },
+      { id: 'B2_tribhanga_pipa', label: '② 单腿后勾三道弯S曲线+肩后反弹琵琶', duration: 1.42, channels: { lower_body: 'tribhanga_dunhuang_stand', torso_core: 'dunhuang_s_curve', arm_left: 'dunhuang_pipa_back', arm_right: 'dunhuang_pipa_pluck', head_gaze: 'swan_grace_tilt' } },
+    ],
+  },
+  {
+    code: 'M82',
+    id: 'm82_social_shake_laser_rain',
+    skillId: 'chan_lower_body',
+    zh: 'M82 社会摇 / 激光雨高频卡点摇摆（5通道并行：高频8字顶胯 + 双剑指斜向交替切拍激光雨）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_center',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnTopic: '激光雨社会摇顶胯切手卡点',
+    parallelBreakdowns: [
+      { id: 'B1_laser_pendulum_L', label: '① 高频摆胯+双臂斜向交替切拍激光雨', duration: 1.35, channels: { lower_body: { move: 'hip_sway_8', cycles: 3 }, torso_core: { move: 'upright_groove', cycles: 3 }, arm_left: { move: 'laser_rain_pendulum', cycles: 3 }, arm_right: { move: 'laser_rain_pendulum', cycles: 3 }, head_gaze: { move: 'joy_groove_nod', cycles: 3 } } },
+      { id: 'B2_flower_point_end', label: '② 花手收拍+指镜头卡点收尾', duration: 0.85, channels: { lower_body: 'wide_funk_step', torso_core: 'funk_lock_freeze', arm_left: 'akimbo', arm_right: 'point_camera', head_gaze: 'fierce_vogue_chin' } },
+    ],
+  },
+  {
+    code: 'M83',
+    id: 'm83_jile_jingtu_butterfly_step',
+    skillId: 'chan_lower_body',
+    zh: 'M83 极乐净土蝴蝶步与花魁翻腕舞（5通道并行：左右内扣提膝蝴蝶步 + 双腕内外翻转扇手）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_center',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnStyle: 'finger',
+    learnTopic: '极乐净土蝴蝶步与翻腕扇手',
+    parallelBreakdowns: [
+      { id: 'B1_butterfly_fan_step', label: '① 左右交替内扣蝴蝶步+花魁双腕翻扇', duration: 1.52, channels: { lower_body: 'butterfly_cross_tap', torso_core: { move: 'body_wave_s', cycles: 2 }, arm_left: { move: 'butterfly_fan_flutter', cycles: 3 }, arm_right: { move: 'butterfly_fan_flutter', cycles: 3 }, head_gaze: 'swan_grace_tilt' } },
+      { id: 'B2_spin_bloom_finish', label: '② 旋身360°兰花指绽放定格', duration: 1.20, channels: { lower_body: 'pirouette_360', torso_core: 'swan_poise', arm_left: 'butterfly_fan_flutter', arm_right: 'butterfly_fan_flutter', head_gaze: 'joy_groove_nod' } },
+    ],
+  },
+  {
+    code: 'M84',
+    id: 'm84_zombie_thriller_dance',
+    skillId: 'chan_lower_body',
+    zh: 'M84 迈克尔僵尸舞 Thriller（5通道并行：歪斜耸肩弓背 + 双鬼爪前伸 + 僵直横向踏步 + 卡点抽动歪头）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_center',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnTopic: 'Thriller僵尸舞耸肩僵跳分解',
+    parallelBreakdowns: [
+      { id: 'B1_zombie_lurch_left', label: '① 耸肩弓背双举僵爪+向左僵直重踏横移', duration: 1.05, channels: { lower_body: { move: 'zombie_stiff_lurch', cycles: 2 }, torso_core: { move: 'zombie_hunch', cycles: 2 }, arm_left: { move: 'zombie_thriller_claw', cycles: 2 }, arm_right: { move: 'zombie_thriller_claw', cycles: 2 }, head_gaze: { move: 'zombie_head_jerk', cycles: 2 } } },
+      { id: 'B2_zombie_lurch_right', label: '② 双爪卡点抽动+向右僵直重踏横移逼近', duration: 1.05, channels: { lower_body: { move: 'zombie_stiff_lurch', cycles: 1 }, torso_core: { move: 'zombie_hunch', cycles: 2 }, arm_left: { move: 'zombie_thriller_claw', cycles: 2 }, arm_right: { move: 'zombie_thriller_claw', cycles: 2 }, head_gaze: { move: 'zombie_head_jerk', cycles: 2 } } },
+    ],
+  },
 ];
 
 export const DEFAULT_FALLBACK_ACTION_ID = 'm65_nailoong_belly_laugh';
 
+export function getActionBreakdownSteps(spec) {
+  if (!spec) return ['① 起势蓄力中割', '② 核心发力中割', '③ 缓冲收势中割'];
+  if (Array.isArray(spec.parallelBreakdowns) && spec.parallelBreakdowns.length > 0) {
+    return spec.parallelBreakdowns.map((b, i) => b.label || `${['①', '②', '③', '④'][i] || `${i + 1}.`} ${b.id}`);
+  }
+  if (Array.isArray(spec.breakdownSteps) && spec.breakdownSteps.length > 0) {
+    return spec.breakdownSteps;
+  }
+  const base = (spec.learnTopic || spec.zh || spec.id).replace(/^M\d+\s*/, '').split('（')[0].trim();
+  return [
+    `① ${base.slice(0, 8)}·起势中割`,
+    `② ${base.slice(0, 8)}·主干中割`,
+    `③ ${base.slice(0, 8)}·收势归位`,
+  ];
+}
+
 export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs = {} } = {}) {
-  const skillArgs = { variant, ...extraArgs };
+  const breakdownSteps = getActionBreakdownSteps(spec);
+  const skillArgs = { variant, breakdownSteps, ...extraArgs };
   const suffix = variant === 'anomaly' ? '_anomaly' : '';
   const planId = `${spec.id}${suffix}`;
   const title = `${spec.zh}${variant === 'anomaly' ? ' [异变态]' : ''}`;
+
+  // Multi-channel parallel breakdown execution path (M71–M84 & any decomposed spec!)
+  if (Array.isArray(spec.parallelBreakdowns) && spec.parallelBreakdowns.length > 0) {
+    return compileParallelBreakdownPlan(
+      {
+        id: planId,
+        title,
+        leaveChair: Boolean(spec.leaveChair),
+        putPenDown: Boolean(spec.putPenDown ?? true),
+        stageTarget: spec.stageTarget || 'stage_center',
+        learnFirst: Boolean(spec.learnFirst),
+        learnTopic: spec.learnTopic || spec.zh,
+        learnStyle: spec.learnStyle || 'rhythm',
+        breakdowns: spec.parallelBreakdowns,
+      },
+      { variant },
+    );
+  }
 
   if (spec.leaveChair) {
     return buildFullBodyStagePlan({
