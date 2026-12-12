@@ -1217,9 +1217,38 @@ export function buildRoom(desk) {
   addMesh(new THREE.CylinderGeometry(0.020, 0.020, 0.088, 16), stdMat(0x242830, 0.45, 0.5), 0, 0, 0, 0, 0, 0, micBody);
   addMesh(new THREE.CylinderGeometry(0.0205, 0.0205, 0.042, 16), stdMat(0x3a404c, 0.65, 0.35), 0, 0.042, 0, 0, 0, 0, micBody);
   addMesh(new THREE.SphereGeometry(0.0205, 14, 10), stdMat(0x3a404c, 0.65, 0.35), 0, 0.063, 0, 0, 0, 0, micBody);
-  addMesh(new THREE.TorusGeometry(0.0206, 0.0014, 8, 20), new THREE.MeshBasicMaterial({ color: 0x5aa897 }), 0, 0.015, 0, Math.PI / 2, 0, 0, micBody);
+  const micRingMat = new THREE.MeshBasicMaterial({ color: 0x3b665d });
+  const micRingMesh = addMesh(new THREE.TorusGeometry(0.0206, 0.0016, 8, 20), micRingMat, 0, 0.015, 0, Math.PI / 2, 0, 0, micBody);
   micGroup.add(micBody);
   room.add(micGroup);
+
+  // Subtle 3D hot-cocoa steam wisps rising above Momo's left-side mug (-0.36, desk.top + 0.10, 0.36)
+  const cocoaSteamGroup = new THREE.Group();
+  cocoaSteamGroup.name = 'cocoa_steam_wisps';
+  cocoaSteamGroup.position.set(-0.36, desk.top + 0.102, 0.36);
+  const steamWisps = [];
+  for (let sIdx = 0; sIdx < 3; sIdx++) {
+    const sMat = new THREE.MeshBasicMaterial({
+      color: 0xeef2f7,
+      transparent: true,
+      opacity: 0.14 - sIdx * 0.03,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
+    const sPlane = addMesh(
+      new THREE.PlaneGeometry(0.026 + sIdx * 0.006, 0.048 + sIdx * 0.010),
+      sMat,
+      (sIdx - 1) * 0.008,
+      0.018 + sIdx * 0.022,
+      0,
+      0,
+      sIdx * 0.45,
+      0,
+      cocoaSteamGroup,
+    );
+    steamWisps.push({ mesh: sPlane, mat: sMat, baseY: 0.018 + sIdx * 0.022, baseOp: 0.14 - sIdx * 0.03, seed: sIdx * 2.1 });
+  }
+  room.add(cocoaSteamGroup);
 
   const cabGroup = new THREE.Group();
   cabGroup.position.set(0.98, desk.top, -0.26);
@@ -1259,14 +1288,161 @@ export function buildRoom(desk) {
     }
   };
   room.userData.getCurtainHorror = () => ({ ...curtainHorrorState });
-  room.userData.setLighting = (mode) => {
-    const isRain = mode === 'rain_night';
-    const isBlack = mode === 'horror_dark';
-    winGlassMat.emissive.setHex(isBlack ? 0x070b14 : isRain ? 0x2f4d7a : 0x233654);
-    winGlassMat.emissiveIntensity = isBlack ? 0.12 : isRain ? 0.85 : 0.52;
-    monScreenMat.emissiveIntensity = isBlack ? 0.08 : isRain ? 0.82 : 0.72;
-    bulbMat.color.setHex(isBlack ? 0x1a1816 : isRain ? 0xffdfa8 : 0xffe9c4);
+
+  // ==================== 10. MOGENTS LITERALIZED-OMEN 3D ROOM EFFECTORS ====================
+  const roomOmenState = {
+    lightingPreset: 'stream',
+    lampMode: 'normal',       // 'normal' | 'cold_out' | 'tungsten_red'
+    monitorMode: 'normal',    // 'normal' | 'flash_text' | 'ghost_meter'
+    monitorText: '',
+    micGhostActive: false,
+    cocoaSteamActive: true,
+    steamPhase: 0,
+    micPhase: 0,
   };
+
+  function buildOmenMonitorTex(mode, rawText = '', meterSpike = 0.92) {
+    return makeCanvasTex(512, 320, (c, W, H) => {
+      c.fillStyle = '#0c1018';
+      c.fillRect(0, 0, W, H);
+      c.fillStyle = mode === 'flash_text' ? '#241418' : '#16222e';
+      c.fillRect(0, 0, W, 26);
+      c.fillStyle = mode === 'flash_text' ? '#e05652' : '#35f2af';
+      c.beginPath();
+      c.arc(18, 13, 4.8, 0, Math.PI * 2);
+      c.fill();
+      c.fillStyle = '#cbd8ea';
+      c.font = '600 11px monospace';
+      c.fillText(mode === 'flash_text' ? 'LIVE · SYNC ANOMALY #17' : 'MIC · UNMUTED INPUT DETECTED', 32, 17);
+
+      if (mode === 'flash_text') {
+        const snippet = String(rawText || '我知道你在复制什么').slice(0, 36);
+        c.fillStyle = 'rgba(218, 72, 68, 0.14)';
+        c.fillRect(18, 44, W - 36, 178);
+        c.strokeStyle = 'rgba(224, 86, 82, 0.55)';
+        c.lineWidth = 1.5;
+        c.strokeRect(18, 44, W - 36, 178);
+        c.fillStyle = '#f2dede';
+        c.font = '700 22px sans-serif';
+        c.fillText(snippet.slice(0, 18), 34, 112);
+        if (snippet.length > 18) {
+          c.fillText(snippet.slice(18, 36), 34, 148);
+        }
+        c.fillStyle = '#b96a6a';
+        c.font = '13px monospace';
+        c.fillText('1030:17:17 · ECHO LOCKED', 34, 196);
+      } else {
+        c.fillStyle = '#15202c';
+        c.fillRect(18, 46, W - 36, 232);
+        c.fillStyle = '#5eead4';
+        c.font = '700 13px monospace';
+        c.fillText('MIC CH-1 · 无人说话但电平持续过载', 30, 76);
+        for (let i = 0; i < 22; i++) {
+          const thr = Math.floor(14 + Math.sin(i * 1.7 + meterSpike * 9) * 7);
+          const hot = i >= 16;
+          c.fillStyle = i <= thr ? (hot ? '#ef4444' : '#2dd4bf') : '#223042';
+          c.fillRect(30 + i * 20, 108, 14, 68);
+          c.fillRect(30 + i * 20, 190, 14, 52);
+        }
+      }
+    });
+  }
+
+  function applyRoomLampVisuals() {
+    const isRain = roomOmenState.lightingPreset === 'rain_night';
+    const isBlack = roomOmenState.lightingPreset === 'horror_dark';
+    if (roomOmenState.lampMode === 'cold_out') {
+      winGlassMat.emissive.setHex(0x33578c);
+      winGlassMat.emissiveIntensity = 0.94;
+      monScreenMat.emissiveIntensity = 0.88;
+      bulbMat.color.setHex(0x161d29);
+    } else if (roomOmenState.lampMode === 'tungsten_red') {
+      winGlassMat.emissive.setHex(0x1b263b);
+      winGlassMat.emissiveIntensity = 0.42;
+      monScreenMat.emissiveIntensity = 0.58;
+      bulbMat.color.setHex(0xd42c24);
+    } else {
+      winGlassMat.emissive.setHex(isBlack ? 0x070b14 : isRain ? 0x2f4d7a : 0x233654);
+      winGlassMat.emissiveIntensity = isBlack ? 0.12 : isRain ? 0.85 : 0.52;
+      monScreenMat.emissiveIntensity = isBlack ? 0.08 : isRain ? 0.82 : 0.72;
+      bulbMat.color.setHex(isBlack ? 0x1a1816 : isRain ? 0xffdfa8 : 0xffe9c4);
+    }
+  }
+
+  room.userData.setLighting = (mode) => {
+    roomOmenState.lightingPreset = mode || 'stream';
+    applyRoomLampVisuals();
+  };
+
+  room.userData.setLampOmen = (mode = 'normal') => {
+    roomOmenState.lampMode = ['normal', 'cold_out', 'tungsten_red'].includes(mode) ? mode : 'normal';
+    applyRoomLampVisuals();
+    return roomOmenState.lampMode;
+  };
+
+  room.userData.setMonitorOmen = (mode = 'normal', text = '') => {
+    roomOmenState.monitorMode = ['normal', 'flash_text', 'ghost_meter'].includes(mode) ? mode : 'normal';
+    roomOmenState.monitorText = String(text || '');
+    if (roomOmenState.monitorMode === 'normal') {
+      monScreenMat.map = monitorScreenTex;
+      monScreenMat.emissiveMap = monitorScreenTex;
+    } else {
+      const omenTex = buildOmenMonitorTex(roomOmenState.monitorMode, roomOmenState.monitorText, 0.95);
+      monScreenMat.map = omenTex;
+      monScreenMat.emissiveMap = omenTex;
+    }
+    monScreenMat.needsUpdate = true;
+    return roomOmenState.monitorMode;
+  };
+
+  room.userData.setMicGhostOmen = (active = false) => {
+    roomOmenState.micGhostActive = Boolean(active);
+    if (roomOmenState.micGhostActive) {
+      micRingMat.color.setHex(0x2effb2);
+      micRingMesh.scale.setScalar(1.14);
+      room.userData.setMonitorOmen('ghost_meter', '');
+    } else {
+      micRingMat.color.setHex(0x3b665d);
+      micRingMesh.scale.setScalar(1.0);
+      if (roomOmenState.monitorMode === 'ghost_meter') {
+        room.userData.setMonitorOmen('normal', '');
+      }
+    }
+    return roomOmenState.micGhostActive;
+  };
+
+  room.userData.setCocoaSteam = (active = true) => {
+    roomOmenState.cocoaSteamActive = Boolean(active);
+    cocoaSteamGroup.visible = roomOmenState.cocoaSteamActive;
+    return roomOmenState.cocoaSteamActive;
+  };
+
+  room.userData.tickRoomOmens = (dt) => {
+    if (roomOmenState.cocoaSteamActive) {
+      roomOmenState.steamPhase += dt;
+      const t = roomOmenState.steamPhase;
+      for (const w of steamWisps) {
+        const cyc = ((t * 0.42 + w.seed) % 1.0);
+        w.mesh.position.y = w.baseY + cyc * 0.036;
+        w.mesh.position.x = Math.sin(t * 1.8 + w.seed) * 0.007;
+        w.mat.opacity = w.baseOp * Math.sin(Math.PI * cyc);
+      }
+    }
+    if (roomOmenState.micGhostActive) {
+      roomOmenState.micPhase += dt;
+      const pulse = 0.5 + 0.5 * Math.sin(roomOmenState.micPhase * 19.0);
+      micRingMat.color.setRGB(0.18 + 0.25 * pulse, 0.85 + 0.15 * pulse, 0.62 + 0.22 * pulse);
+    }
+  };
+
+  room.userData.getRoomOmenState = () => ({
+    lampMode: roomOmenState.lampMode,
+    monitorMode: roomOmenState.monitorMode,
+    monitorText: roomOmenState.monitorText,
+    micGhostActive: roomOmenState.micGhostActive,
+    cocoaSteamActive: roomOmenState.cocoaSteamActive,
+    curtainHorror: { ...curtainHorrorState },
+  });
 
   return room;
 }

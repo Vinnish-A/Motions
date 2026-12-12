@@ -789,7 +789,19 @@ try {
       fixtures: Object.keys(preview.fixtures),
       storySlots: preview.storySlots,
       horrorModes: Object.keys(preview.horrorModes || {}),
+      mogentsEffectors: preview.mogentsEffectors,
     }),
+    applyMogentsTurn: (payload, opts = {}) => {
+      active = null;
+      const res = preview.applyMogentsTurn(payload, opts);
+      if (opts.autoPlay && !explicitPausedParam) paused = false;
+      refreshControls();
+      refreshOrchestrationPanels();
+      return res;
+    },
+    triggerMogentsEffector: (effectorId, opts = {}) => preview.triggerMogentsEffector(effectorId, opts),
+    resetMogentsOmens: () => preview.resetMogentsOmens(),
+    mogentsState: () => preview.mogentsState(),
     loadFixture(name, opts = {}) {
       const { world, executor } = preview;
       if (executor.currentRun && !executor.currentRun.settled) executor.cancel();
@@ -931,6 +943,7 @@ try {
         runId: executor.currentRun?.id ?? null,
         planStatus: executor.currentRun?.status ?? null,
         observed: world.observeSummary(),
+        mogents: preview.mogentsState(),
       };
     },
   };
