@@ -1,5 +1,6 @@
-// Built-in Authored Plans Registry (Phase 1 Core + Phase 2/3 Continuous Flow & Director Plans)
+// Built-in Authored Plans Registry (Phase 1 Core + Phase 2/3 Continuous Flow + All 64 Player-Requested Action Plans)
 import { compilePlanInput } from '../orchestration/dsl.js';
+import { buildAll64RequestedPlans } from './requested-actions-catalog.js';
 
 export async function loadBuiltinPlans() {
   const urls = [
@@ -17,7 +18,12 @@ export async function loadBuiltinPlans() {
     const res = await fetch(new URL(url, import.meta.url));
     if (!res.ok) throw new Error(`加载内置计划失败: ${url}`);
     const raw = await res.json();
-    // Preserve compact `steps` source on `_dslSource` while compiling `root` so both Validator & UI work seamlessly!
+    const compiled = compilePlanInput(raw);
+    if (raw.steps) compiled._compactSource = raw;
+    plans.push(compiled);
+  }
+
+  for (const raw of buildAll64RequestedPlans()) {
     const compiled = compilePlanInput(raw);
     if (raw.steps) compiled._compactSource = raw;
     plans.push(compiled);
