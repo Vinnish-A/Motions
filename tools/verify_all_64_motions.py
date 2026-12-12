@@ -118,7 +118,7 @@ def main():
             };
         }""")
         assert init_info["model"] == "momo", f"Expected momo-aloof.vrm, got {init_info['model']}"
-        assert init_info["catalogLen"] == 64, f"Expected 64 specs, got {init_info['catalogLen']}"
+        assert init_info["catalogLen"] == 70, f"Expected 70 specs, got {init_info['catalogLen']}"
         print(f"Loaded latest model `momo-aloof.vrm` with {init_info['catalogLen']} requested action specs.\n")
 
         specs = init_info["specs"]
@@ -407,6 +407,24 @@ def main():
         }""")
         assert anom_chk["ok"] and anom_chk["valid"] and anom_chk["posture"] == "seated", anom_chk
         print(f"\n  [PASS] MogentsBridge -> Anomaly `m02_ronin_kick` end-to-end verified: {anom_chk}")
+
+        # Verify unknown requested_action falls back cleanly to `m65_nailoong_belly_laugh` ("后面的兜底动作")!
+        fb_chk = page.evaluate("""async () => {
+            window.motionLab.loadFixture('study_room', { seed: 42 });
+            const res = window.motionLab.applyMogentsTurn({
+                motions_v2_plan: {
+                    eye_state: 'daily',
+                    requested_action: { id: 'unmapped_future_meme_xyz' },
+                },
+            });
+            window.motionLab.step(1450, { render: false });
+            const st = window.motionLab.state();
+            const tr = window.motionLab.trace(res.planRunId);
+            const ranBellyLaugh = (tr?.nodes || []).some((n) => n.skillId === 'nailoong_belly_laugh' && n.state === 'succeeded');
+            return { ok: res.ok, valid: res.planValid, ranBellyLaugh, posture: st.observed.actorPosture, heldR: st.observed.held.R };
+        }""")
+        assert fb_chk["ok"] and fb_chk["valid"] and fb_chk["ranBellyLaugh"] and fb_chk["posture"] == "seated", fb_chk
+        print(f"  [PASS] MogentsBridge -> Unknown action fallback to `m65_nailoong_belly_laugh` verified: {fb_chk}")
 
         # Build 8 visual contact sheets (8 motions per sheet)
         sheet_paths = []
