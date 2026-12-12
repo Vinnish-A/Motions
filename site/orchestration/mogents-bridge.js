@@ -1,0 +1,381 @@
+// First-Class Mogents Embodied Turn & Literalized-Omen Effector Bridge (`site/orchestration/mogents-bridge.js`).
+// Connects `Vinnish-A/Mogents` (`motions_v2_plan` + 16-effector `scheduled_effectors` whitelist)
+// directly to Motions Phase 3 continuous flow executor, EyeStateController, HorrorController, and 3D room props.
+
+import { compilePlanInput } from './dsl.js';
+
+export const MOGENTS_3D_EFFECTORS = Object.freeze([
+  'lamp_cold_out',
+  'lamp_tungsten_red',
+  'curtain_cloth_press',
+  'curtain_peek_hand',
+  'monitor_flash_text',
+  'mic_ghost_meter',
+  'cocoa_steam_stop',
+  'momo_smile_eye_desync',
+  'momo_pen_hard_freeze',
+  'momo_face_scan_tear',
+  'qbox_pencil_inscribe',
+]);
+
+export const MOGENTS_BROWSER_EFFECTORS = Object.freeze([
+  'ui_coin_josspaper',
+  'ui_board_memorial',
+  'audio_delayed_knock',
+  'chat_sync_parrot_retract',
+  'input_ghost_echo',
+]);
+
+const DANMAKU_MOOD_TO_TONE = {
+  warm: 'warm',
+  shy: 'warm',
+  amused: 'warm',
+  curious: 'curious',
+  startle: 'surprised',
+  surprised: 'surprised',
+  calm: 'aloof',
+  focus: 'aloof',
+  concerned: 'aloof',
+  ignore: 'aloof',
+  aloof: 'aloof',
+};
+
+const CLIP_ALIAS_MAP = {
+  sip_cocoa: 'sip',
+  sip_cup: 'sip',
+  tip_pen_holder: 'tease_tip_pen_holder',
+};
+
+const CURTAIN_LAYER_MAP = {
+  layer_1: { mode: 'cloth_press', intensity: 0.88, duration: 1.05 },
+  layer_2: { mode: 'slit_peek', intensity: 0.96, duration: 1.15 },
+  layer_3: { mode: 'both', intensity: 1.05, duration: 1.3 },
+};
+
+function normalizeMogentsStep(step) {
+  if (!step) return [];
+  if (typeof step === 'string') {
+    const trimmed = step.trim();
+    const m = trimmed.match(/^([a-zA-Z0-9_]+)(?:\((.*)\))?$/);
+    if (!m) return [step];
+    const [, fn, rawArgs = ''] = m;
+    const parts = rawArgs.split(',').map((s) => s.trim()).filter(Boolean);
+
+    if (fn === 'horror_state' || fn === 'horror') {
+      const mode = parts[0] || 'subtle_mismatch';
+      const numSecond = Number(parts[1]);
+      const dur = Number.isFinite(numSecond) ? Math.max(0.2, Math.min(5.0, numSecond)) : 0.65;
+      if (mode === 'freeze_pen' || mode === 'pen_stop') {
+        return [
+          { do: 'pause_activity' },
+          { do: 'look_at', target: 'camera' },
+          { do: 'horror_state', mode: 'subtle_mismatch', duration: dur },
+        ];
+      }
+      return [{ do: 'horror_state', mode, duration: dur }];
+    }
+
+    if (fn === 'react_danmaku' || fn === 'danmaku') {
+      const mood = parts[0] || 'calm';
+      if (mood === 'ignore') {
+        return [{ do: 'write', duration: 0.55 }];
+      }
+      const tone = DANMAKU_MOOD_TO_TONE[mood] || 'aloof';
+      return [{ do: 'react_danmaku', tone }];
+    }
+
+    if (fn === 'curtain_anomaly' || fn === 'curtain') {
+      const arg0 = parts[0] || 'slit_peek';
+      if (CURTAIN_LAYER_MAP[arg0]) {
+        return [{ do: 'curtain_anomaly', ...CURTAIN_LAYER_MAP[arg0] }];
+      }
+      return [step];
+    }
+
+    if (fn === 'play_clip' || fn === 'clip') {
+      const rawClip = parts[0] || 'write_listen_briefly';
+      const mapped = CLIP_ALIAS_MAP[rawClip] || rawClip;
+      return [{ do: 'play_clip', clip: mapped }];
+    }
+  }
+  return [step];
+}
+
+export function translateMogentsPlan(mogentsPlan = {}) {
+  if (!mogentsPlan || typeof mogentsPlan !== 'object') return null;
+  if (mogentsPlan.root) return compilePlanInput(mogentsPlan);
+
+  const rawSteps = Array.isArray(mogentsPlan.steps) ? mogentsPlan.steps : ['write(0.8)'];
+  const normalizedSteps = rawSteps.flatMap(normalizeMogentsStep);
+  if (normalizedSteps.length === 0) normalizedSteps.push({ do: 'write', duration: 0.8 });
+
+  return compilePlanInput({
+    id: mogentsPlan.id || 'mogents_turn_flow',
+    version: 2,
+    fixture: mogentsPlan.fixture || 'desk_stream',
+    flow: mogentsPlan.flow !== false,
+    overlap: typeof mogentsPlan.overlap === 'number' ? mogentsPlan.overlap : 0.22,
+    steps: normalizedSteps,
+  });
+}
+
+export function createMogentsBridge(sceneCtrl, opts = {}) {
+  let simClock = 0;
+  let seqId = 1;
+  let onBrowserEffector = opts.onBrowserEffector || null;
+  let onEffectorTriggered = opts.onEffectorTriggered || null;
+
+  const pendingQueue = [];
+  const activeRestores = new Map();
+  const history = [];
+  let penFreezeActive = false;
+
+  function scheduleRestore(key, durationSec, restoreFn) {
+    activeRestores.set(key, {
+      key,
+      dueAt: simClock + Math.max(0.05, durationSec),
+      restoreFn,
+    });
+  }
+
+  function clearRestore(key) {
+    activeRestores.delete(key);
+  }
+
+  function triggerEffector(effectorId, effOpts = {}) {
+    const durationSec = typeof effOpts.durationSec === 'number' ? effOpts.durationSec : null;
+    const record = {
+      id: `eff_${seqId++}`,
+      effectorId,
+      atSimTime: Number(simClock.toFixed(3)),
+      soundId: effOpts.sound_id || effOpts.soundId || 'none',
+      layer: effOpts.layer || (MOGENTS_BROWSER_EFFECTORS.includes(effectorId) ? 'browser_ui' : 'room_3d'),
+    };
+    history.push(record);
+    if (history.length > 40) history.shift();
+
+    switch (effectorId) {
+      case 'lamp_cold_out': {
+        sceneCtrl.setLampOmen?.('cold_out');
+        scheduleRestore('lamp', durationSec ?? 8.5, () => sceneCtrl.setLampOmen?.('normal'));
+        break;
+      }
+      case 'lamp_tungsten_red': {
+        sceneCtrl.setLampOmen?.('tungsten_red');
+        scheduleRestore('lamp', durationSec ?? 7.5, () => sceneCtrl.setLampOmen?.('normal'));
+        break;
+      }
+      case 'curtain_cloth_press': {
+        sceneCtrl.setCurtainHorror?.('cloth_press', effOpts.intensity ?? 0.96);
+        scheduleRestore('curtain', durationSec ?? 6.5, () => sceneCtrl.setCurtainHorror?.('none', 0));
+        break;
+      }
+      case 'curtain_peek_hand': {
+        sceneCtrl.setCurtainHorror?.('slit_peek', effOpts.intensity ?? 1.0);
+        scheduleRestore('curtain', durationSec ?? 5.5, () => sceneCtrl.setCurtainHorror?.('none', 0));
+        break;
+      }
+      case 'monitor_flash_text': {
+        const flashText = effOpts.text || effOpts.literal_hook || '我知道你在复制什么';
+        sceneCtrl.setMonitorOmen?.('flash_text', flashText);
+        scheduleRestore('monitor', durationSec ?? 3.6, () => sceneCtrl.setMonitorOmen?.('normal', ''));
+        break;
+      }
+      case 'mic_ghost_meter': {
+        sceneCtrl.setMicGhostOmen?.(true);
+        scheduleRestore('mic', durationSec ?? 4.8, () => sceneCtrl.setMicGhostOmen?.(false));
+        break;
+      }
+      case 'cocoa_steam_stop': {
+        sceneCtrl.setCocoaSteam?.(false);
+        scheduleRestore('cocoa_steam', durationSec ?? 10.0, () => sceneCtrl.setCocoaSteam?.(true));
+        break;
+      }
+      case 'momo_smile_eye_desync': {
+        sceneCtrl.setEyeState?.({ mode: 'anomaly', intensity: 0.92, detachedSmile: true });
+        sceneCtrl.setHorrorMode?.('subtle_mismatch', { intensity: 0.88, blackout: false });
+        scheduleRestore('momo_face', durationSec ?? 4.5, () => {
+          sceneCtrl.setHorrorMode?.('none', { intensity: 0.85, blackout: false });
+          sceneCtrl.setEyeState?.({ mode: 'daily', intensity: 0.75, detachedSmile: false });
+        });
+        break;
+      }
+      case 'momo_pen_hard_freeze': {
+        penFreezeActive = true;
+        if (sceneCtrl.rig) sceneCtrl.rig.frozen = true;
+        sceneCtrl.setEyeState?.({ mode: 'gaze', intensity: 0.9, detachedSmile: false });
+        scheduleRestore('pen_freeze', durationSec ?? 4.0, () => {
+          penFreezeActive = false;
+          if (sceneCtrl.rig) sceneCtrl.rig.frozen = false;
+          sceneCtrl.setEyeState?.({ mode: 'daily', intensity: 0.75, detachedSmile: false });
+        });
+        break;
+      }
+      case 'momo_face_scan_tear': {
+        sceneCtrl.setHorrorMode?.('tracking_glitch', { intensity: 0.96, blackout: false });
+        scheduleRestore('momo_tear', durationSec ?? 0.48, () => {
+          sceneCtrl.setHorrorMode?.('none', { intensity: 0.85, blackout: false });
+        });
+        break;
+      }
+      case 'qbox_pencil_inscribe': {
+        if (sceneCtrl.executor && sceneCtrl.world) {
+          const plan = compilePlanInput({
+            id: 'mogents_qbox_inscribe',
+            fixture: 'desk_stream',
+            flow: true,
+            steps: ['write(1.25)'],
+          });
+          sceneCtrl.executor.startPlan(plan, { smoothEntry: true });
+          sceneCtrl.setOrchestrationLoopActive?.(true);
+        }
+        break;
+      }
+      default: {
+        if (typeof onBrowserEffector === 'function') {
+          onBrowserEffector({ effectorId, ...effOpts, atSimTime: record.atSimTime });
+        }
+        break;
+      }
+    }
+
+    if (typeof onEffectorTriggered === 'function') {
+      onEffectorTriggered(record);
+    }
+    sceneCtrl.render?.();
+    return record;
+  }
+
+  function queueScheduledEffectors(effectors = [], contextText = '') {
+    const queued = [];
+    for (const item of effectors) {
+      if (!item || !item.effector_id) continue;
+      const delaySec = Math.max(0, Number(item.delay_sec ?? item.delaySec ?? 0));
+      if (delaySec <= 0.01) {
+        queued.push(triggerEffector(item.effector_id, { ...item, text: item.text || contextText }));
+      } else {
+        const entry = {
+          queueId: `q_${seqId++}`,
+          effectorId: item.effector_id,
+          dueAt: simClock + delaySec,
+          opts: { ...item, text: item.text || contextText },
+        };
+        pendingQueue.push(entry);
+        queued.push({ queued: true, effectorId: entry.effectorId, delaySec });
+      }
+    }
+    return queued;
+  }
+
+  function applyTurn(turnPayload = {}, runOpts = {}) {
+    const core = turnPayload.mogents || turnPayload;
+    const v2Plan = turnPayload.motions_v2_plan || core.motions_v2_plan || null;
+    const effectors = turnPayload.scheduled_effectors || core.scheduled_effectors || [];
+
+    if (v2Plan?.eye_state) {
+      const detachedSmile = v2Plan.eye_state === 'anomaly' && /smile|amused/.test(v2Plan.face?.preset || '');
+      sceneCtrl.setEyeState?.({
+        mode: v2Plan.eye_state,
+        intensity: Math.max(0.35, Math.min(1.0, Number(v2Plan.face?.weight ?? 0.72) + 0.3)),
+        detachedSmile,
+      });
+    }
+
+    let planHandle = null;
+    if (v2Plan && sceneCtrl.executor && sceneCtrl.world) {
+      if (sceneCtrl.world.fixtureId !== 'desk_stream') {
+        sceneCtrl.world.loadFixture('desk_stream');
+      }
+      const compiled = translateMogentsPlan(v2Plan);
+      if (compiled) {
+        planHandle = sceneCtrl.executor.startPlan(compiled, {
+          smoothEntry: true,
+          seed: runOpts.seed ?? 42,
+        });
+        if (planHandle.validation.valid) {
+          sceneCtrl.setOrchestrationLoopActive?.(true);
+        }
+      }
+    }
+
+    const contextText = runOpts.contextText || core.lines?.[0]?.text || '';
+    const scheduled = queueScheduledEffectors(effectors, contextText);
+
+    return {
+      ok: true,
+      turnId: core.turn_id ?? null,
+      planRunId: planHandle?.id ?? null,
+      planValid: planHandle ? planHandle.validation.valid : null,
+      scheduled,
+      snapshot: snapshot(),
+    };
+  }
+
+  function tick(dt) {
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    simClock += dt;
+
+    for (let i = pendingQueue.length - 1; i >= 0; i--) {
+      if (simClock + 1e-6 >= pendingQueue[i].dueAt) {
+        const due = pendingQueue.splice(i, 1)[0];
+        triggerEffector(due.effectorId, due.opts);
+      }
+    }
+
+    for (const [key, entry] of [...activeRestores.entries()]) {
+      if (simClock + 1e-6 >= entry.dueAt) {
+        activeRestores.delete(key);
+        entry.restoreFn();
+      }
+    }
+  }
+
+  function resetOmens() {
+    pendingQueue.length = 0;
+    activeRestores.clear();
+    penFreezeActive = false;
+    if (sceneCtrl.rig) sceneCtrl.rig.frozen = false;
+    sceneCtrl.setLampOmen?.('normal');
+    sceneCtrl.setMonitorOmen?.('normal', '');
+    sceneCtrl.setMicGhostOmen?.(false);
+    sceneCtrl.setCocoaSteam?.(true);
+    sceneCtrl.setCurtainHorror?.('none', 0);
+    sceneCtrl.setBlackout?.(false);
+    sceneCtrl.setHorrorMode?.('none', { intensity: 0.85, blackout: false });
+    sceneCtrl.setEyeState?.({ mode: 'daily', intensity: 0.75, detachedSmile: false });
+    clearRestore('lamp');
+    sceneCtrl.render?.();
+    return snapshot();
+  }
+
+  function snapshot() {
+    return {
+      simClock: Number(simClock.toFixed(3)),
+      penFreezeActive,
+      activeEffectors: [...activeRestores.keys()],
+      pendingCount: pendingQueue.length,
+      pendingEffectors: pendingQueue.map((p) => ({
+        effectorId: p.effectorId,
+        remainingSec: Number(Math.max(0, p.dueAt - simClock).toFixed(2)),
+      })),
+      recentHistory: [...history.slice(-8)],
+      roomOmens: sceneCtrl.getRoomOmenState?.() || null,
+    };
+  }
+
+  return {
+    translatePlan: translateMogentsPlan,
+    applyTurn,
+    triggerEffector,
+    queueScheduledEffectors,
+    tick,
+    resetOmens,
+    snapshot,
+    setBrowserEffectorListener(fn) {
+      onBrowserEffector = fn;
+    },
+    setEffectorListener(fn) {
+      onEffectorTriggered = fn;
+    },
+  };
+}
