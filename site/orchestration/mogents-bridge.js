@@ -3,7 +3,7 @@
 // directly to Motions Phase 3 continuous flow executor, EyeStateController, HorrorController, and 3D room props.
 
 import { compilePlanInput } from './dsl.js';
-import { buildRequestedActionPlan, getRequestedActionSpec } from '../plans/requested-actions-catalog.js';
+import { buildRequestedActionPlan, getRequestedActionSpecOrFallback } from '../plans/requested-actions-catalog.js';
 
 export const MOGENTS_3D_EFFECTORS = Object.freeze([
   'lamp_cold_out',
@@ -108,7 +108,7 @@ export function translateMogentsPlan(mogentsPlan = {}) {
     const req = typeof mogentsPlan.requested_action === 'string'
       ? { id: mogentsPlan.requested_action }
       : mogentsPlan.requested_action;
-    const spec = getRequestedActionSpec(req.id || req.code || req.skillId || req.skill_id);
+    const spec = getRequestedActionSpecOrFallback(req.id || req.code || req.skillId || req.skill_id);
     if (spec) {
       const rawPlan = buildRequestedActionPlan(spec, {
         variant: req.variant || (mogentsPlan.eye_state === 'anomaly' ? 'anomaly' : 'normal'),

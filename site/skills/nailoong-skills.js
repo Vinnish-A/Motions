@@ -1,0 +1,1098 @@
+// Category 9 (M65–M70): Nailoong (奶龙) High-Frequency Signature Poses & Master Belly-Laugh Fallback
+// (`site/skills/nailoong-skills.js`).
+//
+// Includes:
+//   - M65 `nailoong_belly_laugh`: 5-phase high-craft full-body belly laugh (憋笑鼓肚蓄势 -> 仰头挺肚双手圆弧捧腹狂笑震肩 ->
+//     笑弯腰大幅挥手拍肚+高抬右脚跺地 -> 扶肚直身余波颤笑 -> 指节轻拭右眼角笑泪长舒气平复). Serves both as a marquee
+//     Nailoong performance AND as the universal catch-all fallback action ("后面的兜底动作") for unmapped joke requests.
+//   - M66 `nailoong_im_nailoong_akimbo`: 「我是奶龙！我才是奶龙！」挺肚双手叉腰得意歪头 + 竖大拇指指自己高频 Pose.
+//   - M67 `nailoong_starlight_butt_wiggle`: 「今夜星光闪闪」侧身回头小短爪高频扭屁股摇摆舞.
+//   - M68 `nailoong_pout_poke_fingers`: 奶龙委屈巴巴缩肩鼓腮胸前对手指（坐姿高频表情包）.
+//   - M69 `nailoong_fire_breath_roar`: 奶龙奶凶鼓腮蓄气前扑亮爪露小虎牙喷火「嗷呜」（全身高频互动）.
+//   - M70 `nailoong_pat_tummy_greedy`: 奶龙惬意后靠摸圆肚拍肚皮 + 打小饱嗝轻掩嘴（坐姿高频表情包）.
+import * as THREE from 'three';
+import {
+  anticipationDriveSettle,
+  applyPerformanceMood,
+  applyStandingGroove,
+  beatSnapWave,
+  bell,
+  bodyLocalToWorld,
+  clamp,
+  clearPerformanceMood,
+  enforceTwoHandSeparation,
+  mix,
+  quintic,
+  setSafeHandTarget,
+} from './gesture-rhythm-lib.js';
+
+const V3 = THREE.Vector3;
+
+const NAILOONG_MORPHS = [
+  'Fcl_MTH_Joy',
+  'Fcl_MTH_Fun',
+  'Fcl_MTH_Large',
+  'Fcl_MTH_A',
+  'Fcl_MTH_U',
+  'Fcl_MTH_Down',
+  'Fcl_MTH_SkinFung',
+  'Fcl_HA_Fung1',
+  'Fcl_EYE_Joy',
+  'Fcl_EYE_Fun',
+  'Fcl_EYE_Sorrow',
+  'Fcl_BRW_Joy',
+  'Fcl_BRW_Fun',
+  'Fcl_BRW_Sorrow',
+  'Momo_EYE_Wide_L',
+  'Momo_EYE_Wide_R',
+];
+
+function clearNailoongMorphs(rig, P) {
+  if (rig) {
+    rig.mouthShapes = null;
+    rig.eyeOv = null;
+    for (const m of NAILOONG_MORPHS) rig.setMorph(m, 0);
+  }
+  if (P) P.lid = 0.06;
+  clearPerformanceMood(rig, P);
+}
+
+function resetStandingClean(world, legIk, P, rig, baseRoot, baseYaw, standY) {
+  legIk.rootPos.copy(baseRoot);
+  legIk.rootYaw = baseYaw;
+  legIk.pelvisHeight = standY;
+  for (const [sd, lx] of [['L', 0.085], ['R', -0.085]]) {
+    const pt = legIk.localToWorld(lx, 0, 0, new V3());
+    legIk.feet[sd].pitch = 0;
+    legIk.feet[sd].roll = 0;
+    legIk.feet[sd].toePitch = 0;
+    legIk.feet[sd].yaw = baseYaw;
+    legIk.lockFoot(sd, pt);
+  }
+  world.actor.torsoLean.set(0.03, 0, 0);
+  clearNailoongMorphs(rig, P);
+}
+
+export function registerNailoongSkills(registry) {
+  // ===========================================================================
+  // M65: `nailoong_belly_laugh` (奶龙捧腹大笑 — 5-phase marquee & catch-all fallback!)
+  // ===========================================================================
+  registry.register({
+    id: 'nailoong_belly_laugh',
+    category: 'nailoong_meme',
+    zh: 'M65 奶龙捧腹大笑（憋笑鼓肚蓄势 → 仰头挺肚双手圆弧捧腹狂笑震肩 → 笑弯腰拍肚高抬脚跺地 → 余波颤笑 → 轻拭眼角笑泪平复；兼通用整活兜底动作）',
+    capabilities: ['legsAndFeet', 'armsAndWrists', 'handsAndFingers', 'spineAndPelvis', 'headAndNeck', 'gazeAndEyes'],
+    resources: ['root', 'support', 'pelvis', 'torso', 'leg.L', 'leg.R', 'foot.L', 'foot.R', 'arm.L', 'arm.R', 'hand.L', 'hand.R', 'gaze', 'head'],
+    cancelPolicy: 'recover_before_stop',
+    timeout: 8.8,
+    preconditions({ world }) {
+      return world.actor.posture === 'standing' && world.legIk.enabled
+        ? { ok: true }
+        : { ok: false, reason: 'must_be_standing' };
+    },
+    onEntry({ legIk, bodyProfile, args, state }) {
+      state.baseRoot = legIk.rootPos.clone();
+      state.baseYaw = legIk.rootYaw;
+      state.standY = bodyProfile.dimensions.standingHipY;
+      state.variant = args?.variant || 'normal';
+      state.maxArchBack = 0;
+      state.maxBendFwd = 0;
+      state.bellySlaps = 0;
+      state.wipedTear = false;
+    },
+    breakdowns: [
+      {
+        id: 'B1_puff_inhale_hold',
+        label: '中割1：迈开站稳深吸气鼓起圆肚、鼓腮憋笑蓄势',
+        nominalDur: 0.46,
+        minDur: 0.46,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, state } = ctx;
+          const k = quintic(u);
+          legIk.unlockFoot('L');
+          legIk.unlockFoot('R');
+          legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.085, 0.140, k), bell(u) * 0.022, 0.015 * k, new V3()));
+          legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.085, -0.140, k), 0, -0.01 * k, new V3()));
+          legIk.feet.L.yaw = state.baseYaw + 0.09 * k;
+          legIk.feet.R.yaw = state.baseYaw - 0.09 * k;
+
+          // Anticipation coil: puff belly forward, draw shoulders up holding back an impending burst of laughter
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
+            surgeZ: 0.045 * k,
+            bobY: -0.045 * k,
+            baseYaw: state.baseYaw,
+            torsoPitch: -0.07 * k,
+          });
+          P.shL.x += 0.11 * k;
+          P.shR.x += 0.11 * k;
+          P.head.x += 0.08 * bell(u);
+
+          // Hands rise with wide bowed elbows to frame the round belly
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.165, 0.205 * k, 0.220), {
+            d1: [-0.82, -0.12, 0.54], d2: [-0.15, 0.20, -0.96], preset: 'cheek_heart', elbowSpread: 0.90, elbowDown: -0.08, hl: 0.036,
+          });
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.165, 0.205 * k, 0.220), {
+            d1: [0.82, -0.12, 0.54], d2: [0.15, 0.20, -0.96], preset: 'cheek_heart', elbowSpread: 0.90, elbowDown: -0.08, hl: 0.036,
+          });
+          enforceTwoHandSeparation(P, 0.085);
+
+          if (state.variant === 'anomaly') {
+            applyPerformanceMood(ctx, u, { variant: 'anomaly' });
+          } else {
+            rig.setMorph('Fcl_MTH_SkinFung', 0.65 * bell(u));
+            rig.setMorph('Fcl_MTH_Fun', 0.55 * k);
+            rig.setMorph('Fcl_EYE_Fun', 0.65 * k);
+            P.expr.happy = 0.40 * k;
+          }
+        },
+        onExit({ legIk, rig }) {
+          legIk.lockFoot('L');
+          legIk.lockFoot('R');
+          rig.setMorph('Fcl_MTH_SkinFung', 0);
+        },
+      },
+      {
+        id: 'B2_throw_head_back_belly_roar',
+        label: '中割2：仰天挺肚、双肘圆张捧住肚子狂笑震肩（「哈哈哈哈哈」）',
+        nominalDur: 1.42,
+        minDur: 1.42,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, perf, state, intensity = 1 } = ctx;
+          const archEnv = anticipationDriveSettle(Math.min(1, u * 1.5), { ant: 0.05, antEnd: 0.08, peakAt: 0.62, over: 0.09 });
+          // 5.5 Hz rhythmic laugh bursts ("哈-哈-哈-哈-哈")
+          const burstPos = Math.max(0, Math.sin(u * Math.PI * 11.0));
+          const archPitch = (-0.225 * archEnv - 0.038 * burstPos) * intensity;
+          state.maxArchBack = Math.max(state.maxArchBack, Math.abs(archPitch));
+
+          const sideRock = Math.sin(u * Math.PI * 3.0);
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
+            swayX: sideRock * 0.055 * intensity,
+            surgeZ: 0.072 * archEnv, // Prominent Nailoong round-belly forward projection!
+            bobY: -0.075 - 0.026 * burstPos,
+            yawOffset: sideRock * 0.14,
+            baseYaw: state.baseYaw,
+            torsoPitch: archPitch,
+            torsoRoll: sideRock * 0.11 * intensity,
+          });
+
+          P.shL.x += (0.05 + 0.11 * burstPos) * intensity;
+          P.shR.x += (0.05 + 0.11 * burstPos) * intensity;
+
+          // Wide bowed arms cupping mid-belly (`dy = 0.225` around navel, `x = ±0.152`, `elbowSpread = 0.94`)
+          const bellyBounce = 0.024 * burstPos;
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.152, 0.222 + bellyBounce, 0.228), {
+            d1: [-0.88, -0.08, 0.45],
+            d2: [-0.18, 0.22, -0.95],
+            preset: 'open_palm',
+            elbowSpread: 0.94,
+            elbowDown: -0.12,
+            hl: 0.024,
+          });
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.152, 0.222 + bellyBounce, 0.228), {
+            d1: [0.88, -0.08, 0.45],
+            d2: [0.18, 0.22, -0.95],
+            preset: 'open_palm',
+            elbowSpread: 0.94,
+            elbowDown: -0.12,
+            hl: 0.024,
+          });
+          enforceTwoHandSeparation(P, 0.082);
+
+          // Full ecstatic roaring mouth (`Fcl_MTH_Joy` + `Fcl_MTH_A` jaw oscillation!)
+          rig.setMorph('Fcl_MTH_Joy', 0.90);
+          rig.setMorph('Fcl_MTH_A', 0.42 * burstPos);
+          rig.mouthShapes = { aa: 0.35 + 0.38 * burstPos };
+
+          if (state.variant === 'anomaly') {
+            // Horror uncanny mode: body arches back roaring with laughter, while wide unblinking eyes lock dead onto camera!
+            rig.setMorph('Momo_EYE_Wide_L', 0.58);
+            rig.setMorph('Momo_EYE_Wide_R', 0.58);
+            applyPerformanceMood(ctx, u, { variant: 'anomaly' });
+          } else {
+            // Elevate gaze target skyward so head visibly throws back in ecstatic Nailoong belly laughter!
+            const cam = perf?.env?.camPos?.() || new V3(0, 1.45, 1.55);
+            const skyLaughFocus = new V3(cam.x + sideRock * 0.18, cam.y + 0.58 * archEnv, cam.z);
+            P.gaze.copy(skyLaughFocus);
+            P.headFollow = 0.82;
+            P.head.x -= 0.16 * archEnv + 0.05 * burstPos;
+            P.head.z += sideRock * 0.13;
+            P.blink = false;
+            rig.setMorph('Fcl_EYE_Joy', 0.96);
+            rig.setMorph('Fcl_BRW_Joy', 0.85);
+            P.expr.happy = 0.85;
+          }
+        },
+      },
+      {
+        id: 'B3_double_over_slap_belly_stomp',
+        label: '中割3：笑到前俯弯腰，左手捧肚、右手大弧度连拍肚皮并高抬右脚欢乐跺地',
+        nominalDur: 1.36,
+        minDur: 1.36,
+        onEnter({ legIk }) {
+          legIk.lockFoot('L');
+          legIk.unlockFoot('R');
+        },
+        drive(ctx, u) {
+          const { world, rig, legIk, P, perf, state, intensity = 1 } = ctx;
+          const foldEnv = windowEnvelopeForSlap(u);
+          const fwdPitch = mix(-0.16, 0.31, foldEnv) * intensity;
+          state.maxBendFwd = Math.max(state.maxBendFwd, fwdPitch);
+
+          // 3 big rhythmic belly slaps + 2 clearly visible 10.5cm right-foot laugh stomps!
+          const slapWave = Math.max(0, Math.sin(u * Math.PI * 3.0));
+          const slapSnap = Math.pow(slapWave, 1.4);
+          state.bellySlaps = Math.max(state.bellySlaps, Math.min(3, Math.floor(u * 3.0) + 1));
+
+          const stompWave = u > 0.10 && u < 0.90 ? Math.max(0, Math.sin(((u - 0.10) / 0.80) * Math.PI * 2.0)) : 0;
+          const stompY = Math.pow(stompWave, 1.25) * 0.105;
+          legIk.feet.R.solePos.copy(legIk.localToWorld(-0.145, stompY, 0.075 * stompWave, new V3()));
+          legIk.feet.R.pitch = -0.22 * stompWave;
+
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
+            swayX: 0.048 * foldEnv, // Shift CoM cleanly over planted left foot during high right stomp
+            surgeZ: -0.035 * foldEnv,
+            bobY: mix(-0.075, -0.122, foldEnv) - 0.020 * slapSnap,
+            baseYaw: state.baseYaw,
+            torsoPitch: fwdPitch,
+            torsoRoll: -0.08 * foldEnv + 0.05 * slapSnap,
+          });
+
+          P.shL.x += 0.08 * slapSnap;
+          P.shR.x += 0.12 * slapSnap;
+
+          // Left hand holds belly steadily at mid-tummy height
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.135, 0.195, 0.222), {
+            d1: [-0.88, -0.10, 0.45], d2: [0, 0.18, -0.96], preset: 'open_palm', elbowSpread: 0.88, hl: 0.030,
+          });
+
+          // Right hand swings wide out (`-0.285m`) and slaps onto belly (`-0.125m`) with crisp impact!
+          const rOut = bodyLocalToWorld(world, rig, -0.285, 0.265, 0.305);
+          const rSlap = bodyLocalToWorld(world, rig, -0.125, 0.185, 0.226);
+          setSafeHandTarget(world, rig, P, 'R', rOut.lerp(rSlap, slapSnap), {
+            d1: [0.70, -0.22, 0.68],
+            d2: [0.25, 0.15, -0.95],
+            preset: 'splay_wide',
+            elbowSpread: 0.90,
+            hl: 0.020,
+          });
+          enforceTwoHandSeparation(P, 0.075);
+
+          rig.setMorph('Fcl_MTH_Joy', 0.88);
+          rig.setMorph('Fcl_MTH_A', 0.38 * slapSnap);
+          rig.mouthShapes = { aa: 0.30 + 0.36 * slapSnap };
+
+          if (state.variant === 'anomaly') {
+            applyPerformanceMood(ctx, u, { variant: 'anomaly' });
+          } else {
+            const cam = perf?.env?.camPos?.() || new V3(0, 1.45, 1.55);
+            P.gaze.set(cam.x, cam.y - 0.38 * foldEnv, cam.z);
+            P.headFollow = 0.75;
+            P.head.x += 0.08 * foldEnv + 0.06 * slapSnap;
+            P.blink = false;
+            rig.setMorph('Fcl_EYE_Joy', 0.98);
+            rig.setMorph('Fcl_BRW_Joy', 0.80);
+            P.expr.happy = 0.85;
+          }
+        },
+        onExit({ legIk, state }) {
+          legIk.feet.R.pitch = 0;
+          legIk.lockFoot('R', legIk.localToWorld(-0.140, 0, 0, new V3()));
+          legIk.feet.R.yaw = state.baseYaw - 0.09;
+        },
+      },
+      {
+        id: 'B4_aftershock_chuckle_rise',
+        label: '中割4：双手扶肚直起腰身，肩头伴随余波闷笑轻轻颤动',
+        nominalDur: 0.72,
+        minDur: 0.72,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, state } = ctx;
+          const k = quintic(u);
+          const afterChuckle = Math.max(0, Math.sin(u * Math.PI * 4.0)) * (1 - u * 0.65);
+
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
+            swayX: mix(0.048, 0, k),
+            surgeZ: mix(-0.025, 0.03, k),
+            bobY: mix(-0.11, -0.035, k) - 0.016 * afterChuckle,
+            baseYaw: state.baseYaw,
+            torsoPitch: mix(0.26, -0.04, k),
+          });
+          P.shL.x += 0.09 * afterChuckle;
+          P.shR.x += 0.09 * afterChuckle;
+
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.145, 0.20, 0.218), {
+            d1: [-0.84, -0.14, 0.50], d2: [0, 0.18, -0.96], preset: 'open_palm', elbowSpread: 0.85, hl: 0.038,
+          });
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.155, 0.205, 0.220), {
+            d1: [0.80, -0.14, 0.54], d2: [0, 0.18, -0.96], preset: 'open_palm', elbowSpread: 0.85, hl: 0.038,
+          });
+          enforceTwoHandSeparation(P, 0.078);
+
+          rig.setMorph('Fcl_MTH_Joy', mix(0.82, 0.45, k));
+          rig.setMorph('Fcl_MTH_A', 0.20 * afterChuckle);
+          rig.mouthShapes = { aa: 0.22 * afterChuckle };
+
+          if (state.variant === 'anomaly') {
+            applyPerformanceMood(ctx, u, { variant: 'anomaly' });
+          } else {
+            P.head.z += 0.13 * bell(u);
+            rig.setMorph('Fcl_EYE_Joy', mix(0.92, 0.55, k));
+            applyPerformanceMood(ctx, u, { variant: 'normal', normalSmile: 0.60 });
+            P.blink = false;
+          }
+        },
+      },
+      {
+        id: 'B5_wipe_tear_recovery_sigh',
+        label: '中割5：右手抬至右眼角轻拭笑出的眼泪，长舒一口气收步恢复',
+        nominalDur: 0.94,
+        minDur: 0.94,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, state } = ctx;
+          const wipeW = u < 0.72 ? bell(u / 0.72, 0.70) : 0;
+          const rk = u >= 0.58 ? quintic((u - 0.58) / 0.42) : 0;
+          if (wipeW > 0.65) state.wipedTear = true;
+
+          if (rk > 0) {
+            legIk.unlockFoot('L');
+            legIk.unlockFoot('R');
+            legIk.feet.L.solePos.lerp(legIk.localToWorld(0.085, 0, 0, new V3()), rk);
+            legIk.feet.R.solePos.lerp(legIk.localToWorld(-0.085, 0, 0, new V3()), rk);
+            legIk.feet.L.yaw = mix(state.baseYaw + 0.09, state.baseYaw, rk);
+            legIk.feet.R.yaw = mix(state.baseYaw - 0.09, state.baseYaw, rk);
+          }
+
+          const sigh = bell(u) * 0.055;
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
+            surgeZ: 0.03 * (1 - rk),
+            bobY: -0.035 * (1 - rk),
+            baseYaw: state.baseYaw,
+            torsoPitch: mix(-0.04, 0.03, quintic(u)) - sigh,
+          });
+          P.shL.x += sigh;
+          P.shR.x += sigh;
+
+          // Outer right eye corner tear-wipe at safe 14.8cm distance from head bone center (zero face clipping, relaxed ~128° elbow!)
+          const eyeCornerPt = rig.headWorld(new V3(-0.076, -0.006, 0.148));
+          const rBelly = bodyLocalToWorld(world, rig, -0.155, 0.205, 0.215);
+          const rNeutral = bodyLocalToWorld(world, rig, -0.195, -0.03, 0.04);
+          const rCur = u < 0.72 ? rBelly.clone().lerp(eyeCornerPt, wipeW) : rBelly.clone().lerp(rNeutral, rk);
+
+          setSafeHandTarget(world, rig, P, 'R', rCur, {
+            d1: [0.18, 0.85, -0.45],
+            d2: [0.35, 0, -0.92],
+            preset: wipeW > 0.22 ? 'knuckle_knock' : 'relaxed',
+            elbowSpread: 0.82,
+            allowFaceSurface: wipeW > 0.15,
+            hl: 0.036,
+          });
+          const lBelly = bodyLocalToWorld(world, rig, 0.145, 0.20, 0.215);
+          const lNeutral = bodyLocalToWorld(world, rig, 0.195, -0.03, 0.04);
+          setSafeHandTarget(world, rig, P, 'L', lBelly.lerp(lNeutral, quintic(u)), {
+            preset: 'relaxed', hl: 0.048,
+          });
+
+          rig.mouthShapes = null;
+          rig.setMorph('Fcl_MTH_A', 0);
+          rig.setMorph('Fcl_MTH_Joy', 0.42 * (1 - quintic(u)));
+          rig.setMorph('Fcl_BRW_Joy', 0.40 * (1 - quintic(u)));
+
+          if (state.variant === 'anomaly') {
+            rig.setMorph('Momo_EYE_Wide_L', 0.58 * (1 - rk));
+            rig.setMorph('Momo_EYE_Wide_R', 0.58 * (1 - rk));
+            applyPerformanceMood(ctx, 1 - rk, { variant: 'anomaly' });
+          } else {
+            P.head.z += 0.12 * wipeW;
+            rig.setMorph('Fcl_EYE_Joy', 0.52 * (1 - quintic(u)));
+            applyPerformanceMood(ctx, 1 - rk, { variant: 'normal', normalSmile: 0.35, shy: 0.30 });
+          }
+        },
+        onExit({ world, legIk, P, rig, state }) {
+          resetStandingClean(world, legIk, P, rig, state.baseRoot, state.baseYaw, state.standY);
+        },
+      },
+    ],
+    terminal: {
+      stabilityTicks: 2,
+      predicate: ({ state }) => state.maxArchBack >= 0.14 && state.bellySlaps >= 2 && state.wipedTear,
+      commit({ state, addEffect, emitFact }) {
+        addEffect('performed_nailoong_belly_laugh');
+        emitFact('nailoong_belly_laugh_completed', {
+          maxArchBackRad: Number(state.maxArchBack.toFixed(3)),
+          maxBendFwdRad: Number(state.maxBendFwd.toFixed(3)),
+          bellySlaps: state.bellySlaps,
+        });
+      },
+    },
+    cleanup({ world, legIk, P, rig, state }) {
+      if (state.baseRoot) resetStandingClean(world, legIk, P, rig, state.baseRoot, state.baseYaw, state.standY);
+    },
+  });
+
+  // ===========================================================================
+  // M66: `nailoong_im_nailoong_akimbo` (「我是奶龙！我才是奶龙！」标志性挺肚叉腰得意指自己)
+  // ===========================================================================
+  registry.register({
+    id: 'nailoong_im_nailoong_akimbo',
+    category: 'nailoong_meme',
+    zh: 'M66 「我是奶龙！我才是奶龙！」（跳步开立挺圆肚双手叉腰歪头得意 → 换胯反歪头竖大拇指指自己两拍顿点）',
+    capabilities: ['legsAndFeet', 'armsAndWrists', 'handsAndFingers', 'spineAndPelvis', 'headAndNeck', 'gazeAndEyes'],
+    resources: ['root', 'support', 'pelvis', 'torso', 'leg.L', 'leg.R', 'foot.L', 'foot.R', 'arm.L', 'arm.R', 'hand.L', 'hand.R', 'gaze', 'head'],
+    cancelPolicy: 'recover_before_stop',
+    timeout: 6.0,
+    preconditions({ world }) {
+      return world.actor.posture === 'standing' && world.legIk.enabled
+        ? { ok: true }
+        : { ok: false, reason: 'must_be_standing' };
+    },
+    onEntry({ legIk, bodyProfile, args, state }) {
+      state.baseRoot = legIk.rootPos.clone();
+      state.baseYaw = legIk.rootYaw;
+      state.standY = bodyProfile.dimensions.standingHipY;
+      state.variant = args?.variant || 'normal';
+      state.proudPosed = false;
+    },
+    breakdowns: [
+      {
+        id: 'B1_im_nailoong_belly_akimbo',
+        label: '中割1：「我是奶龙！」轻跳开步、挺圆肚双手叉腰扬下巴歪头',
+        nominalDur: 0.78,
+        minDur: 0.78,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, state } = ctx;
+          const snap = clamp(anticipationDriveSettle(u, { ant: 0.10, antEnd: 0.18, peakAt: 0.65, over: 0.08 }), -0.15, 1.1);
+          const stepK = quintic(Math.min(1, u * 1.6));
+          legIk.unlockFoot('L');
+          legIk.unlockFoot('R');
+          const hop = u < 0.45 ? bell(u / 0.45) * 0.036 : 0;
+          legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.085, 0.148, stepK), hop, 0.015 * stepK, new V3()));
+          legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.085, -0.148, stepK), hop, 0.015 * stepK, new V3()));
+          legIk.feet.L.yaw = state.baseYaw + 0.10 * stepK;
+          legIk.feet.R.yaw = state.baseYaw - 0.10 * stepK;
+
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
+            swayX: 0.058 * Math.max(0, snap),
+            surgeZ: 0.065 * Math.max(0, snap), // Proud Nailoong tummy puff!
+            bobY: -0.045 * stepK + hop * 0.6,
+            baseYaw: state.baseYaw,
+            torsoPitch: -0.15 * Math.max(0, snap),
+            torsoRoll: -0.09 * Math.max(0, snap),
+          });
+          P.head.x -= 0.12 * Math.max(0, snap);
+          P.head.z += 0.16 * Math.max(0, snap);
+
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.192, 0.105, 0.092), {
+            d1: [-0.45, -0.55, 0.70], d2: [0, -0.95, 0.20], preset: 'fist', elbowSpread: 0.94, hl: 0.026,
+          });
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.192, 0.105, 0.092), {
+            d1: [0.45, -0.55, 0.70], d2: [0, -0.95, 0.20], preset: 'fist', elbowSpread: 0.94, hl: 0.026,
+          });
+          if (state.variant !== 'anomaly') {
+            rig.setMorph('Fcl_MTH_Fun', 0.72 * Math.max(0, snap));
+            rig.setMorph('Fcl_EYE_Fun', 0.55 * Math.max(0, snap));
+          }
+          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.45 });
+        },
+        onExit({ legIk }) {
+          legIk.lockFoot('L');
+          legIk.lockFoot('R');
+        },
+      },
+      {
+        id: 'B2_im_the_real_nailoong_thumb',
+        label: '中割2：「我才是奶龙！」换胯反歪头，右手竖大拇指指自己连顿两拍',
+        nominalDur: 1.12,
+        minDur: 1.12,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, state } = ctx;
+          const snap = clamp(anticipationDriveSettle(Math.min(1, u * 1.55), { ant: 0.08, antEnd: 0.14, peakAt: 0.60, over: 0.08 }), 0, 1.08);
+          const doublePulse = Math.max(0, Math.sin(u * Math.PI * 3.0)) * 0.028;
+          if (snap > 0.85) state.proudPosed = true;
+
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
+            swayX: mix(0.058, -0.068, snap),
+            surgeZ: 0.065,
+            bobY: -0.048 - doublePulse,
+            baseYaw: state.baseYaw,
+            torsoPitch: -0.14 - doublePulse * 0.6,
+            torsoRoll: mix(-0.09, 0.10, snap),
+          });
+          P.head.x -= 0.12;
+          P.head.z += mix(0.16, -0.17, snap);
+
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.192, 0.105, 0.092), {
+            d1: [-0.45, -0.55, 0.70], d2: [0, -0.95, 0.20], preset: 'fist', elbowSpread: 0.94, hl: 0.030,
+          });
+          const akimboR = bodyLocalToWorld(world, rig, -0.192, 0.105, 0.092);
+          const selfPointR = bodyLocalToWorld(world, rig, -0.075, 0.33 + doublePulse, 0.248 - doublePulse * 0.6);
+          setSafeHandTarget(world, rig, P, 'R', akimboR.lerp(selfPointR, snap), {
+            d1: [0.65, 0.55, -0.45],
+            d2: [0, 0.20, -0.96],
+            preset: snap > 0.25 ? 'thumbs_up' : 'fist',
+            elbowSpread: 0.78,
+            hl: 0.024,
+          });
+          if (state.variant !== 'anomaly') {
+            rig.setMorph('Fcl_MTH_Joy', 0.68);
+            rig.setMorph('Fcl_EYE_Joy', 0.62);
+            rig.setMorph('Fcl_BRW_Fun', 0.60);
+          }
+          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.55 });
+        },
+      },
+      {
+        id: 'B3_recover_stand',
+        label: '中割3：收手合步站回自然中立位',
+        nominalDur: 0.48,
+        minDur: 0.48,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, state } = ctx;
+          const k = quintic(u);
+          legIk.unlockFoot('L');
+          legIk.unlockFoot('R');
+          legIk.feet.L.solePos.lerp(legIk.localToWorld(0.085, 0, 0, new V3()), k);
+          legIk.feet.R.solePos.lerp(legIk.localToWorld(-0.085, 0, 0, new V3()), k);
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
+            swayX: mix(-0.068, 0, k),
+            surgeZ: 0.065 * (1 - k),
+            bobY: -0.048 * (1 - k),
+            baseYaw: state.baseYaw,
+            torsoPitch: mix(-0.14, 0.03, k),
+          });
+          setSafeHandTarget(world, rig, P, 'L', P.L.pos.clone().lerp(bodyLocalToWorld(world, rig, 0.195, -0.03, 0.04), k), { preset: 'relaxed', hl: 0.045 });
+          setSafeHandTarget(world, rig, P, 'R', P.R.pos.clone().lerp(bodyLocalToWorld(world, rig, -0.195, -0.03, 0.04), k), { preset: 'relaxed', hl: 0.045 });
+          clearNailoongMorphs(rig, P);
+          applyPerformanceMood(ctx, 1 - u, { variant: state.variant, normalSmile: 0.24 });
+        },
+        onExit({ world, legIk, P, rig, state }) {
+          resetStandingClean(world, legIk, P, rig, state.baseRoot, state.baseYaw, state.standY);
+        },
+      },
+    ],
+    terminal: {
+      stabilityTicks: 2,
+      predicate: ({ state }) => state.proudPosed,
+      commit({ addEffect, emitFact }) {
+        addEffect('performed_nailoong_im_nailoong');
+        emitFact('nailoong_im_nailoong_completed');
+      },
+    },
+    cleanup({ world, legIk, P, rig, state }) {
+      if (state.baseRoot) resetStandingClean(world, legIk, P, rig, state.baseRoot, state.baseYaw, state.standY);
+    },
+  });
+
+  // ===========================================================================
+  // M67: `nailoong_starlight_butt_wiggle` (「今夜星光闪闪」奶龙扭屁股摇摆舞)
+  // ===========================================================================
+  registry.register({
+    id: 'nailoong_starlight_butt_wiggle',
+    category: 'nailoong_meme',
+    zh: 'M67 「今夜星光闪闪」奶龙扭屁股舞（半侧身回头看镜头 + 胸前举小短爪 + 卡点8字高频扭胯摇臀）',
+    capabilities: ['legsAndFeet', 'armsAndWrists', 'handsAndFingers', 'spineAndPelvis', 'headAndNeck', 'gazeAndEyes'],
+    resources: ['root', 'support', 'pelvis', 'torso', 'leg.L', 'leg.R', 'foot.L', 'foot.R', 'arm.L', 'arm.R', 'hand.L', 'hand.R', 'gaze', 'head'],
+    cancelPolicy: 'recover_before_stop',
+    timeout: 6.2,
+    preconditions({ world }) {
+      return world.actor.posture === 'standing' && world.legIk.enabled
+        ? { ok: true }
+        : { ok: false, reason: 'must_be_standing' };
+    },
+    onEntry({ legIk, bodyProfile, args, state }) {
+      state.baseRoot = legIk.rootPos.clone();
+      state.baseYaw = legIk.rootYaw;
+      state.standY = bodyProfile.dimensions.standingHipY;
+      state.variant = args?.variant || 'normal';
+      state.maxHipWiggle = 0;
+    },
+    breakdowns: [
+      {
+        id: 'B1_quarter_turn_dino_paws',
+        label: '中割1：半侧身42°微蹲、举起奶龙小短爪并回头望向镜头',
+        nominalDur: 0.46,
+        minDur: 0.46,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, state } = ctx;
+          const k = quintic(u);
+          legIk.unlockFoot('L');
+          legIk.unlockFoot('R');
+          legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.085, 0.140, k), bell(u) * 0.02, 0, new V3()));
+          legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.085, -0.140, k), 0, 0, new V3()));
+
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
+            bobY: -0.065 * k,
+            yawOffset: 0.45 * k,
+            baseYaw: state.baseYaw,
+            torsoPitch: 0.12 * k,
+            torsoYaw: -0.24 * k,
+          });
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.20, 0.25 * k, 0.195), {
+            d1: [0, 0.65, 0.72], d2: [0, -0.75, 0.65], preset: 'cat_paw', elbowSpread: 0.48, hl: 0.035,
+          });
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.20, 0.25 * k, 0.195), {
+            d1: [0, 0.65, 0.72], d2: [0, -0.75, 0.65], preset: 'cat_paw', elbowSpread: 0.48, hl: 0.035,
+          });
+          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.40, shy: 0.25 });
+        },
+        onExit({ legIk }) {
+          legIk.lockFoot('L');
+          legIk.lockFoot('R');
+        },
+      },
+      {
+        id: 'B2_starlight_hip_pendulum_wiggle',
+        label: '中割2：「今夜星光闪闪」卡点左右大幅扭臀摆胯 + 小短爪交替上下弹动',
+        nominalDur: 1.76,
+        minDur: 1.76,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, state, intensity = 1 } = ctx;
+          const groove = beatSnapWave(u * Math.PI * 6.0, 1.75);
+          const hipSway = 0.098 * groove * intensity;
+          state.maxHipWiggle = Math.max(state.maxHipWiggle, Math.abs(hipSway));
+
+          legIk.feet.L.toePitch = Math.max(0, -groove) * 0.24;
+          legIk.feet.R.toePitch = Math.max(0, groove) * 0.24;
+
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
+            swayX: hipSway,
+            bobY: -0.075 + 0.026 * Math.abs(groove),
+            yawOffset: 0.45 - 0.14 * groove,
+            baseYaw: state.baseYaw,
+            torsoPitch: 0.13,
+            torsoYaw: -0.24 + 0.15 * groove,
+            torsoRoll: -0.22 * groove * intensity,
+          });
+
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.205, 0.255 + 0.046 * groove, 0.195 - 0.025 * groove), {
+            d1: [0.15 * groove, 0.62, 0.75], d2: [0, -0.78, 0.60], preset: 'cat_paw', elbowSpread: 0.50, hl: 0.025,
+          });
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.205, 0.255 - 0.046 * groove, 0.195 + 0.025 * groove), {
+            d1: [0.15 * groove, 0.62, 0.75], d2: [0, -0.78, 0.60], preset: 'cat_paw', elbowSpread: 0.50, hl: 0.025,
+          });
+          P.head.z += 0.09 * groove;
+          if (state.variant !== 'anomaly') {
+            rig.setMorph('Fcl_MTH_Fun', 0.62);
+            rig.setMorph('Fcl_EYE_Fun', 0.52);
+          }
+          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.48, shy: 0.35 });
+        },
+      },
+      {
+        id: 'B3_turn_front_settle',
+        label: '中割3：转回正面收步恢复平实站姿',
+        nominalDur: 0.46,
+        minDur: 0.46,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, state } = ctx;
+          const k = quintic(u);
+          legIk.feet.L.toePitch = 0;
+          legIk.feet.R.toePitch = 0;
+          legIk.unlockFoot('L');
+          legIk.unlockFoot('R');
+          legIk.feet.L.solePos.lerp(legIk.localToWorld(0.085, 0, 0, new V3()), k);
+          legIk.feet.R.solePos.lerp(legIk.localToWorld(-0.085, 0, 0, new V3()), k);
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
+            bobY: -0.065 * (1 - k),
+            yawOffset: 0.45 * (1 - k),
+            baseYaw: state.baseYaw,
+          });
+          setSafeHandTarget(world, rig, P, 'L', P.L.pos.clone().lerp(bodyLocalToWorld(world, rig, 0.195, -0.03, 0.04), k), { preset: 'relaxed', hl: 0.045 });
+          setSafeHandTarget(world, rig, P, 'R', P.R.pos.clone().lerp(bodyLocalToWorld(world, rig, -0.195, -0.03, 0.04), k), { preset: 'relaxed', hl: 0.045 });
+          clearNailoongMorphs(rig, P);
+          applyPerformanceMood(ctx, 1 - u, { variant: state.variant, normalSmile: 0.24 });
+        },
+        onExit({ world, legIk, P, rig, state }) {
+          resetStandingClean(world, legIk, P, rig, state.baseRoot, state.baseYaw, state.standY);
+        },
+      },
+    ],
+    terminal: {
+      stabilityTicks: 2,
+      predicate: ({ state }) => state.maxHipWiggle >= 0.065,
+      commit({ state, addEffect, emitFact }) {
+        addEffect('performed_nailoong_butt_wiggle');
+        emitFact('nailoong_butt_wiggle_completed', { maxHipWiggleM: Number(state.maxHipWiggle.toFixed(3)) });
+      },
+    },
+    cleanup({ world, legIk, P, rig, state }) {
+      if (state.baseRoot) resetStandingClean(world, legIk, P, rig, state.baseRoot, state.baseYaw, state.standY);
+    },
+  });
+
+  // ===========================================================================
+  // M68: `nailoong_pout_poke_fingers` (奶龙委屈巴巴鼓腮对手指 — 坐姿高频 Pose)
+  // ===========================================================================
+  registry.register({
+    id: 'nailoong_pout_poke_fingers',
+    category: 'nailoong_meme',
+    zh: 'M68 奶龙委屈巴巴对手指（缩肩歪头抬眼偷瞄 + 鼓圆腮帮撇嘴 + 双食指在胸前轻轻对戳四下）',
+    capabilities: ['armsAndWrists', 'handsAndFingers', 'spineAndPelvis', 'headAndNeck', 'gazeAndEyes'],
+    resources: ['torso', 'head', 'gaze', 'arm.L', 'arm.R', 'hand.L', 'hand.R'],
+    cancelPolicy: 'immediate_safe',
+    timeout: 5.0,
+    onEntry({ P, args, state }) {
+      state.startL = P.L.pos.clone();
+      state.startR = P.R.pos.clone();
+      state.startLean = P.lean.clone();
+      state.variant = args?.variant || 'normal';
+      state.pokes = 0;
+    },
+    breakdowns: [
+      {
+        id: 'B1_pout_hunch_and_poke_index_tips',
+        label: '中割1：委屈缩肩鼓腮，双食指在胸前清晰对点并小幅摇晃身子',
+        nominalDur: 1.88,
+        minDur: 1.88,
+        drive(ctx, u) {
+          const { world, rig, P, perf, state } = ctx;
+          const w = u < 0.20 ? quintic(u / 0.20) : u > 0.82 ? quintic((1 - u) / 0.18) : 1;
+          const activeU = clamp((u - 0.18) / 0.64, 0, 1);
+          const pokeGap = 0.024 * Math.abs(Math.sin(activeU * Math.PI * 4.0));
+          state.pokes = Math.max(state.pokes, Math.round(activeU * 4));
+
+          const shySway = Math.sin(u * Math.PI * 3.0) * 0.05 * w;
+          P.lean.x = state.startLean.x + 0.04 * w;
+          P.lean.z = state.startLean.z + shySway;
+          P.shL.x += 0.12 * w;
+          P.shR.x += 0.12 * w;
+          // Direct pitiful upward gaze at camera + hunched shoulders & tilted head so puffed cheeks read 100% unobstructed!
+          const camPt = perf?.env?.camPos?.() || new V3(0, 1.45, 1.55);
+          P.gaze.copy(camPt);
+          P.headFollow = 0.80;
+          P.head.x -= 0.05 * w;
+          P.head.z += 0.14 * w - shySway * 0.9;
+          rig.eyeOv = camPt.clone().add(new V3(0, 0.08 * w, 0));
+
+          const tipL = bodyLocalToWorld(world, rig, 0.036 + pokeGap, 0.325, 0.275);
+          const tipR = bodyLocalToWorld(world, rig, -0.036 - pokeGap, 0.325, 0.275);
+          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(tipL, w), {
+            d1: [-0.94, 0.20, 0.26],
+            d2: [0, -0.45, -0.88],
+            preset: w > 0.2 ? 'num_1' : 'relaxed',
+            elbowSpread: 0.48,
+            deskClearance: 0.095,
+            hl: 0.026,
+          });
+          setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(tipR, w), {
+            d1: [0.94, 0.20, 0.26],
+            d2: [0, -0.45, -0.88],
+            preset: w > 0.2 ? 'num_1' : 'relaxed',
+            elbowSpread: 0.48,
+            deskClearance: 0.095,
+            hl: 0.026,
+          });
+          if (w > 0.2) enforceTwoHandSeparation(P, 0.052);
+
+          if (state.variant === 'anomaly') {
+            applyPerformanceMood(ctx, u, { variant: 'anomaly' });
+          } else {
+            rig.setMorph('Fcl_MTH_SkinFung', 0.60 * w);
+            rig.setMorph('Fcl_MTH_U', 0.42 * w);
+            rig.setMorph('Fcl_MTH_Down', 0.32 * w);
+            rig.setMorph('Fcl_EYE_Sorrow', 0.65 * w);
+            rig.setMorph('Fcl_BRW_Sorrow', 0.72 * w);
+          }
+        },
+        onExit({ rig, P }) {
+          clearNailoongMorphs(rig, P);
+        },
+      },
+    ],
+    terminal: {
+      stabilityTicks: 1,
+      predicate: ({ state }) => state.pokes >= 3,
+      commit({ state, addEffect, emitFact }) {
+        addEffect('performed_nailoong_pout_poke');
+        emitFact('nailoong_pout_poke_completed', { pokes: state.pokes });
+      },
+    },
+    cleanup({ rig, P }) {
+      clearNailoongMorphs(rig, P);
+    },
+  });
+
+  // ===========================================================================
+  // M69: `nailoong_fire_breath_roar` (奶龙奶凶鼓腮亮爪喷火「嗷呜」)
+  // ===========================================================================
+  registry.register({
+    id: 'nailoong_fire_breath_roar',
+    category: 'nailoong_meme',
+    zh: 'M69 奶龙奶凶亮爪喷火（后仰鼓圆腮帮蓄火 → 向前小扑高举双龙爪露小虎牙张嘴「嗷呜」左右扫射喷火 → 得意收势）',
+    capabilities: ['legsAndFeet', 'armsAndWrists', 'handsAndFingers', 'spineAndPelvis', 'headAndNeck', 'gazeAndEyes'],
+    resources: ['root', 'support', 'pelvis', 'torso', 'leg.L', 'leg.R', 'foot.L', 'foot.R', 'arm.L', 'arm.R', 'hand.L', 'hand.R', 'gaze', 'head'],
+    cancelPolicy: 'recover_before_stop',
+    timeout: 6.0,
+    preconditions({ world }) {
+      return world.actor.posture === 'standing' && world.legIk.enabled
+        ? { ok: true }
+        : { ok: false, reason: 'must_be_standing' };
+    },
+    onEntry({ legIk, bodyProfile, args, state }) {
+      state.baseRoot = legIk.rootPos.clone();
+      state.baseYaw = legIk.rootYaw;
+      state.standY = bodyProfile.dimensions.standingHipY;
+      state.variant = args?.variant || 'normal';
+      state.roared = false;
+    },
+    breakdowns: [
+      {
+        id: 'B1_inhale_puff_cheeks_coil',
+        label: '中割1：后缩微蹲深吸气鼓圆腮帮蓄火，小爪收拢胸前',
+        nominalDur: 0.54,
+        minDur: 0.54,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, state } = ctx;
+          const k = quintic(u);
+          legIk.unlockFoot('L');
+          legIk.unlockFoot('R');
+          legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.085, 0.135, k), 0, 0.04 * k, new V3()));
+          legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.085, -0.135, k), 0, -0.04 * k, new V3()));
+
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
+            surgeZ: -0.052 * k,
+            bobY: -0.065 * k,
+            baseYaw: state.baseYaw,
+            torsoPitch: -0.12 * k,
+          });
+          P.shL.x += 0.10 * k;
+          P.shR.x += 0.10 * k;
+          rig.setMorph('Fcl_MTH_SkinFung', 0.72 * k);
+          rig.setMorph('Fcl_MTH_U', 0.50 * k);
+
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.165, 0.32 * k, 0.20), {
+            d1: [0, 0.85, 0.45], d2: [0, -0.2, 0.95], preset: 'cat_paw', elbowSpread: 0.58, hl: 0.035,
+          });
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.165, 0.32 * k, 0.20), {
+            d1: [0, 0.85, 0.45], d2: [0, -0.2, 0.95], preset: 'cat_paw', elbowSpread: 0.58, hl: 0.035,
+          });
+          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.15 });
+        },
+        onExit({ legIk, rig }) {
+          legIk.lockFoot('L');
+          legIk.lockFoot('R');
+          rig.setMorph('Fcl_MTH_SkinFung', 0);
+          rig.setMorph('Fcl_MTH_U', 0);
+        },
+      },
+      {
+        id: 'B2_pounce_claws_fire_breath_sweep',
+        label: '中割2：向前奶凶一扑高举双龙爪，露小虎牙张大嘴左右扫射「喷火」',
+        nominalDur: 1.12,
+        minDur: 1.12,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, state } = ctx;
+          const pounce = clamp(anticipationDriveSettle(Math.min(1, u * 1.7), { ant: 0.05, antEnd: 0.10, peakAt: 0.58, over: 0.09 }), 0, 1.1);
+          if (pounce > 0.85) state.roared = true;
+          const fireSweep = u > 0.20 ? Math.sin(((u - 0.20) / 0.80) * Math.PI * 2.0) * 0.20 : 0;
+
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
+            surgeZ: mix(-0.052, 0.082, pounce),
+            bobY: -0.070,
+            baseYaw: state.baseYaw,
+            torsoPitch: mix(-0.12, 0.18, pounce),
+            torsoYaw: fireSweep * 0.70,
+          });
+          P.head.y += fireSweep;
+          P.head.x -= 0.09 * pounce;
+
+          // High fierce-cute curved dragon claws beside ears/cheeks (>= 22cm from skull center!)
+          const clawShake = Math.sin(u * Math.PI * 10) * 0.016;
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.245, 0.465 + clawShake, 0.245), {
+            d1: [0.15, 0.90, 0.38],
+            d2: [-0.20, -0.15, 0.96],
+            preset: 'cat_paw',
+            elbowSpread: 0.86,
+            hl: 0.022,
+          });
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.245, 0.465 - clawShake, 0.245), {
+            d1: [-0.15, 0.90, 0.38],
+            d2: [0.20, -0.15, 0.96],
+            preset: 'cat_paw',
+            elbowSpread: 0.86,
+            hl: 0.022,
+          });
+
+          rig.setMorph('Fcl_MTH_A', 0.75 * pounce);
+          rig.setMorph('Fcl_MTH_Large', 0.45 * pounce);
+          rig.setMorph('Fcl_HA_Fung1', 0.80 * pounce);
+          rig.mouthShapes = { aa: 0.62 * pounce };
+          if (state.variant !== 'anomaly') {
+            rig.setMorph('Fcl_BRW_Fun', 0.65 * pounce);
+          }
+          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.32 });
+        },
+      },
+      {
+        id: 'B3_smug_close_recover',
+        label: '中割3：合嘴得意扬头收爪站正',
+        nominalDur: 0.50,
+        minDur: 0.50,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, state } = ctx;
+          const k = quintic(u);
+          legIk.unlockFoot('L');
+          legIk.unlockFoot('R');
+          legIk.feet.L.solePos.lerp(legIk.localToWorld(0.085, 0, 0, new V3()), k);
+          legIk.feet.R.solePos.lerp(legIk.localToWorld(-0.085, 0, 0, new V3()), k);
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
+            surgeZ: 0.082 * (1 - k),
+            bobY: -0.070 * (1 - k),
+            baseYaw: state.baseYaw,
+            torsoPitch: mix(0.18, 0.03, k),
+          });
+          setSafeHandTarget(world, rig, P, 'L', P.L.pos.clone().lerp(bodyLocalToWorld(world, rig, 0.195, -0.03, 0.04), k), { preset: 'relaxed', hl: 0.045 });
+          setSafeHandTarget(world, rig, P, 'R', P.R.pos.clone().lerp(bodyLocalToWorld(world, rig, -0.195, -0.03, 0.04), k), { preset: 'relaxed', hl: 0.045 });
+          clearNailoongMorphs(rig, P);
+          applyPerformanceMood(ctx, 1 - u, { variant: state.variant, normalSmile: 0.28 });
+        },
+        onExit({ world, legIk, P, rig, state }) {
+          resetStandingClean(world, legIk, P, rig, state.baseRoot, state.baseYaw, state.standY);
+        },
+      },
+    ],
+    terminal: {
+      stabilityTicks: 2,
+      predicate: ({ state }) => state.roared,
+      commit({ addEffect, emitFact }) {
+        addEffect('performed_nailoong_fire_roar');
+        emitFact('nailoong_fire_roar_completed');
+      },
+    },
+    cleanup({ world, legIk, P, rig, state }) {
+      if (state.baseRoot) resetStandingClean(world, legIk, P, rig, state.baseRoot, state.baseYaw, state.standY);
+    },
+  });
+
+  // ===========================================================================
+  // M70: `nailoong_pat_tummy_greedy` (奶龙吃饱摸圆肚拍肚皮 + 打小饱嗝 — 坐姿高频 Pose)
+  // ===========================================================================
+  registry.register({
+    id: 'nailoong_pat_tummy_greedy',
+    category: 'nailoong_meme',
+    zh: 'M70 奶龙摸圆肚拍肚皮（惬意后靠椅背、双掌画圈揉肚轻拍 → 突然打个小饱嗝抬手轻掩嘴角害羞笑）',
+    capabilities: ['armsAndWrists', 'handsAndFingers', 'spineAndPelvis', 'headAndNeck', 'gazeAndEyes'],
+    resources: ['torso', 'head', 'gaze', 'arm.L', 'arm.R', 'hand.L', 'hand.R'],
+    cancelPolicy: 'immediate_safe',
+    timeout: 5.5,
+    onEntry({ P, args, state }) {
+      state.startL = P.L.pos.clone();
+      state.startR = P.R.pos.clone();
+      state.startLean = P.lean.clone();
+      state.variant = args?.variant || 'normal';
+      state.pattedTummy = false;
+      state.hiccuped = false;
+    },
+    breakdowns: [
+      {
+        id: 'B1_lean_back_rub_and_pat_tummy',
+        label: '中割1：满足地微靠椅背，双手在腹前画圈揉肚皮轻拍两下',
+        nominalDur: 1.35,
+        minDur: 1.35,
+        drive(ctx, u) {
+          const { world, rig, P, state } = ctx;
+          const w = u < 0.22 ? quintic(u / 0.22) : 1;
+          if (w > 0.85) state.pattedTummy = true;
+
+          P.lean.x = state.startLean.x - 0.12 * w;
+          P.head.z += 0.12 * Math.sin(u * Math.PI * 2.0) * w;
+
+          const ang = u * Math.PI * 6.0;
+          const patZ = 0.020 * Math.max(0, Math.sin(ang));
+          const tummyL = bodyLocalToWorld(world, rig, 0.118 + 0.020 * Math.cos(ang), 0.245 + 0.024 * Math.sin(ang), 0.242 - patZ);
+          const tummyR = bodyLocalToWorld(world, rig, -0.118 - 0.020 * Math.cos(ang), 0.245 - 0.024 * Math.sin(ang), 0.242 - patZ);
+
+          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(tummyL, w), {
+            d1: [-0.85, -0.12, 0.45],
+            d2: [0, 0.12, -0.98],
+            preset: 'open_palm',
+            elbowSpread: 0.78,
+            deskClearance: 0.075,
+            hl: 0.030,
+          });
+          setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(tummyR, w), {
+            d1: [0.85, -0.12, 0.45],
+            d2: [0, 0.12, -0.98],
+            preset: 'open_palm',
+            elbowSpread: 0.78,
+            deskClearance: 0.075,
+            hl: 0.030,
+          });
+          if (w > 0.25) enforceTwoHandSeparation(P, 0.068);
+
+          if (state.variant === 'anomaly') {
+            applyPerformanceMood(ctx, u, { variant: 'anomaly' });
+          } else {
+            rig.setMorph('Fcl_EYE_Joy', 0.82 * w);
+            rig.setMorph('Fcl_MTH_Fun', 0.65 * w);
+            applyPerformanceMood(ctx, u, { variant: 'normal', normalSmile: 0.45 });
+          }
+        },
+      },
+      {
+        id: 'B2_tiny_hiccup_polite_cover_mouth',
+        label: '中割2：打了个小饱嗝肩头轻颤，右手轻掩嘴前害羞一笑后放回桌面',
+        nominalDur: 0.92,
+        minDur: 0.92,
+        drive(ctx, u) {
+          const { world, rig, P, state } = ctx;
+          const hicPop = u < 0.34 ? bell(u / 0.34) : 0;
+          const coverW = u >= 0.14 && u < 0.76 ? bell((u - 0.14) / 0.62, 0.75) : 0;
+          const retK = u >= 0.72 ? quintic((u - 0.72) / 0.28) : 0;
+          if (hicPop > 0.65) state.hiccuped = true;
+
+          P.lean.x = mix(state.startLean.x - 0.12, state.startLean.x, retK) - 0.03 * hicPop;
+          P.shL.x += 0.11 * hicPop;
+          P.shR.x += 0.11 * hicPop;
+          P.head.x -= 0.08 * hicPop;
+
+          const lipCover = rig.headWorld(new V3(-0.022, -0.036, 0.152));
+          const tummyR = bodyLocalToWorld(world, rig, -0.118, 0.245, 0.242);
+          const curR = tummyR.lerp(lipCover, coverW).lerp(state.startR, retK);
+
+          setSafeHandTarget(world, rig, P, 'R', curR, {
+            d1: [0.20, 0.88, 0.40],
+            d2: [0.15, 0.05, -0.98],
+            preset: retK > 0.4 ? 'relaxed' : 'martial_palm',
+            elbowSpread: 0.58,
+            allowFaceSurface: coverW > 0.15,
+            deskClearance: 0.060,
+            hl: 0.030,
+          });
+          const tummyL = bodyLocalToWorld(world, rig, 0.118, 0.245, 0.242);
+          setSafeHandTarget(world, rig, P, 'L', tummyL.lerp(state.startL, quintic(u)), {
+            preset: 'relaxed', deskClearance: 0.048, hl: 0.045,
+          });
+
+          rig.setMorph('Fcl_EYE_Joy', 0.45 * (1 - retK));
+          rig.setMorph('Fcl_MTH_Fun', 0);
+          rig.setMorph('Fcl_MTH_U', 0.45 * hicPop);
+          if (state.variant === 'anomaly') {
+            applyPerformanceMood(ctx, 1 - retK, { variant: 'anomaly' });
+          } else {
+            applyPerformanceMood(ctx, 1 - retK, { variant: 'normal', normalSmile: 0.35, shy: 0.52 });
+          }
+        },
+        onExit({ rig, P }) {
+          clearNailoongMorphs(rig, P);
+        },
+      },
+    ],
+    terminal: {
+      stabilityTicks: 1,
+      predicate: ({ state }) => state.pattedTummy && state.hiccuped,
+      commit({ addEffect, emitFact }) {
+        addEffect('performed_nailoong_pat_tummy');
+        emitFact('nailoong_pat_tummy_completed');
+      },
+    },
+    cleanup({ rig, P }) {
+      clearNailoongMorphs(rig, P);
+    },
+  });
+}
+
+function windowEnvelopeForSlap(u) {
+  if (u < 0.22) return quintic(u / 0.22);
+  if (u > 0.84) return mix(1, 0.85, quintic((u - 0.84) / 0.16));
+  return 1;
+}
