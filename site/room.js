@@ -1324,33 +1324,41 @@ export function buildRoom(desk) {
       );
 
       if (mode === 'tutorial') {
-        const label = String(rawText || '动作示范').slice(0, 22);
+        const parts = String(rawText || '动作示范').split('|');
+        const label = (parts[0] || '动作示范').slice(0, 20);
+        const steps = parts.slice(1).filter(Boolean);
         c.fillStyle = '#121a2a';
-        c.fillRect(18, 42, W - 36, 236);
+        c.fillRect(18, 42, W - 36, 242);
         c.strokeStyle = 'rgba(96, 165, 250, 0.45)';
         c.lineWidth = 1.5;
-        c.strokeRect(18, 42, W - 36, 236);
-        // Simple pose skeleton reference diagram on right half
+        c.strokeRect(18, 42, W - 36, 242);
+        // Pose skeleton diagram on right side
         c.strokeStyle = '#93c5fd';
         c.lineWidth = 3.2;
         c.beginPath();
-        c.arc(385, 92, 16, 0, Math.PI * 2);
-        c.moveTo(385, 108); c.lineTo(385, 174);
-        c.moveTo(385, 126); c.lineTo(348, 104);
-        c.moveTo(385, 126); c.lineTo(426, 142);
-        c.moveTo(385, 174); c.lineTo(358, 228);
-        c.moveTo(385, 174); c.lineTo(416, 224);
+        c.arc(405, 92, 15, 0, Math.PI * 2);
+        c.moveTo(405, 107); c.lineTo(405, 172);
+        c.moveTo(405, 125); c.lineTo(368, 102);
+        c.moveTo(405, 125); c.lineTo(444, 140);
+        c.moveTo(405, 172); c.lineTo(378, 226);
+        c.moveTo(405, 172); c.lineTo(434, 222);
         c.stroke();
         c.fillStyle = '#e2e8f0';
-        c.font = '700 21px sans-serif';
-        c.fillText(label, 34, 98);
-        c.fillStyle = '#94a3b8';
-        c.font = '14px sans-serif';
-        c.fillText('节拍分解：预备 → 发力 → 收势', 34, 136);
-        c.fillStyle = '#1e293b';
-        c.fillRect(34, 214, 240, 10);
+        c.font = '700 19px sans-serif';
+        c.fillText(label, 32, 76);
+        const dispSteps = steps.length > 0 ? steps.slice(0, 4) : ['① 预备蓄势', '② 核心发力', '③ 缓冲收势'];
+        dispSteps.forEach((st, idx) => {
+          c.fillStyle = idx === 0 ? '#38bdf8' : '#94a3b8';
+          c.font = idx === 0 ? '700 13px sans-serif' : '13px sans-serif';
+          c.fillText(String(st).slice(0, 22), 32, 108 + idx * 26);
+        });
         c.fillStyle = '#38bdf8';
-        c.fillRect(34, 214, 156, 10);
+        c.font = '600 11px monospace';
+        c.fillText('5-CH PARALLEL: LEGS || TORSO || L-ARM || R-ARM || GAZE', 32, 236);
+        c.fillStyle = '#1e293b';
+        c.fillRect(32, 252, 260, 8);
+        c.fillStyle = '#38bdf8';
+        c.fillRect(32, 252, 185, 8);
       } else if (mode === 'flash_text') {
         const snippet = String(rawText || '我知道你在复制什么').slice(0, 36);
         c.fillStyle = 'rgba(218, 72, 68, 0.14)';

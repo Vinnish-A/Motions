@@ -118,7 +118,7 @@ def main():
             };
         }""")
         assert init_info["model"] == "momo", f"Expected momo-aloof.vrm, got {init_info['model']}"
-        assert init_info["catalogLen"] == 70, f"Expected 70 specs, got {init_info['catalogLen']}"
+        assert init_info["catalogLen"] == 84, f"Expected 84 specs, got {init_info['catalogLen']}"
         print(f"Loaded latest model `momo-aloof.vrm` with {init_info['catalogLen']} requested action specs.\n")
 
         specs = init_info["specs"]
@@ -162,6 +162,7 @@ def main():
                 let obstacleClipFrames = 0;
                 let sawStanding = false;
                 let skillTicks = 0;
+                let maxParallelTracks = 0;
                 const skillSpeeds = [];
                 let prevL = null, prevR = null, prevHead = null;
 
@@ -229,8 +230,15 @@ def main():
                     const tr = window.motionLab.trace(h.id);
                     const nodes = tr?.nodes || [];
                     const learnRunning = nodes.some((n) => n.skillId === 'watch_monitor_learn' && n.state === 'running');
-                    const mainNode = nodes.find((n) => n.skillId === specObj.skillId);
-                    const mainRunning = mainNode && mainNode.state === 'running';
+                    const runningMainNodes = nodes.filter((n) =>
+                        n.state === 'running' && (
+                            n.skillId === specObj.skillId ||
+                            (n.skillId && n.skillId.startsWith('chan_')) ||
+                            (n.skillId && n.skillId.startsWith('bboy_'))
+                        )
+                    );
+                    const mainRunning = runningMainNodes.length > 0;
+                    maxParallelTracks = Math.max(maxParallelTracks, runningMainNodes.length);
 
                     if (learnRunning && !capturedLearn && tickCount > 24) {
                         capturedLearn = true;
@@ -309,6 +317,7 @@ def main():
                     deskClipFrames,
                     obstacleClipFrames,
                     sawStanding,
+                    maxParallelTracks,
                     meanSpd,
                     peakSpd,
                     speedRatio,
@@ -361,6 +370,10 @@ def main():
                     reasons.append(f"wristKink={audit['maxWristSwingDeg']:.1f}deg")
                 if audit["speedRatio"] < 1.18 and spec["skillId"] != "fallback_cold_stare_refuse":
                     reasons.append(f"flatLinearCadence(ratio={audit['speedRatio']:.2f})")
+                if spec.get("parallelBreakdowns"):
+                    expected_tracks = 2 if "power_core" in str(spec["parallelBreakdowns"][0]) else 5
+                    if audit.get("maxParallelTracks", 0) < expected_tracks:
+                        reasons.append(f"parallelTracks={audit.get('maxParallelTracks')}<{expected_tracks}")
 
             ok = len(reasons) == 0
             rec = {
@@ -425,6 +438,56 @@ def main():
         }""")
         assert fb_chk["ok"] and fb_chk["valid"] and fb_chk["ranBellyLaugh"] and fb_chk["posture"] == "seated", fb_chk
         print(f"  [PASS] MogentsBridge -> Unknown action fallback to `m65_nailoong_belly_laugh` verified: {fb_chk}")
+
+        # Verify dynamic Small-Model Breakdown Decomposition (`decomposed_action` -> watch side screen -> 5-channel parallel execution)!
+        slm_chk = page.evaluate("""async () => {
+            window.motionLab.loadFixture('study_room', { seed: 42 });
+            const res = window.motionLab.applyMogentsTurn({
+                motions_v2_plan: {
+                    eye_state: 'daily',
+                    decomposed_action: {
+                        id: 'slm_custom_combo_01',
+                        title: '小模型实时拆解：锁舞绕腕接新疆移颈比耶',
+                        leave_chair: true,
+                        learn_first: true,
+                        breakdowns: [
+                            {
+                                id: 'B1',
+                                label: '① 摇滚步蓄势+双腕绕环',
+                                duration: 0.72,
+                                channels: { lower_body: 'cross_toprock', torso_core: 'upright_groove', arm_left: 'twirl_roll', arm_right: 'twirl_roll', head_gaze: 'joy_groove_nod' },
+                            },
+                            {
+                                id: 'B2',
+                                label: '② 锁肩移颈+左比耶右指镜头',
+                                duration: 0.95,
+                                channels: { lower_body: 'wide_funk_step', torso_core: 'level_shoulders_iso', arm_left: 'peace_v', arm_right: 'point_camera', head_gaze: 'neck_slide_iso' },
+                            },
+                        ],
+                    },
+                },
+            });
+            let peakParallel = 0;
+            for (let t = 0; t < 1600; t += 10) {
+                window.motionLab.step(10, { render: false });
+                const tr = window.motionLab.trace(res.planRunId);
+                const activeCh = (tr?.nodes || []).filter((n) => n.state === 'running' && n.skillId && n.skillId.startsWith('chan_')).length;
+                peakParallel = Math.max(peakParallel, activeCh);
+                if (tr?.status === 'succeeded') break;
+            }
+            const st = window.motionLab.state();
+            const trFinal = window.motionLab.trace(res.planRunId);
+            return {
+                ok: res.ok,
+                valid: res.planValid,
+                status: trFinal?.status,
+                peakParallel,
+                posture: st.observed.actorPosture,
+                heldR: st.observed.held.R,
+            };
+        }""")
+        assert slm_chk["ok"] and slm_chk["valid"] and slm_chk["status"] == "succeeded" and slm_chk["peakParallel"] == 5 and slm_chk["posture"] == "seated", slm_chk
+        print(f"  [PASS] MogentsBridge -> Small-Model 5-Channel Parallel Breakdown Decomposition verified: {slm_chk}")
 
         # Build 8 visual contact sheets (8 motions per sheet)
         sheet_paths = []
