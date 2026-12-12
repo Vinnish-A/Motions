@@ -30,6 +30,11 @@ export const MODEL_VARIANTS = {
     label: '寞寞精修正式版 (momo-aloof.vrm)',
     url: new URL('./models/momo-aloof.vrm', import.meta.url).href,
   },
+  wraith: {
+    id: 'wraith',
+    label: '中式白衣女鬼终局版 (momo-wraith.vrm)',
+    url: new URL('./models/momo-wraith.vrm', import.meta.url).href,
+  },
   baseline: {
     id: 'baseline',
     label: '原始基线对照 (placeholder.vrm)',
@@ -240,7 +245,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     clippedTorsoSkins = [];
     targetRig.vrm.scene.traverse((node) => {
       for (const material of [].concat(node.material || [])) {
-        if (/^(Tops|Bottoms)_/.test(material.name)) {
+        if (/^(Tops|Bottoms|Gown)_/.test(material.name)) {
           material.clipping = true;
           material.clippingPlanes = [deskEdge];
           clippedClothes.push(material);
