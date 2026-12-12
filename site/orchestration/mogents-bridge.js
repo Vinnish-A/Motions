@@ -3,6 +3,7 @@
 // directly to Motions Phase 3 continuous flow executor, EyeStateController, HorrorController, and 3D room props.
 
 import { compilePlanInput } from './dsl.js';
+import { compileParallelBreakdownPlan } from './parallel-decomposer.js';
 import { buildRequestedActionPlan, getRequestedActionSpecOrFallback } from '../plans/requested-actions-catalog.js';
 
 export const MOGENTS_3D_EFFECTORS = Object.freeze([
@@ -104,6 +105,14 @@ function normalizeMogentsStep(step) {
 
 export function translateMogentsPlan(mogentsPlan = {}) {
   if (!mogentsPlan || typeof mogentsPlan !== 'object') return null;
+  // Priority 1: Small-Model Breakdown Decomposition (`decomposed_action`: watch decomposed steps -> 5-channel parallel execution!)
+  if (mogentsPlan.decomposed_action && Array.isArray(mogentsPlan.decomposed_action.breakdowns)) {
+    const da = mogentsPlan.decomposed_action;
+    const rawPlan = compileParallelBreakdownPlan(da, {
+      variant: da.variant || (mogentsPlan.eye_state === 'anomaly' ? 'anomaly' : 'normal'),
+    });
+    return compilePlanInput(rawPlan);
+  }
   if (mogentsPlan.requested_action) {
     const req = typeof mogentsPlan.requested_action === 'string'
       ? { id: mogentsPlan.requested_action }

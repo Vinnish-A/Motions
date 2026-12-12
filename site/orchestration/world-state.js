@@ -405,21 +405,30 @@ export class WorldState {
         c.fillStyle = mode === 'tutorial' ? '#38bdf8' : '#4f6b8a';
         c.fillRect(0, 0, 256, 16);
         if (mode === 'tutorial') {
+          const parts = String(label || '动作学习示范').split('|');
+          const headTitle = (parts[0] || '动作学习示范').slice(0, 13);
+          const bSteps = parts.slice(1).filter(Boolean);
           c.fillStyle = '#e2e8f0';
-          c.font = '700 15px sans-serif';
-          c.fillText(String(label || '动作学习示范').slice(0, 14), 14, 56);
+          c.font = '700 13px sans-serif';
+          c.fillText(headTitle, 12, 38);
+          const rows = bSteps.length ? bSteps.slice(0, 3) : ['① 预备中割', '② 发力中割', '③ 收势中割'];
+          rows.forEach((st, idx) => {
+            c.fillStyle = idx === 0 ? '#7dd3fc' : '#94a3b8';
+            c.font = '11px sans-serif';
+            c.fillText(String(st).slice(0, 14), 12, 62 + idx * 20);
+          });
           c.strokeStyle = '#7dd3fc';
           c.lineWidth = 2.4;
           c.beginPath();
-          c.arc(204, 52, 10, 0, Math.PI * 2);
-          c.moveTo(204, 62); c.lineTo(204, 106);
-          c.moveTo(204, 74); c.lineTo(182, 60);
-          c.moveTo(204, 74); c.lineTo(226, 86);
-          c.moveTo(204, 106); c.lineTo(188, 138);
-          c.moveTo(204, 106); c.lineTo(222, 136);
+          c.arc(212, 52, 10, 0, Math.PI * 2);
+          c.moveTo(212, 62); c.lineTo(212, 106);
+          c.moveTo(212, 74); c.lineTo(190, 60);
+          c.moveTo(212, 74); c.lineTo(234, 86);
+          c.moveTo(212, 106); c.lineTo(196, 138);
+          c.moveTo(212, 106); c.lineTo(230, 136);
           c.stroke();
           c.fillStyle = '#38bdf8';
-          c.fillRect(14, 118, 126, 7);
+          c.fillRect(12, 132, 142, 6);
         } else {
           c.fillStyle = '#94a3b8';
           c.font = '12px monospace';
@@ -942,6 +951,7 @@ export class WorldState {
         return this._studyCurtainMesh ? new V3(-0.72, 1.26, -1.36) : (this.perf.env.points.curtain?.clone() || new V3(-0.54, 1.54, -1.34));
       }
       if (spec === 'stage_center') return new V3(0.42, 0, 1.06);
+      if (spec === 'stage_flare') return new V3(-0.62, 0, 1.00);
       if (spec === 'stage_runway') return new V3(0.82, 0, 0.96);
       if (spec === 'desk_front_plank') return new V3(0.0, 0, 1.04);
       if (spec === 'curtain_stance') return new V3(-0.72, 0, -0.96);
@@ -1002,6 +1012,7 @@ export class WorldState {
       return b ? b.computeBoxingStance() : null;
     }
     if (spec === 'stage_center') return { pos: new V3(0.42, 0, 1.06), yaw: 0 };
+    if (spec === 'stage_flare') return { pos: new V3(-0.62, 0, 1.00), yaw: 0 };
     if (spec === 'stage_runway') return { pos: new V3(0.82, 0, 0.96), yaw: 0 };
     if (spec === 'desk_front_plank') return { pos: new V3(0.0, 0, 1.04), yaw: Math.PI };
     if (spec === 'curtain_stance') return { pos: new V3(-0.72, 0, -0.96), yaw: Math.PI };
@@ -1104,12 +1115,15 @@ export class WorldState {
     return { ...this.dynamics };
   }
 
-  setMonitorTutorial(active, label = '') {
+  setMonitorTutorial(active, label = '', breakdownSteps = []) {
+    const encoded = Array.isArray(breakdownSteps) && breakdownSteps.length > 0
+      ? [label, ...breakdownSteps].join('|')
+      : label;
     if (this._studyMonitorCtrl) {
-      this._studyMonitorCtrl.setMode(active ? 'tutorial' : 'normal', label);
+      this._studyMonitorCtrl.setMode(active ? 'tutorial' : 'normal', encoded);
     }
     if (this.legacyRoomGroup?.userData?.setMonitorOmen) {
-      this.legacyRoomGroup.userData.setMonitorOmen(active ? 'tutorial' : 'normal', label);
+      this.legacyRoomGroup.userData.setMonitorOmen(active ? 'tutorial' : 'normal', encoded);
     }
   }
 

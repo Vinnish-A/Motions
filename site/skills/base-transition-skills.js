@@ -33,11 +33,14 @@ export function registerBaseTransitionSkills(registry) {
     },
     onEntry({ world, P, args, state }) {
       state.label = args?.topic || args?.label || '动作分解示范';
+      state.breakdownSteps = Array.isArray(args?.breakdownSteps) && args.breakdownSteps.length > 0
+        ? args.breakdownSteps
+        : ['① 预备蓄势中割', '② 多通道并发核心中割', '③ 缓冲定格收势中割'];
       state.monPt = world.resolveTargetPoint('monitor') || new V3(0.50, 1.10, 0.18);
       state.startGaze = P.gaze.clone();
       state.startL = P.L.pos.clone();
       state.startLean = P.lean.clone();
-      world.setMonitorTutorial?.(true, state.label);
+      world.setMonitorTutorial?.(true, state.label, state.breakdownSteps);
     },
     breakdowns({ args }) {
       const style = args?.rehearseStyle || 'rhythm'; // 'rhythm' | 'martial' | 'finger'
@@ -148,7 +151,10 @@ export function registerBaseTransitionSkills(registry) {
         world.setMonitorTutorial?.(false, '');
         clearPerformanceMood(rig, P);
         addEffect('watched_monitor_tutorial');
-        emitFact('monitor_tutorial_learned', { topic: state.label });
+        emitFact('monitor_tutorial_learned', {
+          topic: state.label,
+          breakdownSteps: state.breakdownSteps,
+        });
       },
     },
     cleanup({ world, rig, P }) {
@@ -180,6 +186,7 @@ export function buildSeatedActionPlan({
       do: 'watch_monitor_learn',
       topic: learnTopic || title || id,
       rehearseStyle: learnStyle,
+      breakdownSteps: skillArgs?.breakdownSteps || undefined,
     });
   }
   if (putPenDown) {
@@ -225,6 +232,7 @@ export function buildFullBodyStagePlan({
       args: {
         topic: learnTopic || title || id,
         rehearseStyle: learnStyle,
+        breakdownSteps: skillArgs?.breakdownSteps || undefined,
       },
     });
   }
