@@ -1305,17 +1305,53 @@ export function buildRoom(desk) {
     return makeCanvasTex(512, 320, (c, W, H) => {
       c.fillStyle = '#0c1018';
       c.fillRect(0, 0, W, H);
-      c.fillStyle = mode === 'flash_text' ? '#241418' : '#16222e';
+      c.fillStyle = mode === 'flash_text' ? '#241418' : mode === 'tutorial' ? '#162033' : '#16222e';
       c.fillRect(0, 0, W, 26);
-      c.fillStyle = mode === 'flash_text' ? '#e05652' : '#35f2af';
+      c.fillStyle = mode === 'flash_text' ? '#e05652' : mode === 'tutorial' ? '#60a5fa' : '#35f2af';
       c.beginPath();
       c.arc(18, 13, 4.8, 0, Math.PI * 2);
       c.fill();
       c.fillStyle = '#cbd8ea';
       c.font = '600 11px monospace';
-      c.fillText(mode === 'flash_text' ? 'LIVE · SYNC ANOMALY #17' : 'MIC · UNMUTED INPUT DETECTED', 32, 17);
+      c.fillText(
+        mode === 'flash_text'
+          ? 'LIVE · SYNC ANOMALY #17'
+          : mode === 'tutorial'
+            ? 'VIDEO REF · 动作分解慢放 0.75x'
+            : 'MIC · UNMUTED INPUT DETECTED',
+        32,
+        17,
+      );
 
-      if (mode === 'flash_text') {
+      if (mode === 'tutorial') {
+        const label = String(rawText || '动作示范').slice(0, 22);
+        c.fillStyle = '#121a2a';
+        c.fillRect(18, 42, W - 36, 236);
+        c.strokeStyle = 'rgba(96, 165, 250, 0.45)';
+        c.lineWidth = 1.5;
+        c.strokeRect(18, 42, W - 36, 236);
+        // Simple pose skeleton reference diagram on right half
+        c.strokeStyle = '#93c5fd';
+        c.lineWidth = 3.2;
+        c.beginPath();
+        c.arc(385, 92, 16, 0, Math.PI * 2);
+        c.moveTo(385, 108); c.lineTo(385, 174);
+        c.moveTo(385, 126); c.lineTo(348, 104);
+        c.moveTo(385, 126); c.lineTo(426, 142);
+        c.moveTo(385, 174); c.lineTo(358, 228);
+        c.moveTo(385, 174); c.lineTo(416, 224);
+        c.stroke();
+        c.fillStyle = '#e2e8f0';
+        c.font = '700 21px sans-serif';
+        c.fillText(label, 34, 98);
+        c.fillStyle = '#94a3b8';
+        c.font = '14px sans-serif';
+        c.fillText('节拍分解：预备 → 发力 → 收势', 34, 136);
+        c.fillStyle = '#1e293b';
+        c.fillRect(34, 214, 240, 10);
+        c.fillStyle = '#38bdf8';
+        c.fillRect(34, 214, 156, 10);
+      } else if (mode === 'flash_text') {
         const snippet = String(rawText || '我知道你在复制什么').slice(0, 36);
         c.fillStyle = 'rgba(218, 72, 68, 0.14)';
         c.fillRect(18, 44, W - 36, 178);
@@ -1381,7 +1417,7 @@ export function buildRoom(desk) {
   };
 
   room.userData.setMonitorOmen = (mode = 'normal', text = '') => {
-    roomOmenState.monitorMode = ['normal', 'flash_text', 'ghost_meter'].includes(mode) ? mode : 'normal';
+    roomOmenState.monitorMode = ['normal', 'flash_text', 'ghost_meter', 'tutorial'].includes(mode) ? mode : 'normal';
     roomOmenState.monitorText = String(text || '');
     if (roomOmenState.monitorMode === 'normal') {
       monScreenMat.map = monitorScreenTex;
