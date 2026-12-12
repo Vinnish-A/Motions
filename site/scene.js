@@ -3,6 +3,7 @@ import { EyeStateController } from './eye-state.js';
 import { HORROR_MODES, HorrorController } from './horror/horror-controller.js';
 import { probeBodyProfile } from './orchestration/body-profile.js';
 import { PlanExecutor } from './orchestration/executor.js';
+import { createMogentsBridge, MOGENTS_3D_EFFECTORS } from './orchestration/mogents-bridge.js';
 import { KNOWN_PREDICATES } from './orchestration/predicates.js';
 import { FIXTURE_PRESETS, WorldState } from './orchestration/world-state.js';
 import { buildRoom } from './room.js';
@@ -545,6 +546,8 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     if (runningPlan && !perf.orchestrationDriveHook) setOrchestrationLoopActive(true);
     perf.update(dt);
     legacyRoomGroup.userData?.tickCurtainHorror?.(dt);
+    legacyRoomGroup.userData?.tickRoomOmens?.(dt);
+    mogentsBridge?.tick(dt);
     if (world && (world.orchestrationActive || runningPlan)) {
       world.postRigStep(dt);
     }
@@ -569,11 +572,33 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     streamCamera.updateProjectionMatrix();
     render();
   };
+  function setLampOmen(mode = 'normal') {
+    legacyRoomGroup.userData?.setLampOmen?.(mode);
+    if (mode === 'cold_out') {
+      lamp.intensity = 0.0;
+      key.color.setHex(0x7c9fd9);
+      key.intensity = 0.54;
+      hemi.intensity = 0.48;
+    } else if (mode === 'tungsten_red') {
+      lamp.color.setHex(0xd62822);
+      lamp.intensity = 0.34;
+      lamp.distance = 1.45;
+      key.color.setHex(0xb84a42);
+      key.intensity = 0.62;
+    } else {
+      setLighting(currentLighting);
+      return 'normal';
+    }
+    render();
+    return mode;
+  }
+
+  let mogentsBridge = null;
   setView('front');
   resize();
   new ResizeObserver(resize).observe(viewport);
 
-  return {
+  const controller = {
     get perf() { return perf; },
     get rig() { return rig; },
     get ink() { return ink; },
@@ -627,9 +652,44 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     getCurtainHorror() {
       return legacyRoomGroup.userData?.getCurtainHorror?.() || { mode: 'none', intensity: 0 };
     },
+    mogentsEffectors: [...MOGENTS_3D_EFFECTORS],
+    setLampOmen,
+    setMonitorOmen(mode = 'normal', text = '') {
+      const m = legacyRoomGroup.userData?.setMonitorOmen?.(mode, text);
+      render();
+      return m;
+    },
+    setMicGhostOmen(active = false) {
+      const a = legacyRoomGroup.userData?.setMicGhostOmen?.(active);
+      render();
+      return a;
+    },
+    setCocoaSteam(active = true) {
+      const s = legacyRoomGroup.userData?.setCocoaSteam?.(active);
+      render();
+      return s;
+    },
+    getRoomOmenState() {
+      return legacyRoomGroup.userData?.getRoomOmenState?.() || null;
+    },
+    get mogentsBridge() { return mogentsBridge; },
+    applyMogentsTurn(payload, opts = {}) {
+      return mogentsBridge.applyTurn(payload, opts);
+    },
+    triggerMogentsEffector(effectorId, opts = {}) {
+      return mogentsBridge.triggerEffector(effectorId, opts);
+    },
+    resetMogentsOmens() {
+      return mogentsBridge.resetOmens();
+    },
+    mogentsState() {
+      return mogentsBridge.snapshot();
+    },
     setOrchestrationLoopActive,
     update,
     render,
     setView,
   };
+  mogentsBridge = createMogentsBridge(controller);
+  return controller;
 }
