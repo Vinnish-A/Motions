@@ -1,4 +1,4 @@
-// Unified Skill Registry Factory (Phase 1 Core + Phase 2/3 Studio & Horror + All 64 Requested Player Action Skills)
+// Unified Skill Registry Factory (Phase 1 Core + Phase 2/3 Studio & Horror + All 70 Requested Player Action Skills)
 import { registerAthleticSkills } from './athletic-skills.js';
 import { SkillRegistry } from './base-skill.js';
 import { registerBaseTransitionSkills } from './base-transition-skills.js';
@@ -6,6 +6,7 @@ import { registerEmoteTuringEnvSkills } from './emote-turing-env-skills.js';
 import { registerLocomotionSkills } from './locomotion-skills.js';
 import { registerManipulationSkills } from './manipulation-skills.js';
 import { registerMartialAnimeSkills } from './martial-anime-skills.js';
+import { registerNailoongSkills } from './nailoong-skills.js';
 import { registerPostureSkills } from './posture-skills.js';
 import { registerSportsFitnessSkills } from './sports-fitness-skills.js';
 import { registerStreamIdolSkills } from './stream-idol-skills.js';
@@ -25,5 +26,6 @@ export function createSkillRegistry() {
   registerSportsFitnessSkills(registry);
   registerStreamIdolSkills(registry);
   registerEmoteTuringEnvSkills(registry);
+  registerNailoongSkills(registry);
   return registry;
 }

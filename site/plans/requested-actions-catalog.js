@@ -85,7 +85,17 @@ export const REQUESTED_ACTION_SPECS = [
   { code: 'M62', id: 'm62_fallback_polite_wave_off', skillId: 'fallback_polite_wave_off', zh: 'M62 越界兜底：双手礼貌摆手婉拒', category: 'fallback', leaveChair: false, putPenDown: true, learnFirst: false },
   { code: 'M63', id: 'm63_fallback_awkward_attempt', skillId: 'fallback_awkward_attempt', zh: 'M63 越界兜底：看屏后笨拙比划半拍挠头放弃', category: 'fallback', leaveChair: true, stageTarget: 'stage_center', stageFacing: 'camera', learnFirst: true, learnTopic: '高难度体操动作分解' },
   { code: 'M64', id: 'm64_fallback_cold_stare_refuse', skillId: 'fallback_cold_stare_refuse', zh: 'M64 越界兜底：停笔悬空死冷盯镜头拒演', category: 'fallback', leaveChair: false, putPenDown: false, learnFirst: false },
+
+  // ---- Category 9: 奶龙高频标志性 Pose 与捧腹大笑通用兜底系列 (M65–M70) ----
+  { code: 'M65', id: 'm65_nailoong_belly_laugh', skillId: 'nailoong_belly_laugh', zh: 'M65 奶龙捧腹大笑（5段仰头捧肚+拍肚跺脚+擦笑泪；兼通用整活兜底）', category: 'nailoong_meme', highFrequency: true, isDefaultFallback: true, leaveChair: true, stageTarget: 'stage_center', stageFacing: 'camera', learnFirst: false },
+  { code: 'M66', id: 'm66_nailoong_im_nailoong_akimbo', skillId: 'nailoong_im_nailoong_akimbo', zh: 'M66 奶龙高频Pose：「我是奶龙！我才是奶龙！」挺肚叉腰得意竖拇指', category: 'nailoong_meme', highFrequency: true, leaveChair: true, stageTarget: 'stage_center', stageFacing: 'camera', learnFirst: false },
+  { code: 'M67', id: 'm67_nailoong_starlight_butt_wiggle', skillId: 'nailoong_starlight_butt_wiggle', zh: 'M67 奶龙高频Pose：「今夜星光闪闪」侧身回头小短爪扭屁股舞', category: 'nailoong_meme', highFrequency: true, leaveChair: true, stageTarget: 'stage_center', stageFacing: 'camera', learnFirst: false },
+  { code: 'M68', id: 'm68_nailoong_pout_poke_fingers', skillId: 'nailoong_pout_poke_fingers', zh: 'M68 奶龙高频Pose：委屈巴巴缩肩鼓腮对手指', category: 'nailoong_meme', highFrequency: true, leaveChair: false, putPenDown: true, learnFirst: false },
+  { code: 'M69', id: 'm69_nailoong_fire_breath_roar', skillId: 'nailoong_fire_breath_roar', zh: 'M69 奶龙高频Pose：奶凶鼓腮蓄气前扑亮爪喷火「嗷呜」', category: 'nailoong_meme', highFrequency: true, leaveChair: true, stageTarget: 'stage_center', stageFacing: 'camera', learnFirst: false },
+  { code: 'M70', id: 'm70_nailoong_pat_tummy_greedy', skillId: 'nailoong_pat_tummy_greedy', zh: 'M70 奶龙高频Pose：惬意后靠摸圆肚拍肚皮+打小饱嗝掩嘴', category: 'nailoong_meme', highFrequency: true, leaveChair: false, putPenDown: true, learnFirst: false },
 ];
+
+export const DEFAULT_FALLBACK_ACTION_ID = 'm65_nailoong_belly_laugh';
 
 export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs = {} } = {}) {
   const skillArgs = { variant, ...extraArgs };
@@ -125,6 +135,10 @@ export function getRequestedActionSpec(query) {
   return REQUESTED_ACTION_SPECS.find(
     (s) => s.id.toLowerCase() === q || s.code.toLowerCase() === q || s.skillId.toLowerCase() === q,
   ) || null;
+}
+
+export function getRequestedActionSpecOrFallback(query) {
+  return getRequestedActionSpec(query) || getRequestedActionSpec(DEFAULT_FALLBACK_ACTION_ID);
 }
 
 export function buildAll64RequestedPlans() {
