@@ -11,10 +11,11 @@
 //   4. Wraps leaving-chair transitions (`clear_seat_space -> stand_up -> walk_to`) and clean post-dance
 //      neutral restoration + return-to-chair (`walk_to -> sit_down -> take_pen_if_required -> resume_activity`).
 
+// Exact camera-facing yaw (`atan2(1.25 - x, 2.15 - z)`) matches `turn_to('camera')` and prevents cumulative yaw drift across breakdowns!
 const STAGE_ANCHOR_COORDS = {
-  stage_center: { root: [0.42, 0, 1.06], yaw: null },
-  stage_runway: { root: [0.82, 0, 0.96], yaw: null },
-  stage_flare:  { root: [-0.62, 0, 1.00], yaw: null },
+  stage_center: { root: [0.42, 0, 1.06], yaw: Math.atan2(1.25 - 0.42, 2.15 - 1.06) },
+  stage_runway: { root: [0.82, 0, 0.96], yaw: Math.atan2(1.25 - 0.82, 2.15 - 0.96) },
+  stage_flare:  { root: [-0.62, 0, 1.00], yaw: Math.atan2(1.25 - (-0.62), 2.15 - 1.00) },
 };
 
 function normalizeChannelArg(val, defaultMove) {
