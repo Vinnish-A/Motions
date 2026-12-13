@@ -99,6 +99,16 @@ export const PARALLEL_CHANNEL_VOCAB = {
     'takarajima_diamond_step',
     'mengnan_wide_horse_sway',
     'mengnan_tornado_spin_360',
+    'fn_floss_hip_swing',
+    'fn_orange_knee_twist',
+    'fn_take_l_kick_hop',
+    'fn_griddy_heel_tap',
+    'fn_hype_shoot_hop',
+    'fn_best_mates_kick_step',
+    'fn_carlton_step_sway',
+    'fn_squat_cossack_kick',
+    'fn_tpose_rigid_stand',
+    'fn_jubilation_tippy_taps',
     'seated_keep',
   ],
   torso_core: [
@@ -119,6 +129,11 @@ export const PARALLEL_CHANNEL_VOCAB = {
     'mengnan_belly_wave_thrust',
     'mengnan_wind_sway_torso',
     'mengnan_qinwang_sweep_twist',
+    'fn_floss_counter_torso',
+    'fn_orange_torso_pump',
+    'fn_griddy_lean_drop',
+    'fn_laugh_throw_back',
+    'fn_tpose_statue_spine',
   ],
   arm: [
     'relaxed',
@@ -160,6 +175,29 @@ export const PARALLEL_CHANNEL_VOCAB = {
     'mengnan_qinwang_aoe_sweep',
     'mengnan_tornado_windmill_arm',
     'mengnan_thankyou_heart',
+    'fn_default_barrel_roll',
+    'fn_default_cross_arms',
+    'fn_floss_arm_sweep',
+    'fn_orange_alternating_whip',
+    'fn_take_l_forehead',
+    'fn_griddy_swing_back',
+    'fn_griddy_eye_goggles',
+    'fn_hype_hammer_pump',
+    'fn_best_mates_rainbow',
+    'fn_carlton_swing',
+    'fn_pony_lasso_whirl',
+    'fn_pony_rein_hold',
+    'fn_crown_pillow_present',
+    'fn_crown_one_finger',
+    'fn_laugh_point_mock',
+    'fn_laugh_belly_hold',
+    'fn_tpose_horizontal_arm',
+    'fn_make_rain_stack',
+    'fn_make_rain_flick',
+    'fn_slow_clap_hand',
+    'fn_tactical_salute',
+    'fn_waterworks_wipe_tears',
+    'fn_jubilation_sky_fists',
   ],
   head_gaze: [
     'neutral_head',
@@ -176,6 +214,10 @@ export const PARALLEL_CHANNEL_VOCAB = {
     'dorm_snap_camera_big_grin',
     'dorm_break_laugh_duck',
     'mengnan_soul_deadpan_stare',
+    'fn_smug_taunt_grin',
+    'fn_donkey_laugh_head',
+    'fn_fake_cry_sob',
+    'fn_sarcastic_half_lid',
   ],
 };
 
@@ -635,6 +677,212 @@ function registerSingleArmChannel(registry, side) {
                 opts = { d1: [-0.12 * sgn, 0.88, 0.45], d2: [-0.75 * sgn, 0, 0.65], preset: 'finger_heart', elbowSpread: 0.58, deskClearance: deskClr, hl: 0.024 };
                 break;
               }
+              case 'fn_default_barrel_roll': {
+                // Fortnite Default Dance (Dance Moves): opening clap (u<0.22) -> chest-level forearm barrel roll!
+                if (u < 0.22) {
+                  const clapK = bell(u / 0.22);
+                  target = bodyLocalToWorld(world, rig, mix(0.18, 0.045, clapK) * sgn, 0.365, 0.275);
+                  opts = { d1: [-0.25 * sgn, 0.85, 0.45], d2: [-0.92 * sgn, 0, 0.38], preset: 'open_palm', elbowSpread: 0.62, deskClearance: deskClr, hl: 0.018 };
+                } else {
+                  const subU = (u - 0.22) / 0.78;
+                  const om = subU * Math.PI * 4 * state.cycles + (side === 'L' ? 0 : Math.PI);
+                  target = bodyLocalToWorld(world, rig, 0.115 * sgn, 0.345 + 0.068 * Math.cos(om), 0.265 + 0.068 * Math.sin(om));
+                  opts = { d1: [-0.75 * sgn, 0.20, 0.62], d2: [0, -1, 0], preset: 'fist', elbowSpread: 0.70, deskClearance: deskClr, hl: 0.018 };
+                }
+                break;
+              }
+              case 'fn_default_cross_arms': {
+                // Fortnite Default Dance signature sharp crossed-arm chest lock!
+                const snap = clamp(anticipationDriveSettle(Math.min(1, u * 1.8), { ant: 0.10, over: 0.07 }), 0, 1.07);
+                const cx = side === 'L' ? -0.075 : 0.075;
+                const cy = side === 'L' ? 0.315 : 0.265;
+                const cz = side === 'L' ? 0.235 : 0.275;
+                target = bodyLocalToWorld(world, rig, mix(0.18 * sgn, cx, snap), cy, cz);
+                opts = { d1: [-0.82 * sgn, 0.28, 0.48], d2: [0, -0.35, 0.93], preset: 'open_palm', elbowSpread: 0.68, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.020 };
+                break;
+              }
+              case 'fn_floss_arm_sweep': {
+                // Fortnite Floss: crisp straight-arm parallel fists (`minChordRatio: 0.76`) sweeping wide ±0.32m strictly 180-deg anti-phase against pelvis!
+                const ph = u * Math.PI * 2 * state.cycles;
+                const sweep = -Math.sin(ph);
+                const frontBack = Math.cos(ph * 0.5);
+                const lx = 0.115 * sgn + 0.315 * sweep;
+                const lz = frontBack >= 0 ? 0.205 : (Math.abs(lx) > 0.20 ? -0.065 : 0.165);
+                target = bodyLocalToWorld(world, rig, lx, 0.055 + 0.065 * Math.abs(sweep), lz);
+                opts = { d1: [0.42 * sweep, -0.88, 0.20], d2: [0, -0.25, 0.96], preset: 'fist', elbowSpread: 0.42, minChordRatio: 0.76, deskClearance: deskClr, hl: 0.015 };
+                break;
+              }
+              case 'fn_orange_alternating_whip': {
+                // Fortnite Orange Justice: huge anti-phase diagonal whip (sky-high wide y=0.74m <-> cross-knee low y=0.03m)!
+                const ph = u * Math.PI * 2 * state.cycles + (side === 'R' ? 0 : Math.PI);
+                const w01 = 0.5 + 0.5 * Math.sin(ph);
+                target = bodyLocalToWorld(
+                  world,
+                  rig,
+                  mix(-0.045, 0.285, w01) * sgn,
+                  mix(0.035, 0.745, w01),
+                  mix(0.245, 0.145, w01),
+                );
+                opts = {
+                  d1: [0.22 * sgn, mix(-0.75, 0.92, w01), 0.45],
+                  d2: [0, -0.35, 0.93],
+                  preset: w01 > 0.5 ? 'splay_wide' : 'open_palm',
+                  elbowSpread: 0.58,
+                  minChordRatio: 0.45,
+                  deskClearance: deskClr,
+                  hl: 0.018,
+                };
+                break;
+              }
+              case 'fn_take_l_forehead': {
+                // Fortnite Take the L: crisp 'L' hand (`l_loser`) held proudly right above forehead center while hopping!
+                const bob = Math.sin(u * Math.PI * 4 * state.cycles);
+                target = bodyLocalToWorld(world, rig, 0.035 * sgn, 0.625 + 0.018 * bob, 0.185);
+                opts = {
+                  d1: [0.0, 0.96, 0.22],
+                  d2: [0.0, -0.22, 0.97],
+                  preset: 'l_loser',
+                  elbowSpread: 0.86,
+                  minChordRatio: 0.46,
+                  deskClearance: deskClr,
+                  hl: 0.022,
+                };
+                break;
+              }
+              case 'fn_griddy_swing_back': {
+                // Fortnite Get Griddy B1: arms swing loosely way back behind hips then whip forward!
+                const sw = Math.sin(u * Math.PI * 2 * state.cycles);
+                target = bodyLocalToWorld(world, rig, 0.225 * sgn, 0.045 + 0.145 * Math.max(0, sw), mix(-0.085, 0.285, 0.5 + 0.5 * sw));
+                opts = { d1: [0.10 * sgn, sw > 0 ? 0.45 : -0.82, sw > 0 ? 0.88 : -0.35], d2: [0, -1, 0], preset: 'open_palm', elbowSpread: 0.52, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.020 };
+                break;
+              }
+              case 'fn_griddy_eye_goggles': {
+                // Fortnite Get Griddy B2: iconic OK-sign 'goggles' held right in front of both eyes while bouncing!
+                const bob = Math.abs(Math.sin(u * Math.PI * 2 * state.cycles));
+                target = bodyLocalToWorld(world, rig, 0.098 * sgn, 0.495 + 0.022 * bob, 0.195);
+                opts = {
+                  d1: [-0.25 * sgn, 0.88, 0.38],
+                  d2: [0.0, -0.18, 0.98],
+                  preset: 'ok_sign',
+                  elbowSpread: 0.82,
+                  minChordRatio: 0.46,
+                  deskClearance: deskClr,
+                  hl: 0.020,
+                };
+                break;
+              }
+              case 'fn_hype_hammer_pump': {
+                // Fortnite Hype / Shoot Dance: huge overhead-to-knee sledgehammer fist slam synced with high forward leg kick!
+                const slam = 0.5 - 0.5 * Math.cos(u * Math.PI * 2 * state.cycles);
+                target = bodyLocalToWorld(world, rig, 0.165 * sgn, mix(0.655, 0.085, slam), mix(0.185, 0.325, slam));
+                opts = { d1: [0, mix(0.88, -0.68, slam), 0.72], d2: [-0.85 * sgn, 0, 0.50], preset: 'fist', elbowSpread: 0.54, minChordRatio: 0.46, deskClearance: deskClr, hl: 0.016 };
+                break;
+              }
+              case 'fn_best_mates_rainbow': {
+                // Fortnite Best Mates: joyous parallel double-arm windshield-wiper rainbow arc Left <-> Right!
+                const sw = Math.sin(u * Math.PI * 2 * state.cycles);
+                const arch = Math.cos(u * Math.PI * 2 * state.cycles);
+                target = bodyLocalToWorld(world, rig, 0.155 * sgn + 0.215 * sw, 0.445 + 0.155 * Math.abs(arch), 0.235);
+                opts = { d1: [0.48 * sw, 0.82, 0.30], d2: [0, -0.25, 0.96], preset: 'open_palm', elbowSpread: 0.66, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.020 };
+                break;
+              }
+              case 'fn_carlton_swing': {
+                // Fortnite Fresh (The Carlton): classy parallel shoulder-height finger-snap swing Left <-> Right!
+                const sw = Math.sin(u * Math.PI * 2 * state.cycles);
+                target = bodyLocalToWorld(world, rig, 0.145 * sgn + 0.195 * sw, 0.385 + 0.075 * Math.abs(sw), 0.255);
+                opts = { d1: [0.35 * sw, 0.78, 0.50], d2: [0, -0.35, 0.93], preset: 'ok_sign', elbowSpread: 0.64, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.020 };
+                break;
+              }
+              case 'fn_pony_lasso_whirl': {
+                // Fortnite Ride the Pony: cowboy overhead circular lasso spin!
+                const om = u * Math.PI * 4 * state.cycles;
+                target = bodyLocalToWorld(world, rig, (0.185 + 0.095 * Math.cos(om)) * sgn, 0.725 + 0.030 * Math.sin(om), 0.135 + 0.085 * Math.sin(om));
+                opts = { d1: [0.25 * Math.cos(om), 0.92, 0.25 * Math.sin(om)], d2: [0, 0, 1], preset: 'fist', elbowSpread: 0.64, minChordRatio: 0.46, deskClearance: deskClr, hl: 0.018 };
+                break;
+              }
+              case 'fn_pony_rein_hold': {
+                // Fortnite Ride the Pony: front hand holding invisible pony reins bouncing on the saddle!
+                const bob = Math.abs(Math.sin(u * Math.PI * 4 * state.cycles));
+                target = bodyLocalToWorld(world, rig, 0.065 * sgn, 0.285 + 0.045 * bob, 0.285);
+                opts = { d1: [-0.35 * sgn, 0.15, 0.92], d2: [0, -1, 0], preset: 'fist', elbowSpread: 0.52, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.022 };
+                break;
+              }
+              case 'fn_crown_pillow_present': {
+                // Fortnite Crowning Achievement: two upturned palms side-by-side presenting the royal Victory Crown pillow forward!
+                const liftK = quintic(Math.min(1, u * 1.45));
+                target = bodyLocalToWorld(world, rig, 0.088 * sgn, mix(0.24, 0.415, liftK), mix(0.22, 0.335, liftK));
+                opts = { d1: [0, 0.20, 0.98], d2: [0, 0.98, -0.20], preset: 'open_palm', elbowSpread: 0.50, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.024 };
+                break;
+              }
+              case 'fn_crown_one_finger': {
+                // Fortnite Crowning Achievement B2: proud #1 Victory Royale boast finger!
+                target = bodyLocalToWorld(world, rig, 0.165 * sgn, 0.525, 0.275);
+                opts = { d1: [0, 0.96, 0.25], d2: [0, -0.25, 0.96], preset: 'num_1', elbowSpread: 0.60, minChordRatio: 0.46, deskClearance: deskClr, hl: 0.022 };
+                break;
+              }
+              case 'fn_laugh_point_mock': {
+                // Fortnite Laugh It Up: pointing straight at opponent while shaking with mocking laughter!
+                const shake = Math.sin(u * Math.PI * 8);
+                target = bodyLocalToWorld(world, rig, 0.115 * sgn, 0.385 + 0.032 * shake, 0.355);
+                opts = { d1: [0, 0.12, 0.99], d2: [-0.85 * sgn, -0.45, 0], preset: 'num_1', elbowSpread: 0.55, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.020 };
+                break;
+              }
+              case 'fn_laugh_belly_hold': {
+                // Fortnite Laugh It Up: clutching belly / slapping thigh while wheezing!
+                const shake = Math.abs(Math.sin(u * Math.PI * 6));
+                target = bodyLocalToWorld(world, rig, 0.105 * sgn, 0.145 + 0.035 * shake, 0.215);
+                opts = { d1: [-0.65 * sgn, -0.15, 0.74], d2: [0, 0.25, -0.96], preset: 'open_palm', elbowSpread: 0.65, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.022 };
+                break;
+              }
+              case 'fn_tpose_horizontal_arm': {
+                // Fortnite T-Pose: ruler-straight 180-deg horizontal wingspan at exact shoulder level (`dyFromHip = 0.465m`)!
+                target = bodyLocalToWorld(world, rig, 0.535 * sgn, 0.465, 0.015);
+                opts = { d1: [1.0 * sgn, 0.0, 0.02], d2: [0, -1, 0], preset: 'open_palm', elbowSpread: 0.35, elbowDown: -0.10, minChordRatio: 0.95, maxChordRatio: 0.985, deskClearance: deskClr, hl: 0.016 };
+                break;
+              }
+              case 'fn_make_rain_stack': {
+                // Fortnite Make It Rain (left hand): upturned flat palm holding the fat stack of V-Bucks/cash!
+                target = bodyLocalToWorld(world, rig, 0.065 * sgn, 0.305, 0.265);
+                opts = { d1: [-0.35 * sgn, 0.12, 0.92], d2: [0, 0.98, -0.15], preset: 'open_palm', elbowSpread: 0.52, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.022 };
+                break;
+              }
+              case 'fn_make_rain_flick': {
+                // Fortnite Make It Rain (right hand): rapid 4-Hz forward bill-swiping flick off the left palm!
+                const cyc = (u * 4) % 1;
+                const flick = quintic(Math.min(1, cyc * 1.4));
+                target = bodyLocalToWorld(world, rig, mix(-0.02, 0.14 * sgn, flick), mix(0.335, 0.425, flick), mix(0.245, 0.385, flick));
+                opts = { d1: [0.15 * sgn, 0.35, 0.92], d2: [0, -0.92, 0.35], preset: cyc > 0.45 ? 'splay_wide' : 'open_palm', elbowSpread: 0.62, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.014 };
+                break;
+              }
+              case 'fn_slow_clap_hand': {
+                // Fortnite Slow Clap: deliberate, sarcastic slow 3-beat clap (`open wide -> sharp meet -> hold -> open`)!
+                const cyc = (u * 3) % 1;
+                const meet = cyc < 0.38 ? quintic(cyc / 0.38) : (cyc < 0.62 ? 1.0 : 1.0 - quintic((cyc - 0.62) / 0.38));
+                target = bodyLocalToWorld(world, rig, mix(0.215, 0.038, meet) * sgn, 0.345, 0.275);
+                opts = { d1: [-0.22 * sgn, 0.85, 0.48], d2: [-0.94 * sgn, 0, 0.34], preset: 'open_palm', elbowSpread: 0.60, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.016 };
+                break;
+              }
+              case 'fn_tactical_salute': {
+                // Fortnite Salute: crisp military/tactical brow salute (`martial_palm` at temple)!
+                const snap = clamp(anticipationDriveSettle(Math.min(1, u * 1.9), { ant: 0.06, over: 0.05 }), 0, 1.05);
+                target = bodyLocalToWorld(world, rig, mix(0.19, 0.145, snap) * sgn, mix(0.10, 0.545, snap), 0.175);
+                opts = { d1: [-0.65 * sgn, 0.55, 0.52], d2: [0, -0.55, 0.83], preset: 'martial_palm', elbowSpread: 0.90, minChordRatio: 0.46, deskClearance: deskClr, hl: 0.020 };
+                break;
+              }
+              case 'fn_waterworks_wipe_tears': {
+                // Fortnite Waterworks: alternating dramatic fake eye-wiping fists under cheekbones!
+                const wipe = Math.sin(u * Math.PI * 4 * state.cycles + (side === 'L' ? 0 : Math.PI));
+                target = bodyLocalToWorld(world, rig, (0.115 + 0.025 * wipe) * sgn, 0.465 + 0.020 * Math.abs(wipe), 0.185);
+                opts = { d1: [-0.35 * sgn, 0.86, 0.35], d2: [0, -0.25, -0.96], preset: 'fist', elbowSpread: 0.66, minChordRatio: 0.46, deskClearance: deskClr, hl: 0.020 };
+                break;
+              }
+              case 'fn_jubilation_sky_fists': {
+                // Fortnite Jubilation: both arms thrust sky-high shaking in pure unhinged celebration!
+                const shake = Math.sin(u * Math.PI * 8);
+                target = bodyLocalToWorld(world, rig, (0.215 + 0.025 * shake) * sgn, 0.745 + 0.032 * Math.abs(shake), 0.135);
+                opts = { d1: [0.22 * sgn, 0.95, 0.18], d2: [-0.85 * sgn, 0, 0.50], preset: 'fist', elbowSpread: 0.56, minChordRatio: 0.46, deskClearance: deskClr, hl: 0.018 };
+                break;
+              }
               case 'peace_v': {
                 target = bodyLocalToWorld(world, rig, 0.175 * sgn, 0.405, 0.275);
                 opts = { d1: [0, 0.96, 0.22], d2: [0, 0, 1], preset: 'v_peace', elbowSpread: 0.60, deskClearance: deskClr, hl: 0.028 };
@@ -998,6 +1246,188 @@ export function registerParallelChannelSkills(registry) {
                 legIk.feet.R.yaw = legIk.rootYaw - 0.10;
                 break;
               }
+              case 'fn_floss_hip_swing': {
+                // Fortnite Floss: rapid high-amplitude lateral hip thrust strictly anti-phase to arms!
+                legIk.unlockFoot('L');
+                legIk.unlockFoot('R');
+                const ph = u * Math.PI * 2 * state.cycles;
+                const hip = Math.sin(ph);
+                setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
+                  swayX: 0.156 * hip * intensity,
+                  bobY: -0.058 - 0.022 * Math.abs(hip),
+                  yawOffset: -0.10 * hip,
+                });
+                legIk.feet.L.solePos.copy(legIk.localToWorld(0.148, 0, 0, new V3()));
+                legIk.feet.R.solePos.copy(legIk.localToWorld(-0.148, 0, 0, new V3()));
+                legIk.feet.L.yaw = state.baseYaw + 0.08;
+                legIk.feet.R.yaw = state.baseYaw - 0.08;
+                break;
+              }
+              case 'fn_orange_knee_twist': {
+                // Fortnite Orange Justice: deep rubber-leg knee bounce + alternating pigeon-toe/out-toe twist!
+                legIk.unlockFoot('L');
+                legIk.unlockFoot('R');
+                const ph = u * Math.PI * 2 * state.cycles;
+                const twist = Math.sin(ph);
+                const bounce = Math.abs(Math.sin(ph * 2));
+                setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
+                  swayX: 0.075 * twist,
+                  bobY: -0.085 - 0.075 * bounce,
+                  yawOffset: 0.14 * twist,
+                });
+                legIk.feet.L.solePos.copy(legIk.localToWorld(0.155, 0, 0.02 * twist, new V3()));
+                legIk.feet.R.solePos.copy(legIk.localToWorld(-0.155, 0, -0.02 * twist, new V3()));
+                legIk.feet.L.yaw = state.baseYaw + 0.26 * twist;
+                legIk.feet.R.yaw = state.baseYaw - 0.26 * twist;
+                break;
+              }
+              case 'fn_take_l_kick_hop': {
+                // Fortnite Take the L: alternating side-forward calf kick hop Left <-> Right!
+                legIk.unlockFoot('L');
+                legIk.unlockFoot('R');
+                const cyc = (u * state.cycles) % 1;
+                const isLeftKick = cyc < 0.5;
+                const sub = isLeftKick ? cyc * 2 : (cyc - 0.5) * 2;
+                const kickW = bell(sub, 0.78);
+                setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
+                  swayX: (isLeftKick ? -0.055 : 0.055) * kickW,
+                  bobY: -0.048 - 0.038 * (1 - kickW),
+                  yawOffset: (isLeftKick ? -0.10 : 0.10) * kickW,
+                });
+                if (isLeftKick) {
+                  legIk.feet.L.solePos.copy(legIk.localToWorld(0.13 + 0.11 * kickW, 0.145 * kickW, 0.135 * kickW, new V3()));
+                  legIk.feet.L.pitch = -0.26 * kickW;
+                  legIk.feet.R.solePos.copy(legIk.localToWorld(-0.11, 0, 0, new V3()));
+                  legIk.feet.R.pitch = 0;
+                } else {
+                  legIk.feet.R.solePos.copy(legIk.localToWorld(-0.13 - 0.11 * kickW, 0.145 * kickW, 0.135 * kickW, new V3()));
+                  legIk.feet.R.pitch = -0.26 * kickW;
+                  legIk.feet.L.solePos.copy(legIk.localToWorld(0.11, 0, 0, new V3()));
+                  legIk.feet.L.pitch = 0;
+                }
+                break;
+              }
+              case 'fn_griddy_heel_tap': {
+                // Fortnite Get Griddy: bouncy forward heel-tap trot in place!
+                legIk.unlockFoot('L');
+                legIk.unlockFoot('R');
+                const cyc = (u * state.cycles) % 1;
+                const isL = cyc < 0.5;
+                const sub = isL ? cyc * 2 : (cyc - 0.5) * 2;
+                const tapW = bell(sub, 0.75);
+                setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
+                  surgeZ: 0.045 * kIn,
+                  bobY: -0.055 - 0.042 * tapW,
+                });
+                if (isL) {
+                  legIk.feet.L.solePos.copy(legIk.localToWorld(0.105, 0.035 * tapW, 0.175 * tapW, new V3()));
+                  legIk.feet.L.pitch = -0.32 * tapW;
+                  legIk.feet.R.solePos.copy(legIk.localToWorld(-0.105, 0, -0.04 * tapW, new V3()));
+                  legIk.feet.R.pitch = 0;
+                } else {
+                  legIk.feet.R.solePos.copy(legIk.localToWorld(-0.105, 0.035 * tapW, 0.175 * tapW, new V3()));
+                  legIk.feet.R.pitch = -0.32 * tapW;
+                  legIk.feet.L.solePos.copy(legIk.localToWorld(0.105, 0, -0.04 * tapW, new V3()));
+                  legIk.feet.L.pitch = 0;
+                }
+                break;
+              }
+              case 'fn_hype_shoot_hop': {
+                // Fortnite Hype / Shoot Dance: left-leg continuous hop while right leg kicks forward on every hammer slam!
+                legIk.unlockFoot('L');
+                legIk.unlockFoot('R');
+                const slam = 0.5 - 0.5 * Math.cos(u * Math.PI * 2 * state.cycles);
+                setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
+                  swayX: 0.045,
+                  bobY: -0.052 - 0.048 * slam,
+                  yawOffset: 0.14,
+                });
+                legIk.feet.L.solePos.copy(legIk.localToWorld(0.095, (1 - slam) * 0.025, 0, new V3()));
+                legIk.feet.R.solePos.copy(legIk.localToWorld(-0.125, 0.04 + 0.215 * slam, 0.05 + 0.285 * slam, new V3()));
+                legIk.feet.R.pitch = -0.25 * slam;
+                break;
+              }
+              case 'fn_best_mates_kick_step': {
+                // Fortnite Best Mates: joyful side-to-side kick step synced with rainbow arms!
+                legIk.unlockFoot('L');
+                legIk.unlockFoot('R');
+                const sw = Math.sin(u * Math.PI * 2 * state.cycles);
+                const liftL = Math.max(0, -sw);
+                const liftR = Math.max(0, sw);
+                setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
+                  swayX: 0.082 * sw,
+                  bobY: -0.048 - 0.038 * Math.abs(sw),
+                });
+                legIk.feet.L.solePos.copy(legIk.localToWorld(0.125 + 0.08 * liftL, 0.115 * liftL, 0.10 * liftL, new V3()));
+                legIk.feet.R.solePos.copy(legIk.localToWorld(-0.125 - 0.08 * liftR, 0.115 * liftR, 0.10 * liftR, new V3()));
+                break;
+              }
+              case 'fn_carlton_step_sway': {
+                // Fortnite Fresh (The Carlton): wide step-touch with bouncy hip pop Left <-> Right!
+                legIk.unlockFoot('L');
+                legIk.unlockFoot('R');
+                const sw = Math.sin(u * Math.PI * 2 * state.cycles);
+                const pop = Math.abs(Math.sin(u * Math.PI * 4 * state.cycles));
+                setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
+                  swayX: 0.108 * sw,
+                  bobY: -0.062 - 0.038 * pop,
+                  yawOffset: -0.12 * sw,
+                });
+                legIk.feet.L.solePos.copy(legIk.localToWorld(0.14 + 0.05 * Math.max(0, sw), 0, 0, new V3()));
+                legIk.feet.R.solePos.copy(legIk.localToWorld(-0.14 - 0.05 * Math.max(0, -sw), 0, 0, new V3()));
+                break;
+              }
+              case 'fn_squat_cossack_kick': {
+                // Fortnite Squat Kick: deep athletic squat (`bobY = -0.22m`, safe kneeFlex ~104°) + alternating forward heel kicks!
+                legIk.unlockFoot('L');
+                legIk.unlockFoot('R');
+                const cyc = (u * state.cycles) % 1;
+                const isL = cyc < 0.5;
+                const sub = isL ? cyc * 2 : (cyc - 0.5) * 2;
+                const kickW = bell(sub, 0.76);
+                setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
+                  swayX: (isL ? -0.055 : 0.055) * kickW,
+                  bobY: -0.355 * kIn - 0.025 * (1 - kickW),
+                });
+                if (isL) {
+                  legIk.feet.L.solePos.copy(legIk.localToWorld(0.115, 0.135 * kickW, 0.335 * kickW, new V3()));
+                  legIk.feet.L.pitch = -0.44 * kickW;
+                  legIk.feet.R.solePos.copy(legIk.localToWorld(-0.135, 0, 0, new V3()));
+                  legIk.feet.R.pitch = 0;
+                } else {
+                  legIk.feet.R.solePos.copy(legIk.localToWorld(-0.115, 0.135 * kickW, 0.335 * kickW, new V3()));
+                  legIk.feet.R.pitch = -0.44 * kickW;
+                  legIk.feet.L.solePos.copy(legIk.localToWorld(0.135, 0, 0, new V3()));
+                  legIk.feet.L.pitch = 0;
+                }
+                break;
+              }
+              case 'fn_tpose_rigid_stand': {
+                // Fortnite T-Pose: heels snapped narrowly together, dead-still statue posture!
+                legIk.unlockFoot('L');
+                legIk.unlockFoot('R');
+                setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
+                  bobY: -0.008,
+                });
+                legIk.feet.L.solePos.copy(legIk.localToWorld(0.058, 0, 0, new V3()));
+                legIk.feet.R.solePos.copy(legIk.localToWorld(-0.058, 0, 0, new V3()));
+                legIk.feet.L.yaw = state.baseYaw;
+                legIk.feet.R.yaw = state.baseYaw;
+                break;
+              }
+              case 'fn_jubilation_tippy_taps': {
+                // Fortnite Jubilation: rapid 6-Hz celebratory tippy-tap feet + joyful bounce!
+                legIk.unlockFoot('L');
+                legIk.unlockFoot('R');
+                const osc = Math.sin(u * Math.PI * 10);
+                setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
+                  swayX: 0.032 * Math.sin(u * Math.PI * 4),
+                  bobY: -0.042 - 0.038 * Math.abs(osc),
+                });
+                legIk.feet.L.solePos.copy(legIk.localToWorld(0.118, Math.max(0, osc) * 0.055, 0, new V3()));
+                legIk.feet.R.solePos.copy(legIk.localToWorld(-0.118, Math.max(0, -osc) * 0.055, 0, new V3()));
+                break;
+              }
               case 'zombie_stiff_lurch': {
                 // Thriller stiff lateral zombie stomp & drag!
                 legIk.unlockFoot('L');
@@ -1175,6 +1605,34 @@ export function registerParallelChannelSkills(registry) {
                 // 秦王扫六合: commanding horizontal torso twist driving massive 72cm AOE sweeps!
                 const sweep = Math.sin(u * Math.PI * 2 * state.cycles);
                 P.lean.set(0.08 * kIn, 0.30 * sweep * intensity, -0.10 * sweep);
+                break;
+              }
+              case 'fn_floss_counter_torso': {
+                const ph = u * Math.PI * 2 * state.cycles;
+                P.lean.set(0.03, -0.08 * Math.sin(ph), 0.15 * Math.sin(ph) * intensity);
+                break;
+              }
+              case 'fn_orange_torso_pump': {
+                const ph = u * Math.PI * 2 * state.cycles;
+                P.lean.set(0.07 + 0.16 * Math.sin(ph * 2), 0.12 * Math.cos(ph), -0.13 * Math.sin(ph));
+                break;
+              }
+              case 'fn_griddy_lean_drop': {
+                const bob = Math.abs(Math.sin(u * Math.PI * 2 * state.cycles));
+                P.lean.set(0.19 * kIn + 0.05 * bob, 0, 0);
+                P.shL.x += 0.08 * kIn;
+                P.shR.x += 0.08 * kIn;
+                break;
+              }
+              case 'fn_laugh_throw_back': {
+                const rock = Math.sin(u * Math.PI * 4);
+                P.lean.set(-0.17 * kIn + 0.07 * rock, 0, 0.06 * rock);
+                P.shL.x += 0.09 * Math.abs(rock);
+                P.shR.x += 0.09 * Math.abs(rock);
+                break;
+              }
+              case 'fn_tpose_statue_spine': {
+                P.lean.set(0.0, 0.0, 0.0);
                 break;
               }
               case 'zombie_hunch': {
@@ -1355,6 +1813,46 @@ export function registerParallelChannelSkills(registry) {
                 P.blink = false;
                 P.lid = 0.04;
                 P.expr.happy = 0;
+                break;
+              }
+              case 'fn_smug_taunt_grin': {
+                P.gaze.copy(cam);
+                P.headFollow = 0.85;
+                P.head.z += 0.11 * Math.sin(u * Math.PI * 2 * state.cycles);
+                P.head.x -= 0.05;
+                rig.setMorph('Fcl_MTH_Fun', 0.72);
+                rig.setMorph('Fcl_EYE_Fun', 0.55);
+                rig.setMorph('Fcl_BRW_Fun', 0.55);
+                applyPerformanceMood(ctx, u, { variant: 'normal', normalSmile: 0.55 });
+                break;
+              }
+              case 'fn_donkey_laugh_head': {
+                const shake = Math.sin(u * Math.PI * 6);
+                P.gaze.copy(cam);
+                P.headFollow = 0.75;
+                P.head.x -= 0.16 - 0.05 * Math.abs(shake);
+                P.head.z += 0.08 * shake;
+                rig.setMorph('Fcl_MTH_Joy', 0.88);
+                rig.setMorph('Fcl_MTH_A', 0.42);
+                rig.setMorph('Fcl_EYE_Joy', 0.82);
+                applyPerformanceMood(ctx, u, { variant: 'normal', normalSmile: 0.85 });
+                break;
+              }
+              case 'fn_fake_cry_sob': {
+                const sob = Math.sin(u * Math.PI * 6);
+                P.head.x += 0.20 + 0.04 * Math.abs(sob);
+                P.head.y += 0.08 * sob;
+                P.lid = 0.65;
+                rig.setMorph('Fcl_BRW_Angry', 0.15);
+                rig.setMorph('Fcl_MTH_U', 0.38);
+                break;
+              }
+              case 'fn_sarcastic_half_lid': {
+                P.gaze.copy(cam);
+                P.headFollow = 0.88;
+                P.head.z += 0.13;
+                P.lid = 0.38;
+                rig.setMorph('Fcl_MTH_Fun', 0.18);
                 break;
               }
               case 'flare_whip_spot': {

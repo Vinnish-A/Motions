@@ -93,6 +93,7 @@ export const HAND_GESTURE_PRESETS = {
 
   // Turing finger-counting 1..5
   num_1:        { grip: 'point',   fingers: [0.12, -0.03, 0.05, 0.05, 0.05] },  // 数字 1（食指）
+  l_loser:      { grip: 'flat',    fingers: [-0.28, -0.05, 1.42, 1.44, 1.42] }, // Take the L：拇指横张+食指笔直竖立成 L 字！
   num_2:        { grip: 'flat',    fingers: [0.85, -0.04, -0.04, 1.38, 1.38] }, // 数字 2（食+中指）
   num_3:        { grip: 'flat',    fingers: [0.85, -0.04, -0.04, -0.03, 1.38] },// 数字 3（食+中+无名指）
   num_4:        { grip: 'flat',    fingers: [0.92, -0.04, -0.04, -0.03, -0.03] },// 数字 4（四指伸直，拇指内扣）
