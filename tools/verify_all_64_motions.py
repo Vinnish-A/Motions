@@ -118,7 +118,7 @@ def main():
             };
         }""")
         assert init_info["model"] == "momo", f"Expected momo-aloof.vrm, got {init_info['model']}"
-        assert init_info["catalogLen"] == 84, f"Expected 84 specs, got {init_info['catalogLen']}"
+        assert init_info["catalogLen"] == 90, f"Expected 84 specs, got {init_info['catalogLen']}"
         print(f"Loaded latest model `momo-aloof.vrm` with {init_info['catalogLen']} requested action specs.\n")
 
         specs = init_info["specs"]
