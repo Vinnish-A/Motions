@@ -800,12 +800,17 @@ export const BRANCH_AND_IB_ACTION_SPECS = [
   { code: 'D10', id: 'd10_ib_spot_escape_brace_frame_exit', clipName: 'ib_spot_escape_brace_frame_exit', skillId: 'play_clip', zh: 'D10 察觉有人逃跑：推桌收身沿桌后走廊横跨两步，左手扶住直播间右画框边缘冷瞥回望后迈步跨出屏幕', category: 'branch_and_ib', leaveChair: false, putPenDown: true },
 ];
 
+export const WRAITH_ACTION_SPECS = [
+  { code: 'W01', id: 'w01_horror_wraith_stalk_4beat', clipName: 'horror_wraith_stalk', skillId: 'play_clip', zh: 'W01 中式白衣女鬼四拍步态：非对称拖行 × 抽帧碎念 × 借黑瞬移扑抓', category: 'wraith_climax', leaveChair: true, stageTarget: 'stage_center', stageFacing: 'camera', putPenDown: true },
+];
+
 export const ALL_EXTENDED_ACTION_SPECS = [
   ...REQUESTED_ACTION_SPECS,
   ...PEN_HOLDER_ACTION_SPECS,
   ...CUTE_DAILY_ACTION_SPECS,
   ...HORROR_STORYLINE_ACTION_SPECS,
   ...BRANCH_AND_IB_ACTION_SPECS,
+  ...WRAITH_ACTION_SPECS,
 ];
 
 export const DEFAULT_FALLBACK_ACTION_ID = 'm65_nailoong_belly_laugh';
