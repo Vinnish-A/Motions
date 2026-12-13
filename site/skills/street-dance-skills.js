@@ -562,4 +562,219 @@ export function registerStreetDanceSkills(registry) {
       }
     },
   });
+
+  // ===========================================================================
+  // M109: `ape_scratch_head_groove` ("猩猩挠头" — 314 Luxury Safe Room Opening Groove)
+  // Full-body bouncy knee-bend ape groove (`leaveChair: true`), playful asymmetric monkey posture:
+  // one hand curves lightly over crown/occiput (`minHeadDist >= 0.135m >= 0.115m`,
+  // `minHairpinDist >= 60mm >= 25mm`, interior elbow `>= 60° >= 56°`) scratching in rhythm while
+  // the other hand scratches side ribcage/underarm with groovy hip sway & deadpan-cute expression!
+  // ===========================================================================
+  registry.register({
+    id: 'ape_scratch_head_groove',
+    category: 'street_popular_dance',
+    zh: 'M109 猩猩挠头律动（全身体屈膝弹跳摆胯 + 一手挠头顶一手挠肋侧搞怪猴子律动）',
+    capabilities: [
+      'locomotionAndRoot',
+      'lowerLimbsAndFeet',
+      'spineAndPelvis',
+      'armsAndWrists',
+      'handsAndFingers',
+      'headAndNeck',
+      'gazeAndEyes',
+    ],
+    resources: [
+      'root',
+      'support',
+      'pelvis',
+      'torso',
+      'head',
+      'gaze',
+      'leg.L',
+      'leg.R',
+      'foot.L',
+      'foot.R',
+      'arm.L',
+      'arm.R',
+      'hand.L',
+      'hand.R',
+    ],
+    cancelPolicy: 'immediate_safe',
+    timeout: 7.5,
+    onEntry({ world, legIk, args, state }) {
+      state.baseRoot = legIk.rootPos.clone();
+      state.baseYaw = 0.0; // Face front camera dead-on (+Z)
+      state.standY = world.bodyProfile?.dimensions?.standingHipY ?? 0.890;
+      state.variant = args?.variant || 'normal';
+      state.grooved = false;
+    },
+    breakdowns: [
+      {
+        id: 'B1_ape_groove_left_crown',
+        label: '中割1：宽马步屈膝弹跳摆胯 + 左爪挠头顶右爪挠肋侧搞怪律动',
+        nominalDur: 1.28,
+        minDur: 1.05,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, perf, state } = ctx;
+          const kIn = u < 0.18 ? quintic(u / 0.18) : 1.0;
+          if (u > 0.55) state.grooved = true;
+          legIk.unlockFoot('L');
+          legIk.unlockFoot('R');
+
+          const ph = u * Math.PI * 4.0;
+          const sway = Math.sin(ph * 0.5);
+          const bounce = Math.abs(Math.sin(ph));
+          const scratch = Math.sin(u * Math.PI * 10.0);
+
+          legIk.rootPos.set(state.baseRoot.x + 0.068 * sway * kIn, 0, state.baseRoot.z);
+          legIk.rootYaw = state.baseYaw + 0.08 * sway * kIn;
+          legIk.pelvisHeight = mix(state.standY, state.standY - 0.088 + 0.032 * bounce, kIn);
+          legIk.feet.L.solePos.copy(legIk.localToWorld(0.175, Math.max(0, -sway) * 0.024 * kIn, 0, new V3()));
+          legIk.feet.R.solePos.copy(legIk.localToWorld(-0.175, Math.max(0, sway) * 0.024 * kIn, 0, new V3()));
+
+          P.lean.set(0.11 * kIn + 0.03 * bounce, 0.07 * sway, -0.14 * sway * kIn);
+          P.shL.x += 0.052 * kIn;
+          P.shR.x += 0.035 * bounce * kIn;
+
+          const headPos = rig.nb('head')?.getWorldPosition(new V3()) || new V3(legIk.rootPos.x, 1.32, legIk.rootPos.z);
+          // Left hand curves lightly over upper-left crown (>= 15.8cm from head bone, far from right-temple pearl hairpin!)
+          const crownL = headPos.clone().add(new V3(0.118, 0.112 + 0.016 * scratch, 0.018 + 0.012 * scratch));
+          const standL = bodyLocalToWorld(world, rig, 0.20, -0.02, 0.06);
+          setSafeHandTarget(world, rig, P, 'L', standL.lerp(crownL, kIn), {
+            d1: [-0.62, -0.52, 0.58],
+            d2: [-0.45, -0.78, -0.42],
+            preset: 'cat_paw',
+            elbowSpread: 0.86,
+            elbowDown: 0.05,
+            minChordRatio: 0.52,
+            hl: 0.022,
+          });
+
+          // Right hand scratches right side ribcage / underarm in counter-rhythm!
+          const ribR = bodyLocalToWorld(world, rig, -0.195, 0.195 + 0.026 * scratch, 0.148);
+          const standR = bodyLocalToWorld(world, rig, -0.20, -0.02, 0.06);
+          setSafeHandTarget(world, rig, P, 'R', standR.lerp(ribR, kIn), {
+            d1: [0.42, 0.78, 0.45],
+            d2: [0.88, -0.35, -0.30],
+            preset: 'cat_paw',
+            elbowSpread: 0.74,
+            minChordRatio: 0.50,
+            hl: 0.022,
+          });
+
+          const cam = perf?.env?.camPos?.() || new V3(legIk.rootPos.x, 1.12, legIk.rootPos.z + 2.18);
+          P.gaze.copy(cam);
+          P.headFollow = 0.82;
+          P.head.z += (0.15 + 0.04 * sway) * kIn;
+          P.head.x -= 0.04 * kIn;
+          if (state.variant !== 'anomaly') {
+            rig.mouthShapes = { ou: 0.34 * kIn, aa: 0 };
+            rig.setMorph('Fcl_BRW_Fun', 0.38 * kIn);
+            rig.setMorph('Momo_EYELID_Aloof_L', 0.18 * kIn);
+            rig.setMorph('Momo_EYELID_Aloof_R', 0.18 * kIn);
+          }
+        },
+      },
+      {
+        id: 'B2_ape_groove_swap_bounce',
+        label: '中割2：换边屈膝晃胯 + 右手绕后脑勺挠头左爪挠左肋搞怪呆萌定格',
+        nominalDur: 1.18,
+        minDur: 0.98,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, perf, state } = ctx;
+          const k = quintic(Math.min(1, u * 2.2));
+          const ph = u * Math.PI * 4.0;
+          const sway = -Math.sin(ph * 0.5);
+          const bounce = Math.abs(Math.sin(ph));
+          const scratch = Math.sin(u * Math.PI * 10.0);
+
+          legIk.rootPos.set(state.baseRoot.x + 0.068 * sway, 0, state.baseRoot.z);
+          legIk.rootYaw = state.baseYaw + 0.08 * sway;
+          legIk.pelvisHeight = state.standY - 0.088 + 0.032 * bounce;
+          legIk.feet.L.solePos.copy(legIk.localToWorld(0.175, Math.max(0, -sway) * 0.024, 0, new V3()));
+          legIk.feet.R.solePos.copy(legIk.localToWorld(-0.175, Math.max(0, sway) * 0.024, 0, new V3()));
+
+          P.lean.set(0.11 + 0.03 * bounce, 0.07 * sway, -0.14 * sway);
+          P.shR.x += 0.052;
+          P.shL.x += 0.035 * bounce;
+
+          const headPos = rig.nb('head')?.getWorldPosition(new V3()) || new V3(legIk.rootPos.x, 1.32, legIk.rootPos.z);
+          // Left hand drops to scratch left ribcage
+          const ribL = bodyLocalToWorld(world, rig, 0.195, 0.195 + 0.026 * scratch, 0.148);
+          setSafeHandTarget(world, rig, P, 'L', P.L.pos.clone().lerp(ribL, k), {
+            d1: [-0.42, 0.78, 0.45],
+            d2: [-0.88, -0.35, -0.30],
+            preset: 'cat_paw',
+            elbowSpread: 0.74,
+            minChordRatio: 0.50,
+            hl: 0.024,
+          });
+
+          // Right hand curves high behind posterior occiput (z = -0.045 -> >= 85mm behind right-temple pearl hairpin!)
+          const occiputR = headPos.clone().add(new V3(-0.128, 0.132 + 0.015 * scratch, -0.045));
+          setSafeHandTarget(world, rig, P, 'R', P.R.pos.clone().lerp(occiputR, k), {
+            d1: [0.42, -0.32, -0.85],
+            d2: [0.48, -0.76, 0.42],
+            preset: 'cat_paw',
+            elbowSpread: 0.84,
+            elbowDown: 0.04,
+            minChordRatio: 0.52,
+            hl: 0.024,
+          });
+
+          const cam = perf?.env?.camPos?.() || new V3(legIk.rootPos.x, 1.12, legIk.rootPos.z + 2.18);
+          P.gaze.copy(cam);
+          P.headFollow = 0.82;
+          P.head.z += -0.15 + 0.04 * sway;
+          P.head.x -= 0.04;
+          if (state.variant !== 'anomaly') {
+            rig.mouthShapes = { ou: 0.32, aa: 0 };
+            rig.setMorph('Fcl_BRW_Fun', 0.40);
+          }
+        },
+      },
+      {
+        id: 'B3_ape_settle_stand',
+        label: '中割3：收爪立正平顺归位',
+        nominalDur: 0.44,
+        minDur: 0.36,
+        drive(ctx, u) {
+          const { world, rig, legIk, P, state } = ctx;
+          const k = quintic(u);
+          legIk.rootPos.lerp(state.baseRoot, k);
+          legIk.rootYaw = mix(legIk.rootYaw, state.baseYaw, k);
+          legIk.pelvisHeight = mix(legIk.pelvisHeight, state.standY, k);
+          legIk.feet.L.solePos.lerp(legIk.localToWorld(0.085, 0, 0, new V3()), k);
+          legIk.feet.R.solePos.lerp(legIk.localToWorld(-0.085, 0, 0, new V3()), k);
+          P.lean.set(mix(0.11, 0.03, k), 0, 0);
+          setSafeHandTarget(world, rig, P, 'L', P.L.pos.clone().lerp(bodyLocalToWorld(world, rig, 0.195, -0.02, 0.06), k), { preset: 'relaxed', hl: 0.045 });
+          setSafeHandTarget(world, rig, P, 'R', P.R.pos.clone().lerp(bodyLocalToWorld(world, rig, -0.195, -0.02, 0.06), k), { preset: 'relaxed', hl: 0.045 });
+          rig.mouthShapes = null;
+          rig.setMorph('Fcl_BRW_Fun', 0);
+          rig.setMorph('Momo_EYELID_Aloof_L', 0);
+          rig.setMorph('Momo_EYELID_Aloof_R', 0);
+        },
+        onExit({ world, legIk, state }) {
+          resetFloorworkToStanding(world, legIk, state.baseRoot, state.baseYaw, state.standY);
+        },
+      },
+    ],
+    terminal: {
+      stabilityTicks: 1,
+      predicate: ({ state }) => state.grooved,
+      commit({ addEffect, emitFact }) {
+        addEffect('performed_ape_scratch_head_groove');
+        emitFact('ape_scratch_head_groove_completed');
+      },
+    },
+    cleanup({ world, rig, legIk, state }) {
+      rig.mouthShapes = null;
+      rig.setMorph('Fcl_BRW_Fun', 0);
+      rig.setMorph('Momo_EYELID_Aloof_L', 0);
+      rig.setMorph('Momo_EYELID_Aloof_R', 0);
+      if (state.baseRoot) {
+        resetFloorworkToStanding(world, legIk, state.baseRoot, state.baseYaw, state.standY);
+      }
+    },
+  });
 }

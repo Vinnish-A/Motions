@@ -293,8 +293,10 @@ export class EyeStateController {
       this.rig.setMorph('Momo_EYE_Wide_L', clamp(0.26 * wA * k, 0, 0.55));
       this.rig.setMorph('Momo_EYE_Wide_R', clamp(0.08 * wA * k, 0, 0.35));
       this.rig.setMorph('Momo_BRW_CalmFlat', clamp((0.22 * wD + 0.30 * wG + 0.18 * wA) * k, 0, 0.5));
-      this.rig.setMorph('Momo_MTH_DetachedSmile_L', mouthSmileW);
-      this.rig.setMorph('Momo_MTH_DetachedSmile_R', mouthSmileW * (1 - 0.14 * wA * k));
+      const clipDetL = this.rig._clipDetachedSmileL ?? 0;
+      const clipDetR = this.rig._clipDetachedSmileR ?? 0;
+      this.rig.setMorph('Momo_MTH_DetachedSmile_L', Math.max(mouthSmileW, clipDetL));
+      this.rig.setMorph('Momo_MTH_DetachedSmile_R', Math.max(mouthSmileW * (1 - 0.14 * wA * k), clipDetR));
     } else {
       const funW = mouthSmileW * 0.65;
       if (funW > 0.001) {

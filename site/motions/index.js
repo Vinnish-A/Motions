@@ -1,4 +1,5 @@
 import { ALIASES, CLIPS } from '../stage/actions.js';
+import { BRANCH_AND_IB_SUITE_CLIPS } from './branch-and-ib-suite.js';
 import { CUTE_DAILY_SUITE_CLIPS } from './cute-daily-suite.js';
 import danmakuReadReply from './danmaku-read-reply.js';
 import horrorCurtainGaze from './horror-curtain-gaze.js';
@@ -23,6 +24,7 @@ const modules = [
   ...PEN_HOLDER_SUITE_CLIPS,
   ...CUTE_DAILY_SUITE_CLIPS,
   ...HORROR_STORYLINE_SUITE_CLIPS,
+  ...BRANCH_AND_IB_SUITE_CLIPS,
 ];
 
 export const moduleActions = modules.map((mod) => {

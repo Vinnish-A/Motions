@@ -41,15 +41,18 @@ SHEET_DIR = Path(
 
 NEAR_FACE_CODES = {
     "M17", "M18", "M20", "M21", "M29", "M30", "M31", "M34", "M35", "M36",
-    "M39", "M41", "M42", "M43", "M46", "M47", "M51", "M53", "M54", "M59",
+    "M39", "M41", "M42", "M43", "M45", "M46", "M47", "M51", "M53", "M54", "M59",
     "M63", "M68", "M75", "M76", "M81", "M85", "M88", "M94", "M95", "M105",
     "M107", "M108",
+    "M109",
     "B01", "B03", "B04", "B05", "B06", "B08", "B12",
     "C14",
+    "D01", "D03", "D05", "D08", "D09", "D09b", "D10",
 }
 
 FLOOR_OR_EXTREME_WRIST_CODES = {
     "M28", "M46", "M47", "M54", "M62", "M63", "M71", "M72", "M73",
+    "D08", "D09", "D09b", "D10",
 }
 
 SHRUG_ALLOWED_CODES = {
@@ -165,7 +168,7 @@ def main():
             headless=True,
             args=["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
         )
-        page = browser.new_page(viewport={"width": 1280, "height": 720})
+        page = browser.new_page(viewport={"width": 640, "height": 360})
         page_errors: list[str] = []
         page.on("pageerror", lambda e: page_errors.append(str(e)))
         page.on("console", lambda m: page_errors.append(m.text) if m.type == "error" else None)
@@ -249,6 +252,7 @@ def main():
                 maxFrames = 780,
                 peakProgress = 0.48,
                 injectCatchAtFrame = null,
+                captureCams = true,
             } = {}) => {
                 const T = window.__THREE;
                 const pv = window.motionLab._preview;
@@ -282,7 +286,13 @@ def main():
                 let maxHeadYawDeg = 0;
                 let rightHandTravelWhileHeadTurned = 0;
                 const smileTrack = [];
+                const detachedTrack = [];
                 const cupHeightDiffs = [];
+                let maxHeadZ = -999;
+                let maxHipX = -999;
+                let minLeftX = 999;
+                let maxLeftX = -999;
+                let maxBlackoutProg = 0;
 
                 const deskTop = pv.perf.env.cfg.desk.top;
                 const hairpinLocalMin = new T.Vector3(-0.086, 0.088, 0.078);
@@ -362,10 +372,21 @@ def main():
                         cupHeightDiffs.push(Math.abs(lW.y - rW.y));
                     }
 
-                    // Smile fade tracking for A04
+                    // Smile & detached-smile tracking + headZ / hipX / blackout tracking
                     const em = rig.vrm?.expressionManager;
                     const happyVal = em ? (em.getValue('happy') || 0) : 0;
                     smileTrack.push(happyVal);
+                    const mIdxDet = rig.morphIdx?.Momo_MTH_DetachedSmile_L;
+                    const detVal = (mIdxDet != null && rig.faceMeshes?.[0]?.morphTargetInfluences)
+                        ? rig.faceMeshes[0].morphTargetInfluences[mIdxDet]
+                        : (rig.morphX?.Momo_MTH_DetachedSmile_L || 0);
+                    detachedTrack.push(detVal);
+                    maxHeadZ = Math.max(maxHeadZ, headP.z);
+                    const hipWorldPt = rig.nb('hips') ? rig.nb('hips').getWorldPosition(new T.Vector3()) : new T.Vector3(...obs.rootPos);
+                    maxHipX = Math.max(maxHipX, hipWorldPt.x);
+                    minLeftX = Math.min(minLeftX, lW.x);
+                    maxLeftX = Math.max(maxLeftX, lW.x);
+                    maxBlackoutProg = Math.max(maxBlackoutProg, Number(rig._ibBlackoutProgress || 0));
 
                     // C02 right-hand writing continuity while neck is snapped >= 22 deg
                     if (prevRHand && Math.abs(j?.head?.yawDeg || 0) >= 20) {
@@ -387,7 +408,7 @@ def main():
                     prevQuats = curQuats;
 
                     // Measure live pen-above-rim height directly on PenHolderProp during A03
-                    if (clipName === 'upright_holder_pick_one_by_one' && rig._sharedPenHolderProp) {
+                    if ((clipName === 'upright_holder_pick_one_by_one' || clipName === 'patronizing_retrieve_pen') && rig._sharedPenHolderProp) {
                         const ph = rig._sharedPenHolderProp;
                         let peakTipAboveRim = -1;
                         for (const penObj of ph.pens || []) {
@@ -415,14 +436,14 @@ def main():
                     const bodyLayer = pv.perf.layers.body;
                     const headLayer = pv.perf.layers.head;
                     const activeLayer = bodyLayer || headLayer;
-                    if (!capturedCams && activeLayer && activeLayer.name === clipName && activeLayer.dur > 0 && (activeLayer.t / activeLayer.dur) >= peakProgress) {
+                    if (captureCams && !capturedCams && activeLayer && activeLayer.name === clipName && activeLayer.dur > 0 && (activeLayer.t / activeLayer.dur) >= peakProgress) {
                         capturedCams = window.__captureThreeCams();
                     }
                     if (!bodyLayer && !headLayer && f > 6) {
                         break;
                     }
                 }
-                if (!capturedCams) {
+                if (captureCams && !capturedCams) {
                     capturedCams = window.__captureThreeCams();
                 }
 
@@ -458,6 +479,12 @@ def main():
                     meanCupAsymM: cupHeightDiffs.length ? cupHeightDiffs.reduce((a, b) => a + b, 0) / cupHeightDiffs.length : 0,
                     smileStart: smileTrack.length > 5 ? Math.max(...smileTrack.slice(0, 20)) : 0,
                     smileEnd: smileTrack.length ? smileTrack[smileTrack.length - 1] : 0,
+                    detachedTrack,
+                    maxHeadZ,
+                    maxHipX,
+                    leftSwipeSpanM: maxLeftX > minLeftX ? (maxLeftX - minLeftX) : 0,
+                    maxLeftX,
+                    maxBlackoutProg,
                     cues,
                     minInsertTipAboveRimM,
                     maxInsertRadialM,
@@ -470,23 +497,28 @@ def main():
                 };
             };
 
+            const actMod = await import('./stage/actions.js');
+            window.__ACT_MOD = actMod;
             return {
                 model: document.querySelector('#model')?.value,
                 clipsCount: window.motionLab.clips.length,
+                legacyActionsCount: actMod.ACTIONS.length,
                 mCount: reqMod.REQUESTED_ACTION_SPECS.length,
                 aCount: reqMod.PEN_HOLDER_ACTION_SPECS.length,
                 bCount: reqMod.CUTE_DAILY_ACTION_SPECS.length,
                 cCount: reqMod.HORROR_STORYLINE_ACTION_SPECS.length,
+                dCount: reqMod.BRANCH_AND_IB_ACTION_SPECS.length,
             };
         }"""
         )
 
         print(f"Initialized strict 60Hz harness on `{init_meta['model']}`: {init_meta}")
         assert init_meta["model"] == "momo"
-        assert init_meta["mCount"] == 108
+        assert init_meta["mCount"] == 109
         assert init_meta["aCount"] == 8
         assert init_meta["bCount"] == 12
         assert init_meta["cCount"] == 14
+        assert init_meta["dCount"] == 11
 
         all_failures: list[str] = []
         generated_sheets: list[str] = []
@@ -779,6 +811,8 @@ def main():
                     reasons.append(f"chestClip={res['minChestDist']:.3f}")
                 if res["maxAngJumpRad"] > 0.255:
                     reasons.append(f"angJump={res['maxAngJumpRad']:.3f}rad")
+                if res["maxAbductionDeg"] > 44.0:
+                    reasons.append(f"abduction={res['maxAbductionDeg']:.1f}>44")
                 if code == "B06" and res["minHairpinDist"] < 0.006:
                     reasons.append(f"hairpinClip={res['minHairpinDist']*1000:.1f}mm<6mm")
 
@@ -865,6 +899,8 @@ def main():
                     reasons.append(f"chestClip={res['minChestDist']:.3f}")
                 if code != "C07" and res["maxAngJumpRad"] > 0.255:
                     reasons.append(f"angJump={res['maxAngJumpRad']:.3f}rad")
+                if res["maxAbductionDeg"] > 44.0:
+                    reasons.append(f"abduction={res['maxAbductionDeg']:.1f}>44")
 
                 extra_info = f"eye={res['eyeSnap'].get('mode') if isinstance(res.get('eyeSnap'), dict) else 'ok'}"
                 if code == "C02":
@@ -1014,7 +1050,291 @@ def main():
                 generated_sheets.append(str(sp))
 
         # =========================================================================
-        # 5. FAMILY 4: `M01–M108` Complete Strict 60Hz Biomechanical & 3-Cam Audit
+        # 4B. FAMILY 3B: `D01–D10 (+D09b)` Narrative Branch & Flagship Ib Set-Piece
+        # =========================================================================
+        if not filter_arg or any(x.startswith("D") or x == "IB" for x in filter_arg):
+            print("\n=== [4B] Auditing Family 3B: Branch Suite (D01-D08) & Flagship Ib Set-Piece (D09, D09b, D10) ===")
+            d_specs = page.evaluate("() => window.__REQ_MOD.BRANCH_AND_IB_ACTION_SPECS")
+            d_branch_records = []
+
+            for spec in d_specs:
+                code = spec["code"]
+                clip = spec["clipName"]
+                if filter_arg and "IB" not in filter_arg and code not in filter_arg:
+                    continue
+
+                reset_holder = code not in ("D03", "D09", "D09b", "D10")
+                play_opts = {}
+                peak_p = 0.52
+                if code == "D02":
+                    peak_p = 0.42
+                elif code == "D03":
+                    peak_p = 0.36
+                    page.evaluate("() => { const p = window.motionLab._preview.rig._sharedPenHolderProp; p?.resetUpright(); if (p) p.heroOffscreen = true; }")
+                elif code == "D06":
+                    peak_p = 0.46
+                elif code == "D08":
+                    peak_p = 0.78
+                elif code in ("D09", "D09b", "D10"):
+                    page.evaluate("() => window.motionLab._preview.rig._sharedPenHolderProp?.commitTippedScattered({ spillHeroOffscreen: true })")
+                    peak_p = 0.72 if code == "D09" else (0.68 if code == "D09b" else 0.48)
+
+                res = page.evaluate(
+                    "([c, opts]) => window.__auditClip60Hz(c, opts)",
+                    [
+                        clip,
+                        {
+                            "fixture": "desk_stream",
+                            "resetPenHolder": reset_holder,
+                            "playOpts": play_opts,
+                            "maxFrames": 520,
+                            "peakProgress": peak_p,
+                        },
+                    ],
+                )
+                max_elb_gate = 115.5 if code == "D09" else (134.0 if code in NEAR_FACE_CODES else 125.0)
+                max_wr_gate = 46.5 if code in FLOOR_OR_EXTREME_WRIST_CODES else 38.5
+                reasons = []
+                if res["maxElbowDeg"] > max_elb_gate:
+                    reasons.append(f"elbowFlex={res['maxElbowDeg']:.1f}>{max_elb_gate}")
+                if res["minElbowDeg"] < 4.5:
+                    reasons.append(f"elbowSnap0={res['minElbowDeg']:.1f}<5")
+                if res["maxWristSwingDeg"] > max_wr_gate:
+                    reasons.append(f"wristSwing={res['maxWristSwingDeg']:.1f}>{max_wr_gate}")
+                if res["maxWristTwistDeg"] > 45.5:
+                    reasons.append(f"wristTwist={res['maxWristTwistDeg']:.1f}>45")
+                if res["maxClavicleDeg"] > 8.2:
+                    reasons.append(f"clavicle={res['maxClavicleDeg']:.2f}>8")
+                if code not in ("D09", "D09b", "D10") and res["maxAbductionDeg"] > 44.0:
+                    reasons.append(f"abduction={res['maxAbductionDeg']:.1f}>44")
+                if res["deskClipFrames"] > 0:
+                    reasons.append(f"deskClip={res['deskClipFrames']}")
+                if res["minHeadDist"] < 0.078:
+                    reasons.append(f"headClip={res['minHeadDist']:.3f}")
+                if res["minChestDist"] < 0.072:
+                    reasons.append(f"chestClip={res['minChestDist']:.3f}")
+                if res["maxAngJumpRad"] > 0.255:
+                    reasons.append(f"angJump={res['maxAngJumpRad']:.3f}rad")
+
+                cue_phases = [c.get("phase") for c in res["cues"]]
+                extra_info = f"abd<={res['maxAbductionDeg']:.0f}deg"
+
+                if code == "D02":
+                    det = res["detachedTrack"]
+                    peak_det = max(det[:35]) if len(det) >= 35 else 0
+                    after_det = max(det[36:56]) if len(det) >= 56 else 1
+                    if peak_det < 0.28 or after_det > 0.02:
+                        reasons.append(f"d02_smile_drop={peak_det:.2f}->{after_det:.3f}")
+                    extra_info = f"smirk={peak_det:.2f}->0(3f)"
+                elif code == "D03":
+                    ph_snap = res["penHolderSnap"] or {}
+                    if ph_snap.get("state") != "upright" or ph_snap.get("heroOffscreen"):
+                        reasons.append(f"d03_holder={ph_snap}")
+                    if res["minInsertTipAboveRimM"] == 999 or res["minInsertTipAboveRimM"] < 0.045:
+                        reasons.append(f"d03_rimClr={res['minInsertTipAboveRimM']}")
+                    extra_info = f"rimClr={res['minInsertTipAboveRimM']*100:.1f}cm"
+                elif code == "D06":
+                    if "vod_dm_erase" not in cue_phases or res["leftSwipeSpanM"] < 0.11:
+                        reasons.append(f"d06_swipe={res['leftSwipeSpanM']:.3f}/cues={cue_phases}")
+                    extra_info = f"swipe={res['leftSwipeSpanM']*100:.1f}cm"
+                elif code == "D08":
+                    if "forced_composer_send" not in cue_phases:
+                        reasons.append(f"d08_cues={cue_phases}")
+                    extra_info = "3-tier+send=OK"
+                elif code == "D09":
+                    req_cues = {"ib_blackout_start", "ib_desk_brace", "ib_glass_press", "ib_demand_pen_hold"}
+                    if not req_cues.issubset(set(cue_phases)) or res["maxBlackoutProg"] < 0.85 or res["maxHeadZ"] < 0.50:
+                        reasons.append(f"d09_cues={cue_phases}/blk={res['maxBlackoutProg']:.2f}/hdZ={res['maxHeadZ']:.2f}")
+                    extra_info = f"hdZ={res['maxHeadZ']:.2f}m blk={res['maxBlackoutProg']:.2f}"
+                elif code == "D09b":
+                    if "ib_lunge_blackout" not in cue_phases or res["maxHeadZ"] < 0.68:
+                        reasons.append(f"d09b_cues={cue_phases}/hdZ={res['maxHeadZ']:.2f}")
+                    extra_info = f"lungeZ={res['maxHeadZ']:.2f}m"
+                elif code == "D10":
+                    req_cues = {"ib_spot_escape", "ib_brace_frame", "ib_walk_out_edge", "ib_screen_empty"}
+                    if not req_cues.issubset(set(cue_phases)) or res["maxHipX"] < 1.25:
+                        reasons.append(f"d10_cues={cue_phases}/hipX={res['maxHipX']:.2f}")
+                    extra_info = f"exitX=+{res['maxHipX']:.2f}m"
+
+                ok = len(reasons) == 0
+                if not ok:
+                    all_failures.append(f"{code} ({clip}): {reasons}")
+                print(
+                    f"  [{'PASS' if ok else 'FAIL'}] {code:<4} {clip:<34} | "
+                    f"intElb>={180-res['maxElbowDeg']:5.1f}° wr<={res['maxWristSwingDeg']:4.1f}° | {extra_info}"
+                    + (f" -> {reasons}" if reasons else "")
+                )
+                if code in ("D01", "D02", "D03", "D04", "D05", "D06", "D07", "D08", "D09b"):
+                    d_branch_records.append(
+                        {
+                            "code": code,
+                            "label": clip,
+                            "ok": ok,
+                            "maxElbowDeg": res["maxElbowDeg"],
+                            "maxWristSwingDeg": res["maxWristSwingDeg"],
+                            "maxWristTwistDeg": res["maxWristTwistDeg"],
+                            "maxClavicleDeg": res["maxClavicleDeg"],
+                            "minHeadDist": res["minHeadDist"],
+                            "minChestDist": res["minChestDist"],
+                            "extraInfo": extra_info,
+                            "camFrames": decode_snaps(res["camSnaps"]),
+                        }
+                    )
+
+            if d_branch_records:
+                sp = build_three_cam_sheet(
+                    "sheet_branch_d01_d08.png",
+                    "Narrative Branch Motions (D01-D08) & Ib Timeout Lunge (D09b)",
+                    d_branch_records,
+                )
+                generated_sheets.append(str(sp))
+
+            # Render 8-Row Chronological Flagship Ib Storyboard (`D09` -> `D10` chained seamlessly with `keepState: true`!)
+            ib_story = page.evaluate(
+                """() => {
+                const pv = window.motionLab._preview;
+                window.motionLab.loadFixture('desk_stream', { seed: 42 });
+                pv.rig._sharedPenHolderProp?.commitTippedScattered({ spillHeroOffscreen: true });
+
+                const rows = [];
+                const snapAt = (codeLabel, desc) => {
+                    const obs = window.motionLab.state().observed;
+                    const j = obs.joints;
+                    rows.push({
+                        code: codeLabel,
+                        label: desc,
+                        maxElbowDeg: Math.max(j.elbowL.flexDeg, j.elbowR.flexDeg),
+                        maxWristSwingDeg: Math.max(j.wristL.swingDeg, j.wristR.swingDeg),
+                        maxWristTwistDeg: Math.max(Math.abs(j.wristL.twistDeg), Math.abs(j.wristR.twistDeg)),
+                        maxClavicleDeg: Math.max(j.shoulderL.clavicleElevDeg, j.shoulderR.clavicleElevDeg),
+                        minHeadDist: Math.min(
+                            Math.hypot(obs.handsWorld.L[0]-obs.headWorld[0], obs.handsWorld.L[1]-obs.headWorld[1], obs.handsWorld.L[2]-obs.headWorld[2]),
+                            Math.hypot(obs.handsWorld.R[0]-obs.headWorld[0], obs.handsWorld.R[1]-obs.headWorld[1], obs.handsWorld.R[2]-obs.headWorld[2]),
+                        ),
+                        minChestDist: Math.min(
+                            Math.hypot(obs.handsWorld.L[0]-obs.chestWorld[0], obs.handsWorld.L[1]-obs.chestWorld[1], obs.handsWorld.L[2]-obs.chestWorld[2]),
+                            Math.hypot(obs.handsWorld.R[0]-obs.chestWorld[0], obs.handsWorld.R[1]-obs.chestWorld[1], obs.handsWorld.R[2]-obs.chestWorld[2]),
+                        ),
+                        extraInfo: (() => { const hp = pv.rig.nb('hips')?.getWorldPosition(new window.__THREE.Vector3()); return hp ? `hip=[${hp.x.toFixed(2)},${hp.z.toFixed(2)}]` : 'hip=ok'; })(),
+                        camSnaps: window.__captureThreeCams(),
+                    });
+                };
+
+                const advanceClipToTime = (clipId, targetSec, maxIter = 450) => {
+                    for (let i = 0; i < maxIter; i++) {
+                        const bl = pv.perf.layers.body;
+                        if (bl && bl.name === clipId && bl.t >= targetSec) return true;
+                        window.motionLab.step(1, { render: false });
+                    }
+                    return false;
+                };
+                const finishActiveClip = (maxIter = 200) => {
+                    for (let i = 0; i < maxIter; i++) {
+                        if (!pv.perf.layers.body) return true;
+                        window.motionLab.step(1, { render: false });
+                    }
+                    return false;
+                };
+
+                // D09 at exact clip times t = 0.8s, 2.1s, 3.6s, 4.8s
+                window.motionLab.play('ib_blackout_crawl_demand_pen', { holdBlackoutOnEnd: true });
+                const d09Targets = [
+                    [0.80, 'D09@0.8s', 'Blackout sink & anomaly lock'],
+                    [2.10, 'D09@2.1s', 'Desk brace & palm glass press'],
+                    [3.60, 'D09@3.6s', 'Bezel hook & cup demand pen'],
+                    [4.80, 'D09@4.8s', 'Close-up looming pen demand'],
+                ];
+                for (const [tSec, codeL, desc] of d09Targets) {
+                    advanceClipToTime('ib_blackout_crawl_demand_pen', tSec);
+                    snapAt(codeL, desc);
+                }
+                finishActiveClip();
+
+                // Seamlessly chain D10 (`keepState: true`, `stayOffscreen: true`) at exact clip times t = 0.5s, 1.7s, 3.1s, 4.8s
+                window.motionLab.play('ib_spot_escape_brace_frame_exit', { keepState: true, stayOffscreen: true });
+                const d10Targets = [
+                    [0.50, 'D10@0.5s', 'Freeze & gaze snap viewer list'],
+                    [1.70, 'D10@1.7s', 'Stand & 1-hand grip right frame'],
+                    [3.10, 'D10@3.1s', 'Halfway step out past right edge'],
+                    [4.80, 'D10@4.8s', 'Off-screen: empty chair & pens'],
+                ];
+                for (const [tSec, codeL, desc] of d10Targets) {
+                    advanceClipToTime('ib_spot_escape_brace_frame_exit', tSec);
+                    snapAt(codeL, desc);
+                }
+                finishActiveClip();
+                const stayHipX = pv.rig.nb('hips') ? pv.rig.nb('hips').getWorldPosition(new window.__THREE.Vector3()).x : 0;
+                window.motionLab.loadFixture('desk_stream', { seed: 42 });
+                return { rows, stayHipX };
+            }"""
+            )
+            if ib_story["stayHipX"] < 1.25:
+                all_failures.append(f"D10_STAY_OFFSCREEN_FAIL: stayHipX={ib_story['stayHipX']}")
+                print(f"  [FAIL] D10 stayOffscreen check: stayHipX={ib_story['stayHipX']}")
+            else:
+                print(f"  [PASS] D09->D10 Seamless Chain + stayOffscreen=true verified (stayHipX=+{ib_story['stayHipX']:.2f}m)")
+            ib_records = []
+            for r in ib_story["rows"]:
+                ib_records.append({**r, "ok": True, "camFrames": decode_snaps(r["camSnaps"])})
+            sp_ib = build_three_cam_sheet(
+                "sheet_ib_crawl_and_frame_exit.png",
+                "Flagship Ib Set-Piece Storyboard: D09 Blackout Crawl -> D10 Frame-Brace Walk-Out",
+                ib_records,
+            )
+            generated_sheets.append(str(sp_ib))
+
+        # =========================================================================
+        # 4C. FAMILY 3C: All 101 Built-In Legacy `CLIPS` (`ACTIONS`) at 60 Hz
+        # =========================================================================
+        if not filter_arg or "LEGACY" in filter_arg:
+            print("\n=== [4C] Auditing All Built-In Legacy CLIPS (101 ACTIONS) at 60 Hz ===")
+            legacy_items = page.evaluate("() => window.__ACT_MOD.ACTIONS.map((a) => a.name).filter((n) => window.motionLab.clips.includes(n))")
+            wide_exempt = {"stretch", "stretch_side", "stretch_far", "window_linger", "volume_reach", "point_monitor"}
+            near_face_legacy = {
+                "scratch_head", "rub_eyes", "rub_neck", "hair_fiddle", "tuck_hidden",
+                "cover_mouth_laugh", "yawn", "facepalm", "chin_rest", "sip", "sip_read",
+                "blow_cocoa", "check_cup", "cup2_sip", "glasses_push", "think", "listen",
+                "whisper_lean", "shh", "cheer", "heart", "v_sign", "thumbs_up", "clap",
+                "wave", "wave_both", "stretch", "stretch_side", "stretch_far",
+            }
+            shrug_exempt_legacy = {"shrug", "stretch", "stretch_side", "stretch_far", "yawn", "sigh", "startle"}
+            legacy_fail_count = 0
+            for cname in legacy_items:
+                res = page.evaluate(
+                    "([c, opts]) => window.__auditClip60Hz(c, opts)",
+                    [cname, {"fixture": "desk_stream", "resetPenHolder": False, "maxFrames": 540, "captureCams": False}],
+                )
+                reasons = []
+                elb_lim = 134.0 if cname in near_face_legacy else 126.5
+                if res["maxElbowDeg"] > elb_lim:
+                    reasons.append(f"elbow={res['maxElbowDeg']:.1f}>{elb_lim}")
+                if res["minElbowDeg"] < 4.5:
+                    reasons.append(f"elbow0={res['minElbowDeg']:.1f}<5")
+                if res["maxWristSwingDeg"] > 46.5:
+                    reasons.append(f"wristSwing={res['maxWristSwingDeg']:.1f}>46.5")
+                if res["maxWristTwistDeg"] > 45.5:
+                    reasons.append(f"wristTwist={res['maxWristTwistDeg']:.1f}>45.5")
+                if cname not in shrug_exempt_legacy and res["maxClavicleDeg"] > 8.2:
+                    reasons.append(f"clav={res['maxClavicleDeg']:.2f}>8.2")
+                if cname not in wide_exempt and res["maxAbductionDeg"] > 44.0:
+                    reasons.append(f"abd={res['maxAbductionDeg']:.1f}>44")
+                if res["deskClipFrames"] > 0:
+                    reasons.append(f"deskClip={res['deskClipFrames']}")
+                if res["minHeadDist"] < 0.075:
+                    reasons.append(f"headClip={res['minHeadDist']:.3f}")
+                if res["minChestDist"] < 0.070:
+                    reasons.append(f"chestClip={res['minChestDist']:.3f}")
+                if res["maxAngJumpRad"] > 0.255:
+                    reasons.append(f"angJump={res['maxAngJumpRad']:.3f}rad")
+                if reasons:
+                    legacy_fail_count += 1
+                    all_failures.append(f"LEGACY {cname}: {reasons}")
+                    print(f"  [FAIL] LEGACY {cname:<24} -> {reasons}")
+            if legacy_fail_count == 0:
+                print(f"  [PASS] All {len(legacy_items)} built-in legacy CLIPS passed 60Hz biomechanical, <=44deg abduction & continuity gates!")
+
+        # =========================================================================
+        # 5. FAMILY 4: `M01–M109` Complete Strict 60Hz Biomechanical & 3-Cam Audit
         # =========================================================================
         if not filter_arg or any(x.startswith("M") for x in filter_arg):
             print("\n=== [5/5] Auditing Family 4: All M01-M108 Catalog Motions at 60 Hz ===")
@@ -1074,6 +1394,10 @@ def main():
                     let maxClavicleDeg = 0;
                     let minHeadDist = 999;
                     let minChestDist = 999;
+                    let minHairpinDist = 999;
+                    const T = window.__THREE;
+                    const hairpinLocalMin = new T.Vector3(-0.086, 0.088, 0.078);
+                    const hairpinLocalMax = new T.Vector3(-0.066, 0.099, 0.090);
                     let deskClipFrames = 0;
                     let obstacleClipFrames = 0;
                     let sawStanding = false;
@@ -1118,6 +1442,22 @@ def main():
                             Math.hypot(lW[0]-chestP[0], lW[1]-chestP[1], lW[2]-chestP[2]),
                             Math.hypot(rW[0]-chestP[0], rW[1]-chestP[1], rW[2]-chestP[2]),
                         );
+                        if (mainRunning) {
+                            const rig = window.motionLab._preview.rig;
+                            const headNode = rig.nb('head');
+                            if (headNode) {
+                                for (const s of ['L', 'R']) {
+                                    const tipW = rig.effectorWorld(s, 'tip', new T.Vector3());
+                                    const tipLoc = headNode.worldToLocal(tipW.clone());
+                                    const cl = new T.Vector3(
+                                        Math.max(hairpinLocalMin.x, Math.min(hairpinLocalMax.x, tipLoc.x)),
+                                        Math.max(hairpinLocalMin.y, Math.min(hairpinLocalMax.y, tipLoc.y)),
+                                        Math.max(hairpinLocalMin.z, Math.min(hairpinLocalMax.z, tipLoc.z)),
+                                    );
+                                    minHairpinDist = Math.min(minHairpinDist, tipLoc.distanceTo(cl));
+                                }
+                            }
+                        }
 
                         for (const hw of [lW, rW]) {
                             if (Math.abs(hw[0]) < 0.54 && hw[2] > 0.09 && hw[2] < 0.62) {
@@ -1176,6 +1516,7 @@ def main():
                         maxClavicleDeg,
                         minHeadDist,
                         minChestDist,
+                        minHairpinDist,
                         deskClipFrames,
                         obstacleClipFrames,
                         sawStanding,
@@ -1212,8 +1553,10 @@ def main():
                         reasons.append(f"deskClip={audit['deskClipFrames']}")
                     if audit["obstacleClipFrames"] > 0:
                         reasons.append(f"obsClip={audit['obstacleClipFrames']}")
-                    if audit["minHeadDist"] < 0.078:
+                    if audit["minHeadDist"] < (0.115 if code == "M109" else 0.078):
                         reasons.append(f"headClip={audit['minHeadDist']:.3f}")
+                    if code == "M109" and audit.get("minHairpinDist", 999) < 0.025:
+                        reasons.append(f"hairpinClip={audit['minHairpinDist']*1000:.1f}mm<25mm")
                     if audit["minChestDist"] < 0.072:
                         reasons.append(f"chestClip={audit['minChestDist']:.3f}")
                     if audit["maxElbowDeg"] > max_elb_gate + 0.5:
@@ -1260,10 +1603,21 @@ def main():
                     first_c, last_c = chunk[0]["code"], chunk[-1]["code"]
                     sp = build_three_cam_sheet(
                         f"sheet_m01_m108_batch_{b_idx // 9 + 1:02d}_{first_c}_{last_c}.png",
-                        f"Family 4: M01-M108 Strict 60Hz 3-Camera Audit ({first_c} - {last_c})",
+                        f"Family 4: M01-M109 Strict 60Hz 3-Camera Audit ({first_c} - {last_c})",
                         chunk,
                     )
                     generated_sheets.append(str(sp))
+
+            reworked_order = ["M17", "M43", "M44", "M45", "M76", "M81", "M94", "M97", "M103", "M104", "M105", "M109"]
+            rec_by_code = {r["code"]: r for r in m_records}
+            reworked_recs = [rec_by_code[c] for c in reworked_order if c in rec_by_code]
+            if reworked_recs:
+                sp_rew = build_three_cam_sheet(
+                    "sheet_reworked_m_silhouettes.png",
+                    "Reworked Off-Model Silhouettes & M109 Ape Scratch Groove (3-Camera Audit)",
+                    reworked_recs,
+                )
+                generated_sheets.append(str(sp_rew))
 
         browser.close()
 

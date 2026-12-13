@@ -157,7 +157,11 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
   lamp.position.set(0.22, 1.38, 0.20);
   const monitorLight = new THREE.PointLight(0x7ca6dc, 0.035, 0.72);
   monitorLight.position.set(0.38, 1.24, 0.16);
-  scene.add(hemi, key, rim, lamp, monitorLight);
+  const ibRimLight = new THREE.PointLight(0x88c0ff, 0.0, 1.85);
+  ibRimLight.position.set(0.0, 1.18, 1.06);
+  const ibBackRim = new THREE.DirectionalLight(0x6da6f8, 0.0);
+  ibBackRim.position.set(0.25, 1.55, 1.45);
+  scene.add(hemi, key, rim, lamp, monitorLight, ibRimLight, ibBackRim);
 
   const legacyRoomGroup = buildRoom(cfg.desk);
   scene.add(legacyRoomGroup);
@@ -187,6 +191,8 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
   let executor = null;
   let currentModelId = MODEL_VARIANTS[initialModelId] ? initialModelId : 'momo';
   let currentLighting = 'stream';
+  let currentLampOmen = 'normal';
+  let ibLightingApplied = false;
   let currentView = 'front';
   let clippedClothes = [];
   let clippedTorsoSkins = [];
@@ -211,6 +217,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     volumeTarget,
     setView: (v) => setView(v),
     getView: () => currentView,
+    setLampOmen: (mode = 'normal') => setLampOmen(mode),
     setCurtainHorror: (mode, intensity = 0.95) => {
       return legacyRoomGroup.userData?.setCurtainHorror?.(mode, intensity);
     },
@@ -380,7 +387,88 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     return currentModelId;
   }
 
+  function syncIbBlackoutAndClipPlane() {
+    const inRoomFixture = Boolean(world && world.fixtureId !== 'desk_stream');
+    if (!inRoomFixture && currentView !== 'full_body' && currentView !== 'host_pov') {
+      if (rig?._ibCrawlClipMode) {
+        const hipsW = rig.nb('hips')?.getWorldPosition(new THREE.Vector3());
+        if (hipsW && hipsW.z > desk.front + 0.04) {
+          deskEdge.normal.set(0, 1, 0);
+          deskEdge.constant = 2.0;
+        } else {
+          deskEdge.normal.set(0, 1, 0);
+          deskEdge.constant = -(desk.top - 0.006);
+        }
+      } else {
+        deskEdge.setFromCoplanarPoints(camera.position, leftEdge, rightEdge);
+        if (deskEdge.distanceToPoint(aboveDesk) < 0) deskEdge.negate();
+      }
+    }
+
+    const rawProg = Math.max(
+      Number(rig?._ibBlackoutProgress || 0),
+      currentLampOmen === 'ib_crawl_rim' ? 1.0 : 0.0,
+    );
+    const p = Math.max(0, Math.min(1, rawProg));
+    if (p > 0.001) {
+      ibLightingApplied = true;
+      const isRain = currentLighting === 'rain_night';
+      const baseBg = new THREE.Color(isRain ? 0x151e2a : 0x283644);
+      const ibBg = new THREE.Color(0x04070e);
+      scene.background.copy(baseBg).lerp(ibBg, p);
+
+      hemi.color.setHex(isRain ? 0x7892bf : 0xb5c3dc).lerp(new THREE.Color(0x3a5684), p);
+      hemi.groundColor.setHex(isRain ? 0x322c2a : 0x554c46).lerp(new THREE.Color(0x060910), p);
+      hemi.intensity = (isRain ? 0.66 : 0.95) * (1 - 0.84 * p);
+
+      key.color.setHex(isRain ? 0x9ab6e8 : 0xffecd9).lerp(new THREE.Color(0x5580c8), p);
+      key.intensity = (isRain ? 0.76 : 1.25) * (1 - 0.88 * p);
+
+      rim.color.setHex(0x82b8ff);
+      rim.intensity = (isRain ? 0.72 : 0.65) * (1 - p) + 0.56 * p;
+
+      lamp.intensity = (isRain ? 0.145 : 0.09) * (1 - 0.90 * p);
+      monitorLight.intensity = (isRain ? 0.07 : 0.035) * (1 - 0.80 * p);
+
+      const headNode = rig?.nb?.('head');
+      if (headNode) {
+        headNode.updateWorldMatrix(true, false);
+        const hp = headNode.getWorldPosition(new THREE.Vector3());
+        ibRimLight.position.set(hp.x * 0.65, Math.max(desk.top + 0.14, hp.y - 0.16), Math.max(0.92, hp.z + 0.38));
+      } else {
+        ibRimLight.position.set(0.0, 1.18, 1.08);
+      }
+      const hardDark = rig?._ibHardBlackout ? 0.06 : 1.0;
+      ibRimLight.intensity = 0.24 * p * hardDark;
+      ibBackRim.intensity = 0.26 * p * hardDark;
+      if (rig?._ibHardBlackout) {
+        hemi.intensity *= 0.12;
+        key.intensity *= 0.12;
+        rim.intensity *= 0.15;
+      }
+    } else if (ibLightingApplied) {
+      ibLightingApplied = false;
+      ibRimLight.intensity = 0.0;
+      ibBackRim.intensity = 0.0;
+      if (currentLampOmen === 'normal') {
+        const isRain = currentLighting === 'rain_night';
+        scene.background.setHex(isRain ? 0x151e2a : 0x283644);
+        hemi.color.setHex(isRain ? 0x7892bf : 0xb5c3dc);
+        hemi.groundColor.setHex(isRain ? 0x322c2a : 0x554c46);
+        hemi.intensity = isRain ? 0.66 : 0.95;
+        key.color.setHex(isRain ? 0x9ab6e8 : 0xffecd9);
+        key.intensity = isRain ? 0.76 : 1.25;
+        rim.color.setHex(isRain ? 0x7fa6ec : 0x9cb4f0);
+        rim.intensity = isRain ? 0.72 : 0.65;
+        lamp.color.setHex(isRain ? 0xffd29e : 0xffdfb3);
+        lamp.intensity = isRain ? 0.145 : 0.09;
+        monitorLight.intensity = isRain ? 0.07 : 0.035;
+      }
+    }
+  }
+
   function render() {
+    syncIbBlackoutAndClipPlane();
     // Keep `gonjiam_closeup` locked dynamically 22.5 cm in front of Momo's actual 3D nose bridge!
     if (currentView === 'gonjiam_closeup' && rig) {
       const head = rig.nb('head');
@@ -623,24 +711,33 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     render();
   };
   function setLampOmen(mode = 'normal') {
-    legacyRoomGroup.userData?.setLampOmen?.(mode);
-    if (mode === 'cold_out') {
+    currentLampOmen = ['normal', 'cold_out', 'tungsten_red', 'ib_crawl_rim'].includes(mode) ? mode : 'normal';
+    legacyRoomGroup.userData?.setLampOmen?.(currentLampOmen);
+    if (currentLampOmen === 'cold_out') {
+      ibRimLight.intensity = 0;
+      ibBackRim.intensity = 0;
       lamp.intensity = 0.0;
       key.color.setHex(0x7c9fd9);
       key.intensity = 0.54;
       hemi.intensity = 0.48;
-    } else if (mode === 'tungsten_red') {
+    } else if (currentLampOmen === 'tungsten_red') {
+      ibRimLight.intensity = 0;
+      ibBackRim.intensity = 0;
       lamp.color.setHex(0xd62822);
       lamp.intensity = 0.34;
       lamp.distance = 1.45;
       key.color.setHex(0xb84a42);
       key.intensity = 0.62;
+    } else if (currentLampOmen === 'ib_crawl_rim') {
+      syncIbBlackoutAndClipPlane();
     } else {
+      ibRimLight.intensity = 0;
+      ibBackRim.intensity = 0;
       setLighting(currentLighting);
       return 'normal';
     }
     render();
-    return mode;
+    return currentLampOmen;
   }
 
   let mogentsBridge = null;

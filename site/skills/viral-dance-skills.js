@@ -1350,6 +1350,7 @@ export function registerViralDanceSkills(registry) {
         minDur: 0.36,
         drive(ctx, u) {
           const { world, rig, P, state } = ctx;
+          rig._allowWideSeatedArm = true;
           const k = quintic(u);
           setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(bodyLocalToWorld(world, rig, 0.31, 0.35, 0.21), k), {
             d1: [0.85, 0.05, 0.45], d2: [0, -1, 0.1], preset: 'open_palm', elbowSpread: 0.75, deskClearance: 0.10, hl: 0.032,
@@ -1367,6 +1368,7 @@ export function registerViralDanceSkills(registry) {
         minDur: 1.55,
         drive(ctx, u) {
           const { world, rig, P, state, intensity = 1 } = ctx;
+          rig._allowWideSeatedArm = true;
           // Quantize time lightly (18 Hz) for authentic popping robotic dime-stop texture, smoothed by 0.025s spring!
           const qU = u * 0.65 + (Math.round(u * 28) / 28) * 0.35;
           // Wave front sweeps s ∈ [-1.2 .. +1.2] (L -> R on first half, R -> L on second half)

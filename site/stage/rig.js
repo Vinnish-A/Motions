@@ -1367,45 +1367,60 @@ export class Rig {
     const n = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));
     if (n.lengthSq() < 1e-8) n.set(0, -1, 0); n.normalize();
 
-    // Wrist-invariant seated desk upper-arm lateral abduction corridor [15.1°, 40.6°] ⊂ [14°, 42°]
+    // Wrist-invariant seated desk & near-face/cup upper-arm lateral abduction corridor (prevents >43° chicken-wing flare!)
     if (this._seatedDeskGuard && !this._allowWideSeatedArm && sinA > 0.04) {
       const uc = this.nb('upperChest') || this.nb('chest');
       if (uc) {
         const qUcInv = uc.getWorldQuaternion(new Q()).invert();
         const dT = dir.clone().applyQuaternion(qUcInv);
-        if (dT.y < 0.06 && W.y < S.y + 0.07) {
+        const lowDeskZone = dT.y < 0.06 && W.y < S.y + 0.07;
+        const nearFaceOrCupZone = W.y < S.y + 0.34;
+        if (lowDeskZone || nearFaceOrCupZone) {
           const n1T = n.clone().applyQuaternion(qUcInv);
           const n2T = new V3().crossVectors(dT, n1T).normalize();
-          const latMin = 0.260;   // sin(15.07°) >= 14°
-          const tanMax = 0.860;   // tan(40.70°) <= 42°
-          const latSinMax = 0.652;// sin(40.69°) <= 42°
+          const latMin = lowDeskZone ? 0.258 : -0.12;
+          const tanMax = 0.860;
+          const latSinMax = lowDeskZone ? 0.652 : 0.658; // sin(41.15°) < 43°
           const C = sgn * dT.x * cosA;
           const A = sgn * sinA * n1T.x;
           const B = sgn * sinA * n2T.x;
           const uy0 = dT.y * cosA + sinA * n1T.y;
           const lat0 = C + A;
-          const maxAllowed0 = Math.min(latSinMax, Math.max(0.27, -uy0) * tanMax);
+          const maxAllowed0 = lowDeskZone
+            ? Math.min(latSinMax, Math.max(0.27, -uy0) * tanMax)
+            : latSinMax;
           const R = Math.hypot(A, B);
           if (R > 1e-5 && (lat0 < latMin || lat0 > maxAllowed0)) {
             const targetLat = clamp(lat0, latMin, maxAllowed0);
             const phi = Math.atan2(B, A);
-            const delta = Math.acos(clamp((targetLat - C) / R, -1, 1));
             const wrap = (a) => {
               let x = (a + Math.PI) % (Math.PI * 2);
               if (x < 0) x += Math.PI * 2;
               return x - Math.PI;
             };
-            const r1 = wrap(phi + delta);
-            const r2 = wrap(phi - delta);
-            const uy1 = dT.y * cosA + sinA * (n1T.x * 0 + n1T.y * Math.cos(r1) + n2T.y * Math.sin(r1));
-            const uy2 = dT.y * cosA + sinA * (n1T.y * Math.cos(r2) + n2T.y * Math.sin(r2));
-            const ok1 = uy1 < -0.10;
-            const ok2 = uy2 < -0.10;
             let chosen = 0;
-            if (ok1 && ok2) chosen = Math.abs(r1) <= Math.abs(r2) ? r1 : r2;
-            else if (ok1) chosen = r1;
-            else if (ok2) chosen = r2;
-            chosen = clamp(chosen, -1.15, 1.15);
+            if ((targetLat - C) / R <= -1) {
+              chosen = wrap(phi + Math.PI);
+            } else if ((targetLat - C) / R >= 1) {
+              chosen = wrap(phi);
+            } else {
+              const delta = Math.acos(clamp((targetLat - C) / R, -1, 1));
+              const r1 = wrap(phi + delta);
+              const r2 = wrap(phi - delta);
+              const uy1 = dT.y * cosA + sinA * (n1T.y * Math.cos(r1) + n2T.y * Math.sin(r1));
+              const uy2 = dT.y * cosA + sinA * (n1T.y * Math.cos(r2) + n2T.y * Math.sin(r2));
+              const uyLim = lowDeskZone ? -0.10 : 0.30;
+              const ok1 = uy1 < uyLim;
+              const ok2 = uy2 < uyLim;
+              if (ok1 && ok2) {
+                chosen = lowDeskZone
+                  ? (Math.abs(r1) <= Math.abs(r2) ? r1 : r2)
+                  : (uy1 <= uy2 ? r1 : r2);
+              } else if (ok1) chosen = r1;
+              else if (ok2) chosen = r2;
+              else chosen = uy1 <= uy2 ? r1 : r2;
+            }
+            if (lowDeskZone) chosen = clamp(chosen, -1.35, 1.35);
             if (Math.abs(chosen) > 1e-5) {
               n.applyAxisAngle(dir, chosen).normalize();
             }
