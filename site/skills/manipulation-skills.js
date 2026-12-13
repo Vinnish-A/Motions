@@ -56,6 +56,9 @@ function chooseBestHandForTarget(world, obj, requested = 'auto') {
 function orientHandForGrasp(h, side, world, targetPos, graspKind = 'cylindrical', approachNormal = null) {
   const sgn = side === 'L' ? 1 : -1;
   const sh = world.rig.nb((side === 'L' ? 'left' : 'right') + 'UpperArm').getWorldPosition(new V3());
+  if (world?.joints && sh.distanceTo(targetPos) < 0.235) {
+    world.joints.armOverrides[side] = { ...(world.joints.armOverrides[side] || {}), allowNearFaceFlex: true };
+  }
   const reachDir = targetPos.clone().sub(sh).normalize();
 
   if (graspKind === 'pinch') {

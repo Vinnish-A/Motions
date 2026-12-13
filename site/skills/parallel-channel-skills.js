@@ -16,6 +16,7 @@ import {
   applyPerformanceMood,
   beatSnapWave,
   bell,
+  bodyDirToWorld,
   bodyLocalToWorld,
   clamp,
   clearPerformanceMood,
@@ -382,14 +383,14 @@ function registerSingleArmChannel(registry, side) {
               }
               case 'dunhuang_pipa_back': {
                 // Dunhuang 反弹琵琶 high diagonal pipa-neck hand behind/above shoulder with 兰花指 (`ok_sign`)
-                target = bodyLocalToWorld(world, rig, 0.235 * sgn, 0.495, 0.085);
+                target = bodyLocalToWorld(world, rig, 0.285 * sgn, 0.555, 0.145);
                 opts = { d1: [0.35 * sgn, 0.90, -0.22], d2: [-0.65 * sgn, 0.20, 0.72], preset: 'ok_sign', elbowSpread: 0.88, deskClearance: deskClr, hl: 0.032 };
                 break;
               }
               case 'dunhuang_pipa_pluck': {
                 // Dunhuang 反弹琵琶 plucking 兰花指 across high upper-chest/shoulder
-                const pluck = Math.sin(u * Math.PI * 6) * 0.026;
-                target = bodyLocalToWorld(world, rig, 0.145 * sgn + pluck, 0.395 + pluck * 0.8, 0.215);
+                const pluck = Math.sin(u * Math.PI * 6) * 0.024;
+                target = bodyLocalToWorld(world, rig, 0.175 * sgn + pluck, 0.385 + pluck * 0.6, 0.255);
                 opts = { d1: [0.45 * sgn, 0.82, 0.30], d2: [0, 0.25, 0.95], preset: 'ok_sign', elbowSpread: 0.78, deskClearance: deskClr, hl: 0.025 };
                 break;
               }
@@ -554,9 +555,10 @@ function registerSingleArmChannel(registry, side) {
                 } else {
                   const hideK = bell((u - 0.22) / 0.78, 0.72);
                   const downPt = bodyLocalToWorld(world, rig, 0.195 * sgn, -0.03, 0.05);
-                  const headCrownPt = bodyLocalToWorld(world, rig, 0.172 * sgn, 0.590, 0.060);
+                  const headCrownPt = bodyLocalToWorld(world, rig, 0.178 * sgn, 0.590, 0.075);
                   target = downPt.lerp(headCrownPt, hideK);
-                  opts = { d1: [-0.45 * sgn, 0.82, 0.35], d2: [-0.85 * sgn, -0.35, 0.35], preset: 'open_palm', elbowSpread: 0.82, elbowDown: 0.05, minChordRatio: 0.46, deskClearance: deskClr, hl: 0.024 };
+                  target.add(bodyDirToWorld(world, 0.06 * sgn, 0, 1.0).multiplyScalar(0.15 * Math.sin(Math.PI * hideK)));
+                  opts = { d1: [-0.45 * sgn, 0.82, 0.35], d2: [-0.85 * sgn, -0.35, 0.35], preset: 'open_palm', elbowSpread: 0.82, elbowDown: 0.05, allowFaceSurface: true, minChordRatio: 0.44, deskClearance: deskClr, hl: 0.024 };
                 }
                 break;
               }
@@ -1501,7 +1503,7 @@ export function registerParallelChannelSkills(registry) {
           nominalDur: state.dur,
           minDur: state.dur,
           drive(ctx, u) {
-            const { P, intensity = 1 } = ctx;
+            const { world, P, intensity = 1 } = ctx;
             state.driven = true;
             const kIn = u < 0.22 ? quintic(u / 0.22) : 1;
             const beat = beatSnapWave(u * Math.PI * 2 * state.cycles, 1.65);
@@ -1636,6 +1638,7 @@ export function registerParallelChannelSkills(registry) {
                 break;
               }
               case 'zombie_hunch': {
+                if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowShrug: true };
                 const jerk = beatSnapWave(u * Math.PI * 2 * state.cycles, 2.0);
                 P.lean.set(0.19 * kIn, -0.08 * jerk, 0.16 * kIn + 0.05 * jerk);
                 P.shL.x += 0.13 * kIn;

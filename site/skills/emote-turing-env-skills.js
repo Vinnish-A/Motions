@@ -1,6 +1,8 @@
 // Categories 5, 6, 7 & 8 (M40–M64): Emote/Playful, Turing Live-Verification, Study-Room Environment,
 // and Impossible/Boundary Request Fallback Segmented Skills (`site/skills/emote-turing-env-skills.js`).
 import * as THREE from 'three';
+import { ensurePenHolderProp, HOLDER_POS } from '../fixtures/pen-holder-prop.js';
+import { drivePenHolderTidyOrPickup } from '../motions/pen-holder-suite.js';
 import {
   applyPerformanceMood,
   applyStandingGroove,
@@ -46,7 +48,8 @@ export function registerEmoteTuringEnvSkills(registry) {
     resources: ['torso', 'head', 'gaze', 'arm.L', 'arm.R', 'hand.L', 'hand.R'],
     cancelPolicy: 'immediate_safe',
     timeout: 4.5,
-    onEntry({ P, args, state }) {
+    onEntry({ world, P, args, state }) {
+      if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowShrug: true };
       state.startL = P.L.pos.clone();
       state.startR = P.R.pos.clone();
       state.variant = args?.variant || 'normal';
@@ -245,11 +248,11 @@ export function registerEmoteTuringEnvSkills(registry) {
           if (w > 0.85) state.covered = true;
           const shake = u > 0.22 && u < 0.78 ? Math.sin(((u - 0.22) / 0.56) * Math.PI * 4) * 0.11 : 0;
           P.head.y += shake;
-          P.shL.x += 0.08 * w;
-          P.shR.x += 0.08 * w;
+          P.shL.x += 0.055 * w;
+          P.shR.x += 0.055 * w;
 
-          const earL = rig.headWorld(new V3(0.116, 0.006, 0.016));
-          const earR = rig.headWorld(new V3(-0.116, 0.006, 0.016));
+          const earL = rig.headWorld(new V3(0.124, -0.032, 0.046));
+          const earR = rig.headWorld(new V3(-0.124, -0.032, 0.046));
           setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(earL, w), {
             d1: [0, 0.92, -0.25], d2: [-1, 0, 0], preset: w > 0.2 ? 'cheek_heart' : 'relaxed', elbowSpread: 0.86, elbowDown: -0.25, allowFaceSurface: true, deskClearance: 0.09, hl: 0.035,
           });
@@ -1343,8 +1346,12 @@ export function registerEmoteTuringEnvSkills(registry) {
         minDur: 1.30,
         drive({ world, rig, P, state }, u) {
           state.sipped = true;
-          // `eff: 'mug'` targets mug rim; 0.185m forward keeps mug rim at lips and right handle-wrist >= 11cm clear of skull!
-          const mouthPt = rig.headWorld(new V3(-0.025, -0.042, 0.185));
+          if (world?.joints) {
+            world.joints.armOverrides.R = { ...(world.joints.armOverrides.R || {}), allowNearFaceFlex: true };
+            world.joints.armOverrides.L = { ...(world.joints.armOverrides.L || {}), allowNearFaceFlex: true };
+          }
+          // `eff: 'mug'` targets mug center; 0.215m forward keeps mug rim at lips with comfortable >= 52° interior elbow angle!
+          const mouthPt = rig.headWorld(new V3(-0.030, -0.048, 0.215));
           const liftW = u < 0.25 ? quintic(u / 0.25) : 1;
           P.R.pos.lerpVectors(state.mugBase, mouthPt, liftW);
           P.R.eff = 'mug';
@@ -1403,68 +1410,90 @@ export function registerEmoteTuringEnvSkills(registry) {
     },
   });
 
-  // M60: `env_pen_holder_book` (整理笔筒与抚平书页)
+  // M60: `env_pen_holder_book` (100% True Physical 1-by-1 Pen Holder Uprighting, 1-by-1 Scattered Pen Pickup & Notebook Page Smoothing!)
   registry.register({
     id: 'env_pen_holder_book',
     category: 'environment',
-    zh: 'M60 整理笔筒与抚平书页（伸左手扶正整理桌面笔筒 → 双手轻轻抹平摊开的习题册）',
+    zh: 'M60 扶正笔筒逐支拾笔归位与抚平书页（若笔筒倾倒则左手扶正、右手逐一捏起四支散落彩笔抬过筒口垂直插回 → 轻拍笔尾 → 双手抹平习题册）',
     capabilities: ['armsAndWrists', 'handsAndFingers', 'headAndNeck', 'gazeAndEyes'],
     resources: ['torso', 'head', 'gaze', 'arm.L', 'arm.R', 'hand.L', 'hand.R'],
     cancelPolicy: 'immediate_safe',
-    timeout: 5.2,
-    onEntry({ world, P, state }) {
-      state.startL = P.L.pos.clone();
-      state.startR = P.R.pos.clone();
-      state.cupPt = world.resolveTargetPoint('pen_cup') || new V3(-0.26, 0.77, 0.19);
+    timeout: 12.5,
+    onEntry({ world, rig, args, state }) {
+      const cfg = world.perf.env.cfg;
+      const prop = ensurePenHolderProp(rig, cfg);
+      if (args?.fromTipped && prop.state === 'upright') {
+        prop.commitTippedScattered({ spillHeroOffscreen: false });
+        prop.heroCaughtInHand = Boolean(args?.heroInHand);
+      }
+      state.wasTipped = prop.state === 'tipped_scattered';
+      state.hadHeroInHand = Boolean(prop.heroCaughtInHand);
+      state.dur = state.wasTipped ? 8.4 : 3.2;
+      state.pickupMem = {};
+      state.firedCues = new Set();
+      state.insertedCount = 0;
       state.tidied = false;
     },
-    breakdowns: [
-      {
-        id: 'B1_tidy_pen_cup_and_smooth_page',
-        label: '中割1：伸手轻扶整理笔筒，再回到习题册向两侧抹平书页',
-        nominalDur: 1.85,
-        minDur: 1.55,
-        drive({ world, rig, P, state }, u) {
-          if (u < 0.52) {
-            const w = bell(u / 0.52, 0.7);
-            const touchPt = state.cupPt.clone().add(new V3(0.03, 0.02, 0.03));
-            setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(touchPt, w), {
-              preset: w > 0.3 ? 'ok_sign' : 'relaxed', deskClearance: 0.035, hl: 0.04,
+    breakdowns({ state }) {
+      return [
+        {
+          id: state.wasTipped ? 'B1_upright_holder_and_pick_pens_1by1' : 'B1_adjust_holder_tap_tops_and_smooth_book',
+          label: state.wasTipped
+            ? '中割1：左手扶正笔筒轻扶筒壁，右手逐一捏起散落笔抬过筒口垂直插回后双手抹平书页'
+            : '中割1：左手微调笔筒1.5cm、右手逐一点顺笔尾后双手向两侧抹平书页',
+          nominalDur: state.dur,
+          minDur: state.dur * 0.92,
+          maxDur: state.dur + 1.2,
+          drive(ctx, u) {
+            const { world, rig, P } = ctx;
+            const cfg = world.perf.env.cfg;
+            P.penHeld = 0;
+            if (u > 0.75) state.tidied = true;
+
+            drivePenHolderTidyOrPickup({
+              rig,
+              cfg,
+              P,
+              t: u * state.dur,
+              dur: state.dur,
+              wasInitiallyTipped: state.wasTipped,
+              hadHeroInHand: state.hadHeroInHand,
+              stateMem: state.pickupMem,
+              emitCue(key, payload) {
+                if (!state.firedCues.has(key)) {
+                  state.firedCues.add(key);
+                  if (payload?.phase === 'pen_inserted') state.insertedCount++;
+                  world.perf.emit('motionCue', payload);
+                  ctx.emitFact?.('pen_holder_cue', payload);
+                }
+              },
             });
-            P.gaze.copy(state.cupPt);
-          } else {
-            state.tidied = true;
-            const su = (u - 0.52) / 0.48;
-            const w = bell(su, 0.7);
-            const nb = world.perf.env.cfg.notebook;
-            const sweep = su * 0.11;
-            const pL = new V3(nb.x + 0.03 + sweep, nb.top + 0.024, nb.z);
-            const pR = new V3(nb.x - 0.03 - sweep, nb.top + 0.024, nb.z);
-            setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(pL, w), {
-              d1: [0.2, 0.05, -0.98], d2: [0, -1, 0], preset: 'open_palm', deskClearance: 0.022, hl: 0.04,
-            });
-            setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(pR, w), {
-              d1: [-0.2, 0.05, -0.98], d2: [0, -1, 0], preset: 'open_palm', deskClearance: 0.022, hl: 0.04,
-            });
-            enforceTwoHandSeparation(P, 0.05);
-            P.gaze.set(nb.x, nb.top, nb.z);
-          }
+          },
+          onExit({ rig, P }) {
+            clearPerformanceMood(rig, P);
+          },
         },
-        onExit({ rig, P }) {
-          clearPerformanceMood(rig, P);
-        },
-      },
-    ],
+      ];
+    },
     terminal: {
       stabilityTicks: 1,
       predicate: ({ state }) => state.tidied,
-      commit({ addEffect, emitFact }) {
+      commit({ world, rig, state, addEffect, emitFact }) {
+        const prop = ensurePenHolderProp(rig, world.perf.env.cfg);
+        prop.resetUpright();
         addEffect('performed_tidy_pencup_book');
-        emitFact('tidy_pencup_book_completed');
+        emitFact('tidy_pencup_book_completed', {
+          mode: state.wasTipped ? 'true_1by1_pickup' : 'upright_tidy',
+          pensInserted: state.insertedCount,
+          holderPos: [HOLDER_POS.x, HOLDER_POS.z],
+        });
       },
     },
-    cleanup({ rig, P }) {
+    cleanup({ world, rig, P }) {
       clearPerformanceMood(rig, P);
+      if (rig._sharedPenHolderProp && world?.perf?.env?.cfg) {
+        rig._sharedPenHolderProp.syncCfg(world.perf.env.cfg);
+      }
     },
   });
 
@@ -1641,7 +1670,7 @@ export function registerEmoteTuringEnvSkills(registry) {
           const w = bell(u, 0.65);
           applyStandingGroove(legIk, P, state.baseRoot, state.standY, { baseYaw: state.baseYaw });
           P.head.z += 0.11 * w;
-          const occiput = rig.headWorld(new V3(-0.142, 0.035, -0.012));
+          const occiput = rig.headWorld(new V3(-0.148, -0.028, 0.038));
           const scratch = Math.sin(u * Math.PI * 5) * 0.015 * w;
           occiput.y += scratch;
 

@@ -214,6 +214,8 @@ export function compilePlanInput(input) {
       version: raw.version || 2,
       title: raw.title || raw.id || 'Phase 3 连续流编排计划',
       fixture: raw.fixture || 'desk_stream',
+      variant: raw.variant,
+      twistedPerfunctory: Boolean(raw.twistedPerfunctory || raw.variant === 'anomaly'),
       dynamics: raw.dynamics || { speed: 1.0, intensity: 1.0 },
       postconditions: raw.postconditions || [],
       root: {

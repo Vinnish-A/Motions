@@ -46,6 +46,16 @@ const CLIP_ALIAS_MAP = {
   sip_cocoa: 'sip',
   sip_cup: 'sip',
   tip_pen_holder: 'tease_tip_pen_holder',
+  knock_pen_holder: 'act1_return_knock_holder_spill',
+  wait_catch_pen: 'hold_hands_out_wait_and_catch',
+  pick_pens_one_by_one: 'upright_holder_pick_one_by_one',
+  uncaught_pen_blackout: 'uncaught_pen_fade_to_blackout',
+  startle_knock_holder: 'startle_knock_holder_scramble',
+  cold_snatch_pen: 'reconnect_cold_snatch_insert',
+  fake_drop_pen: 'provoke_fake_drop_pen_refuse',
+  tap_fingers_2tier: 'tap_fingers_desk_2tier',
+  push_cup2: 'tablemate_closeup_push_cup2',
+  day1031_freeze: 'day1031_hard_freeze_12s_stare',
 };
 
 const CURTAIN_LAYER_MAP = {

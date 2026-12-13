@@ -567,7 +567,7 @@ export function registerStreamIdolSkills(registry) {
           P.lean.z = state.startLean.z + 0.05 * envW;
           P.head.z += tiltAngle;
 
-          const jawSurface = rig.headWorld(new V3(0.096, -0.052, 0.052));
+          const jawSurface = rig.headWorld(new V3(0.106, -0.068, 0.068));
           setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(jawSurface, envW), {
             d1: [0.15, 0.92, 0.32],
             d2: [-0.88, 0.38, 0.2],

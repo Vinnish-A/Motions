@@ -724,6 +724,56 @@ export const REQUESTED_ACTION_SPECS = [
   },
 ];
 
+export const PEN_HOLDER_ACTION_SPECS = [
+  { code: 'A01', id: 'a01_act1_return_knock_holder_spill', clipName: 'act1_return_knock_holder_spill', skillId: 'play_clip', zh: 'A01 回座小臂撞倒笔筒：四支彩笔散落、透明黄旧圆珠笔滚出桌沿', category: 'pen_holder_suite', leaveChair: false, putPenDown: true },
+  { code: 'A02', id: 'a02_hold_hands_out_wait_and_catch', clipName: 'hold_hands_out_wait_and_catch', skillId: 'play_clip', zh: 'A02 微倾捧手等待接笔：手腕1.8cm柔和下沉缓冲与弯眼点头致谢', category: 'pen_holder_suite', leaveChair: false, putPenDown: true },
+  { code: 'A03', id: 'a03_upright_holder_pick_one_by_one', clipName: 'upright_holder_pick_one_by_one', skillId: 'env_pen_holder_book', zh: 'A03 左手扶正笔筒并稳扶筒壁，右手逐支捏起四支散落笔抬过筒口垂直插回并抹平书页', category: 'pen_holder_suite', leaveChair: false, putPenDown: true },
+  { code: 'A04', id: 'a04_uncaught_pen_fade_to_blackout', clipName: 'uncaught_pen_fade_to_blackout', skillId: 'play_clip', zh: 'A04 未接到笔笑意消退：眼角先松、嘴角2.2秒线性归零转凝视并撤手重置笔筒', category: 'pen_holder_suite', leaveChair: false, putPenDown: true },
+  { code: 'A05', id: 'a05_startle_knock_holder_scramble', clipName: 'startle_knock_holder_scramble', skillId: 'play_clip', zh: 'A05 惊颤碰倒笔筒手忙脚乱双掌按桌拦笔与抿嘴缩肩', category: 'pen_holder_suite', leaveChair: false, putPenDown: true },
+  { code: 'A06', id: 'a06_tease_tip_pen_holder', clipName: 'tease_tip_pen_holder', skillId: 'play_clip', zh: 'A06 盯镜头挑逗式推倒共享笔筒散落五支笔（支持Act 5旧笔滚出桌沿）', category: 'pen_holder_suite', leaveChair: false, putPenDown: false },
+  { code: 'A07', id: 'a07_reconnect_cold_snatch_insert', clipName: 'reconnect_cold_snatch_insert', skillId: 'play_clip', zh: 'A07 重连后零笑意死盯镜头单右手冷漠夺笔重重插回笔筒', category: 'pen_holder_suite', leaveChair: false, putPenDown: true },
+  { code: 'A08', id: 'a08_provoke_fake_drop_pen_refuse', clipName: 'provoke_fake_drop_pen_refuse', skillId: 'play_clip', zh: 'A08 捏出旧笔悬于桌沿半松指假装丢弃又猛捏紧插回笔筒', category: 'pen_holder_suite', leaveChair: false, putPenDown: true },
+];
+
+export const CUTE_DAILY_ACTION_SPECS = [
+  { code: 'B01', id: 'b01_welcome_pause_tuck_wave', clipName: 'welcome_pause_tuck_wave', skillId: 'play_clip', zh: 'B01 停笔拢耳发收肘浅笑阶梯手指挥手迎客', category: 'cute_daily', leaveChair: false, putPenDown: false },
+  { code: 'B02', id: 'b02_pen_spin_fumble_cute_save', clipName: 'pen_spin_fumble_cute_save', skillId: 'play_clip', zh: 'B02 转笔打滑微惊双手合捧救场松气握回', category: 'cute_daily', leaveChair: false, putPenDown: false },
+  { code: 'B03', id: 'b03_erase_blow_sweep_crumbs', clipName: 'erase_blow_sweep_crumbs', skillId: 'play_clip', zh: 'B03 笔尾擦字俯身轻吹橡皮屑左掌拂净书页', category: 'cute_daily', leaveChair: false, putPenDown: false },
+  { code: 'B04', id: 'b04_sip_cocoa_cup_both_hands', clipName: 'sip_cocoa_cup_both_hands', skillId: 'play_clip', zh: 'B04 双手捧热可可吹气闭眼小口暖饮放回', category: 'cute_daily', leaveChair: false, putPenDown: true },
+  { code: 'B05', id: 'b05_chin_rest_lip_tap_ponder', clipName: 'chin_rest_lip_tap_ponder', skillId: 'play_clip', zh: 'B05 左手托腮零穿模歪头思考、右手笔帽轻叩下唇', category: 'cute_daily', leaveChair: false, putPenDown: false },
+  { code: 'B06', id: 'b06_tuck_hair_pearl_pin', clipName: 'tuck_hair_pearl_pin', skillId: 'play_clip', zh: 'B06 避开右鬓珍珠发卡轻柔拢发至右耳后', category: 'cute_daily', leaveChair: false, putPenDown: true },
+  { code: 'B07', id: 'b07_phone_touch_peek_mute', clipName: 'phone_touch_peek_mute', skillId: 'play_clip', zh: 'B07 视线先行轻点手机亮屏瞥看后点静音', category: 'cute_daily', leaveChair: false, putPenDown: false },
+  { code: 'B08', id: 'b08_stifle_yawn_pat_cheeks', clipName: 'stifle_yawn_pat_cheeks', skillId: 'play_clip', zh: 'B08 掩口憋住小哈欠后双掌轻拍两颊提神', category: 'cute_daily', leaveChair: false, putPenDown: true },
+  { code: 'B09', id: 'b09_danmaku_glance_shy_nod', clipName: 'danmaku_glance_shy_nod', skillId: 'play_clip', zh: 'B09 视线扫副屏微挑眉矜持双点头弯眼回应', category: 'cute_daily', leaveChair: false, putPenDown: false },
+  { code: 'B10', id: 'b10_notebook_page_turn_smooth', clipName: 'notebook_page_turn_smooth', skillId: 'play_clip', zh: 'B10 提笔让位左手翻页并沿书脊中缝抹平', category: 'cute_daily', leaveChair: false, putPenDown: false },
+  { code: 'B11', id: 'b11_wrist_roll_relief_sigh', clipName: 'wrist_roll_relief_sigh', skillId: 'play_clip', zh: 'B11 写题手酸抬腕轻柔绕圈舒缓并轻叹', category: 'cute_daily', leaveChair: false, putPenDown: false },
+  { code: 'B12', id: 'b12_adjust_collar_focus_settle', clipName: 'adjust_collar_focus_settle', skillId: 'play_clip', zh: 'B12 左指轻整领口吸气收心重新投入演算', category: 'cute_daily', leaveChair: false, putPenDown: false },
+];
+
+export const HORROR_STORYLINE_ACTION_SPECS = [
+  { code: 'C01', id: 'c01_rooster_jolt_locked_iris', clipName: 'rooster_jolt_locked_iris', skillId: 'play_clip', zh: 'C01 诡异鸡鸣肩手惊颤弹起而双瞳100%锁死镜头中央', category: 'horror_storyline', leaveChair: false, putPenDown: false },
+  { code: 'C02', id: 'c02_neck_snap_hand_keeps_writing', clipName: 'neck_snap_hand_keeps_writing', skillId: 'play_clip', zh: 'C02 右手流畅演算不停、头颈陡转32°死盯镜头1.2秒', category: 'horror_storyline', leaveChair: false, putPenDown: false },
+  { code: 'C03', id: 'c03_tap_fingers_desk_2tier', clipName: 'tap_fingers_desk_2tier', skillId: 'play_clip', zh: 'C03 停笔左食中指敲击木桌面从1.1Hz加速至2.8Hz（可0.12秒内即时打断）', category: 'horror_storyline', leaveChair: false, putPenDown: true },
+  { code: 'C04', id: 'c04_twisted_perfunctory_demo', clipName: 'twisted_perfunctory_demo', skillId: 'play_clip', zh: 'C04 敷衍异变态修饰器：双臂幅度衰减48% + 0.28假笑 + 零眨眼死盯镜头', category: 'horror_storyline', leaveChair: false, putPenDown: true },
+  { code: 'C05', id: 'c05_stance_contract_stillness', clipName: 'stance_contract_stillness', skillId: 'play_clip', zh: 'C05 契约死寂定格：呼吸微动彻底归零零眨眼穿透凝视', category: 'horror_storyline', leaveChair: false, putPenDown: false },
+  { code: 'C06', id: 'c06_stance_alien_curiosity_tilt', clipName: 'stance_alien_curiosity_tilt', skillId: 'play_clip', zh: 'C06 非人好奇歪头：匀速偏斜22°不眨眼审视屏幕外', category: 'horror_storyline', leaveChair: false, putPenDown: false },
+  { code: 'C07', id: 'c07_stance_shell_rejection_glitch', clipName: 'stance_shell_rejection_glitch', skillId: 'play_clip', zh: 'C07 躯壳排异闪烁：3帧骨骼追踪抖动绷指后第4帧瞬间恢复平静', category: 'horror_storyline', leaveChair: false, putPenDown: false },
+  { code: 'C08', id: 'c08_tablemate_closeup_push_cup2', clipName: 'tablemate_closeup_push_cup2', skillId: 'play_clip', zh: 'C08 近景同桌推杯：将第二只可可杯向同桌席位平滑推出+[0.12, 0.04]', category: 'horror_storyline', leaveChair: false, putPenDown: false },
+  { code: 'C09', id: 'c09_day1031_hard_freeze_12s_stare', clipName: 'day1031_hard_freeze_12s_stare', skillId: 'play_clip', zh: 'C09 第1031天终局：笔尖骤然硬冻结+缓慢抬头12秒零眨眼死凝', category: 'horror_storyline', leaveChair: false, putPenDown: false },
+  { code: 'C10', id: 'c10_curtain_glance_double_take', clipName: 'curtain_glance_double_take', skillId: 'play_clip', zh: 'C10 余光瞥向身后窗帘猛转头确认后视线滞后回撤', category: 'horror_storyline', leaveChair: false, putPenDown: false },
+  { code: 'C11', id: 'c11_pen_hover_phantom_trace', clipName: 'pen_hover_phantom_trace', skillId: 'play_clip', zh: 'C11 笔尖悬空4mm无声空转画圈而正脸挂假笑死盯镜头', category: 'horror_storyline', leaveChair: false, putPenDown: false },
+  { code: 'C12', id: 'c12_asymmetric_eye_lag_stare', clipName: 'asymmetric_eye_lag_stare', skillId: 'play_clip', zh: 'C12 双瞳异步追踪：右眼滞后左眼220毫秒横向扫视', category: 'horror_storyline', leaveChair: false, putPenDown: false },
+  { code: 'C13', id: 'c13_lamp_flicker_frozen_listening', clipName: 'lamp_flicker_frozen_listening', skillId: 'play_clip', zh: 'C13 屏息侧耳倾听门外异响后眼珠先一步滑向镜头锁死', category: 'horror_storyline', leaveChair: false, putPenDown: false },
+  { code: 'C14', id: 'c14_fourth_wall_lean_close_whisper', clipName: 'fourth_wall_lean_close_whisper', skillId: 'play_clip', zh: 'C14 俯身撑桌打破第四面墙贴近镜头无声低语', category: 'horror_storyline', leaveChair: false, putPenDown: false },
+];
+
+export const ALL_EXTENDED_ACTION_SPECS = [
+  ...REQUESTED_ACTION_SPECS,
+  ...PEN_HOLDER_ACTION_SPECS,
+  ...CUTE_DAILY_ACTION_SPECS,
+  ...HORROR_STORYLINE_ACTION_SPECS,
+];
+
 export const DEFAULT_FALLBACK_ACTION_ID = 'm65_nailoong_belly_laugh';
 
 export function getActionBreakdownSteps(spec) {
@@ -744,10 +794,20 @@ export function getActionBreakdownSteps(spec) {
 
 export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs = {} } = {}) {
   const breakdownSteps = getActionBreakdownSteps(spec);
-  const skillArgs = { variant, breakdownSteps, ...extraArgs };
+  const isClipBacked = spec.skillId === 'play_clip' && spec.clipName;
+  const skillArgs = isClipBacked
+    ? { clip: spec.clipName, ...extraArgs }
+    : { variant, breakdownSteps, ...extraArgs };
   const suffix = variant === 'anomaly' ? '_anomaly' : '';
   const planId = `${spec.id}${suffix}`;
   const title = `${spec.zh}${variant === 'anomaly' ? ' [异变态]' : ''}`;
+  const attachVariantMeta = (planObj) => {
+    if (variant === 'anomaly') {
+      planObj.variant = 'anomaly';
+      planObj.twistedPerfunctory = true;
+    }
+    return planObj;
+  };
 
   // Multi-channel parallel breakdown execution path (M71–M84 & any decomposed spec!)
   if (Array.isArray(spec.parallelBreakdowns) && spec.parallelBreakdowns.length > 0) {
@@ -768,7 +828,7 @@ export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs =
   }
 
   if (spec.leaveChair) {
-    return buildFullBodyStagePlan({
+    return attachVariantMeta(buildFullBodyStagePlan({
       id: planId,
       title,
       skillId: spec.skillId,
@@ -778,9 +838,9 @@ export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs =
       learnFirst: Boolean(spec.learnFirst),
       learnTopic: spec.learnTopic || spec.zh,
       learnStyle: spec.learnStyle || 'rhythm',
-    });
+    }));
   }
-  return buildSeatedActionPlan({
+  return attachVariantMeta(buildSeatedActionPlan({
     id: planId,
     title,
     skillId: spec.skillId,
@@ -790,14 +850,18 @@ export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs =
     learnTopic: spec.learnTopic || spec.zh,
     learnStyle: spec.learnStyle || 'rhythm',
     putPenDown: Boolean(spec.putPenDown),
-  });
+  }));
 }
 
 export function getRequestedActionSpec(query) {
   if (!query) return null;
   const q = String(query).trim().toLowerCase();
-  return REQUESTED_ACTION_SPECS.find(
-    (s) => s.id.toLowerCase() === q || s.code.toLowerCase() === q || s.skillId.toLowerCase() === q,
+  return ALL_EXTENDED_ACTION_SPECS.find(
+    (s) =>
+      s.id.toLowerCase() === q ||
+      s.code.toLowerCase() === q ||
+      (s.clipName && s.clipName.toLowerCase() === q) ||
+      (s.skillId !== 'play_clip' && s.skillId.toLowerCase() === q),
   ) || null;
 }
 

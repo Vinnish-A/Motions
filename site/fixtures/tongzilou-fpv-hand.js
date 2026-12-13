@@ -1,3 +1,4 @@
+import * as DEFAULT_THREE from 'three';
 // ============================================================================
 // ANATOMICAL CATMULL-CLARK MANIFOLD HAND + 3D SEAMLESS DERMAL SHADER
 // + TREE-BRANCH PEN CLASP + ENVIRONMENT-COUPLED LIGHTING
@@ -1115,7 +1116,62 @@ function createAnatomicalFpvSystem(THREE, renderer, maxAniso, rustMetalTex) {
     envMapIntensity: 0.22
   });
 
+  function fallbackLoftedTubeGeometry(rings, radialSegs = 20, capStart = false, capEnd = false) {
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+    const ringCount = rings.length;
+    const stride = radialSegs + 1;
+    for (let r = 0; r < ringCount; r++) {
+      const rg = rings[r];
+      const cx = rg.x || 0, cy = rg.y || 0, cz = rg.z || 0;
+      const v = ringCount > 1 ? r / (ringCount - 1) : 0;
+      for (let s = 0; s <= radialSegs; s++) {
+        const u = s / radialSegs;
+        const ang = u * Math.PI * 2;
+        const fold = (rg.foldAmp || 0) * Math.sin((rg.foldFreq || 0) * ang);
+        const px = cx + Math.cos(ang) * ((rg.rx || 0.03) + fold);
+        const py = cy + Math.sin(ang) * ((rg.ry || 0.03) + fold);
+        positions.push(px, py, cz);
+        uvs.push(u, v);
+      }
+    }
+    for (let r = 0; r < ringCount - 1; r++) {
+      for (let s = 0; s < radialSegs; s++) {
+        const a = r * stride + s;
+        const b = a + 1;
+        const c = (r + 1) * stride + s;
+        const d = c + 1;
+        indices.push(a, c, b, b, c, d);
+      }
+    }
+    if (capStart && ringCount > 0) {
+      const rg = rings[0];
+      const cIdx = positions.length / 3;
+      positions.push(rg.x || 0, rg.y || 0, rg.z || 0);
+      uvs.push(0.5, 0);
+      for (let s = 0; s < radialSegs; s++) indices.push(cIdx, s + 1, s);
+    }
+    if (capEnd && ringCount > 0) {
+      const rg = rings[ringCount - 1];
+      const base = (ringCount - 1) * stride;
+      const cIdx = positions.length / 3;
+      positions.push(rg.x || 0, rg.y || 0, rg.z || 0);
+      uvs.push(0.5, 1);
+      for (let s = 0; s < radialSegs; s++) indices.push(cIdx, base + s, base + s + 1);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geo.setIndex(indices);
+    geo.computeVertexNormals();
+    return geo;
+  }
+
   function createRiggedHandInstance(isRight, sleeveMat, cuffMat, buildLoftedTubeGeometry) {
+    sleeveMat = sleeveMat || new THREE.MeshStandardMaterial({ color: 0x363d49, roughness: 0.86 });
+    cuffMat = cuffMat || new THREE.MeshStandardMaterial({ color: 0xd8d4cc, roughness: 0.78 });
+    buildLoftedTubeGeometry = buildLoftedTubeGeometry || fallbackLoftedTubeGeometry;
     const sgn = isRight ? 1 : -1;
     const armRoot = new THREE.Group();
     const handPivot = new THREE.Group();
@@ -1227,7 +1283,618 @@ function createAnatomicalFpvSystem(THREE, renderer, maxAniso, rustMetalTex) {
 
   return { skinMat, nailMat, createRiggedHandInstance };
 }
-if (typeof window !== 'undefined') window.createAnatomicalFpvSystem = createAnatomicalFpvSystem;
+// =============================================================================
+// FAMILY 6 UPGRADE: Dual-Hand Tongzilou FPV Rig (`createTongzilouFpvHand`)
+//   - Left 17-bone manifold hand gripping a 3D 1990s silver-chrome vintage iron flashlight
+//   - Right 17-bone manifold hand gripping the translucent-yellow old ballpoint pen (`0xd8a62e`)
+//   - Procedural triggers:
+//       * triggerMailboxPull(stateKind) ('smooth' | 'rust_tug' | 'rust_burst' | 'jam_snap' | 'welded' | 'locked')
+//       * triggerKeyPickupAndUnlock()
+//       * triggerKeypadPress(digitIdx)
+//       * triggerViscousDoorPush(progress01)
+//       * triggerStackHandPenDrag(progress01, tension01)
+// =============================================================================
+function build1990sChromeFlashlight(THREE, { withSpotlight = true } = {}) {
+  const group = new THREE.Group();
+  group.name = 'vintage_1990s_iron_flashlight';
 
-export { createAnatomicalFpvSystem };
+  const chromeMat = new THREE.MeshStandardMaterial({
+    color: 0xd4dbe3,
+    metalness: 0.88,
+    roughness: 0.22,
+  });
+  const darkChromeMat = new THREE.MeshStandardMaterial({
+    color: 0x8e97a2,
+    metalness: 0.82,
+    roughness: 0.36,
+  });
+  const switchMat = new THREE.MeshStandardMaterial({
+    color: 0x8f2420,
+    metalness: 0.25,
+    roughness: 0.45,
+  });
+  const lensMat = new THREE.MeshStandardMaterial({
+    color: 0xfff1c9,
+    emissive: 0xffd27d,
+    emissiveIntensity: 0.85,
+    roughness: 0.12,
+    metalness: 0.05,
+  });
+
+  // Main cylindrical D-cell iron tube oriented along -Z (front lens at z = -0.135, tailcap at z = +0.085)
+  const barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.0175, 0.0175, 0.175, 24), chromeMat);
+  barrel.rotation.x = Math.PI * 0.5;
+  barrel.position.z = -0.012;
+  group.add(barrel);
+
+  // Vintage stamped knurling / reinforcement rings along the iron body
+  for (const rz of [-0.072, -0.042, 0.025, 0.058]) {
+    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.0180, 0.0011, 8, 24), darkChromeMat);
+    ring.position.z = rz;
+    group.add(ring);
+  }
+
+  // Stepped neck collar + flared 1990s fluted chrome reflector head
+  const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.018, 0.018, 24), darkChromeMat);
+  collar.rotation.x = Math.PI * 0.5;
+  collar.position.z = -0.106;
+  group.add(collar);
+
+  const headBell = new THREE.Mesh(new THREE.CylinderGeometry(0.0295, 0.022, 0.032, 16), chromeMat);
+  headBell.rotation.x = Math.PI * 0.5;
+  headBell.position.z = -0.129;
+  group.add(headBell);
+
+  const bezelRim = new THREE.Mesh(new THREE.TorusGeometry(0.0288, 0.0020, 10, 24), chromeMat);
+  bezelRim.position.z = -0.145;
+  group.add(bezelRim);
+
+  const lensDisk = new THREE.Mesh(new THREE.CircleGeometry(0.0272, 24), lensMat);
+  lensDisk.rotation.y = Math.PI;
+  lensDisk.position.z = -0.1455;
+  group.add(lensDisk);
+
+  // Vintage stamped thumb slide-switch housing on top (+Y) of barrel
+  const switchBase = new THREE.Mesh(new THREE.BoxGeometry(0.011, 0.0045, 0.034), darkChromeMat);
+  switchBase.position.set(0, 0.0185, -0.052);
+  const switchThumb = new THREE.Mesh(new THREE.BoxGeometry(0.0085, 0.0042, 0.013), switchMat);
+  switchThumb.position.set(0, 0.0218, -0.056);
+  group.add(switchBase, switchThumb);
+
+  // Screw-on tailcap + folding steel lanyard hanger ring
+  const tailCap = new THREE.Mesh(new THREE.CylinderGeometry(0.0184, 0.0180, 0.020, 24), darkChromeMat);
+  tailCap.rotation.x = Math.PI * 0.5;
+  tailCap.position.z = 0.082;
+  const lanyardRing = new THREE.Mesh(new THREE.TorusGeometry(0.0085, 0.0013, 8, 18), chromeMat);
+  lanyardRing.position.set(0, -0.002, 0.095);
+  group.add(tailCap, lanyardRing);
+
+  let beam = null;
+  if (withSpotlight) {
+    beam = new THREE.SpotLight(0xffe1a8, 1.8, 6.5, Math.PI * 0.21, 0.45, 1.2);
+    beam.position.set(0, 0, -0.148);
+    beam.target.position.set(0, -0.04, -1.65);
+    group.add(beam, beam.target);
+  }
+
+  return { group, lensMat, beam, switchThumb };
+}
+
+function buildHeroOldBallpointPen(THREE) {
+  const pen = new THREE.Group();
+  pen.name = 'fpv_hero_old_pen';
+  const L = 0.140, R = 0.0047;
+
+  const inkCore = new THREE.Mesh(
+    new THREE.CylinderGeometry(R * 0.35, R * 0.35, L * 0.74, 8),
+    new THREE.MeshBasicMaterial({ color: 0x261d14 }),
+  );
+  inkCore.rotation.x = Math.PI * 0.5;
+  inkCore.position.z = -0.004;
+  pen.add(inkCore);
+
+  const barrel = new THREE.Mesh(
+    new THREE.CylinderGeometry(R, R, L * 0.78, 12),
+    new THREE.MeshPhysicalMaterial({
+      color: 0xd8a62e,
+      roughness: 0.26,
+      metalness: 0.02,
+      transparent: true,
+      opacity: 0.82,
+    }),
+  );
+  barrel.rotation.x = Math.PI * 0.5;
+  barrel.position.z = -0.004;
+  pen.add(barrel);
+
+  const tipCone = new THREE.Mesh(
+    new THREE.ConeGeometry(R * 0.94, L * 0.09, 10),
+    new THREE.MeshStandardMaterial({ color: 0xc9c5b8, metalness: 0.72, roughness: 0.30 }),
+  );
+  tipCone.rotation.x = -Math.PI * 0.5;
+  tipCone.position.z = -L * 0.44;
+  pen.add(tipCone);
+
+  const wornClip = new THREE.Mesh(
+    new THREE.BoxGeometry(0.0022, 0.0032, L * 0.28),
+    new THREE.MeshStandardMaterial({ color: 0xebe6d6, roughness: 0.55 }),
+  );
+  wornClip.position.set(0, R + 0.0012, L * 0.20);
+  pen.add(wornClip);
+
+  return pen;
+}
+
+function buildBrassMailboxKey(THREE) {
+  const key = new THREE.Group();
+  key.name = 'fpv_mailbox_brass_key';
+  const brass = new THREE.MeshStandardMaterial({ color: 0xc8a24a, metalness: 0.78, roughness: 0.32 });
+  const bow = new THREE.Mesh(new THREE.TorusGeometry(0.0095, 0.0022, 8, 18), brass);
+  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.0022, 0.0052, 0.028), brass);
+  blade.position.z = -0.022;
+  const teeth = new THREE.Mesh(new THREE.BoxGeometry(0.0022, 0.0035, 0.010), brass);
+  teeth.position.set(0, -0.0038, -0.028);
+  key.add(bow, blade, teeth);
+  key.visible = false;
+  return key;
+}
+
+function createTongzilouFpvHand(arg0 = DEFAULT_THREE, arg1 = {}) {
+  const hasThree = Boolean(arg0 && arg0.BufferGeometry);
+  const THREE = hasThree ? arg0 : DEFAULT_THREE;
+  const opts = hasThree ? (arg1 || {}) : (arg0 || {});
+
+  const sys = createAnatomicalFpvSystem(THREE);
+  const root = new THREE.Group();
+  root.name = 'tongzilou_dual_fpv_rig';
+
+  const enableLeftFlashlight = opts.enableLeftFlashlight !== false && opts.leftFlashlight !== false;
+  const enableRightPen = opts.enableRightPen !== false;
+
+  const sleeveMat = opts.sleeveMat || new THREE.MeshStandardMaterial({ color: 0x353c48, roughness: 0.86 });
+  const cuffMat = opts.cuffMat || new THREE.MeshStandardMaterial({ color: 0xdad5cb, roughness: 0.78 });
+
+  // 1. Right 17-bone manifold hand + translucent-yellow old ballpoint pen + mailbox key
+  const rightHand = sys.createRiggedHandInstance(true, sleeveMat, cuffMat);
+  const rightRestPos = new THREE.Vector3(...(opts.rightRestPos || [0.145, -0.145, -0.34]));
+  const rightRestRot = new THREE.Euler(...(opts.rightRestEuler || [0.16, -0.14, -0.08]), 'YXZ');
+  rightHand.armRoot.position.copy(rightRestPos);
+  rightHand.armRoot.rotation.copy(rightRestRot);
+  root.add(rightHand.armRoot);
+
+  const penMesh = buildHeroOldBallpointPen(THREE);
+  penMesh.position.set(-0.014, -0.022, -0.068);
+  penMesh.rotation.set(0.28, 0.18, 0.10);
+  penMesh.visible = enableRightPen;
+  rightHand.bones[1].add(penMesh);
+
+  const keyMesh = buildBrassMailboxKey(THREE);
+  keyMesh.position.set(-0.012, -0.024, -0.095);
+  rightHand.bones[1].add(keyMesh);
+
+  // 2. Left 17-bone manifold hand + 1990s silver-chrome vintage iron flashlight
+  const leftHand = sys.createRiggedHandInstance(false, sleeveMat, cuffMat);
+  const leftRestPos = new THREE.Vector3(...(opts.leftRestPos || [-0.155, -0.155, -0.35]));
+  const leftRestRot = new THREE.Euler(...(opts.leftRestEuler || [0.14, 0.16, 0.10]), 'YXZ');
+  leftHand.armRoot.position.copy(leftRestPos);
+  leftHand.armRoot.rotation.copy(leftRestRot);
+  leftHand.armRoot.visible = enableLeftFlashlight;
+  root.add(leftHand.armRoot);
+
+  const flashlight = build1990sChromeFlashlight(THREE, { withSpotlight: opts.withSpotlight !== false });
+  // Seated solidly inside the left palm pocket (`bones[1]`), barrel aiming forward (-Z), switch under thumb!
+  flashlight.group.position.set(0.016, -0.028, -0.052);
+  flashlight.group.rotation.set(0.05, -0.06, 0);
+  leftHand.bones[1].add(flashlight.group);
+
+  const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+  const mix = (a, b, k) => a + (b - a) * k;
+  const quintic = (u) => {
+    const t = clamp(u, 0, 1);
+    return t * t * t * (t * (t * 6 - 15) + 10);
+  };
+  const bell = (u) => Math.sin(Math.PI * clamp(u, 0, 1));
+
+  // Pose helpers for left flashlight grip & right pen/action grips
+  function poseLeftFlashlightGrip(squeeze = 0, thumbPress = 0) {
+    // Cylindrical wrap around 35mm chrome iron barrel + progressive finger cascade
+    const baseCurls = [
+      [0.92, 1.05, 0.68, -0.04],
+      [0.98, 1.10, 0.72, 0.00],
+      [1.04, 1.14, 0.75, 0.03],
+      [1.10, 1.16, 0.78, 0.06],
+    ];
+    for (let f = 0; f < 4; f++) {
+      const [m, p, d, sp] = baseCurls[f];
+      leftHand.setFingerCurl(f, m + squeeze * 0.14, p + squeeze * 0.16, d + squeeze * 0.10, sp, 0);
+    }
+    // Left thumb poised atop the stamped slide-switch
+    leftHand.setThumbPose(0.62, 0.34 + thumbPress * 0.18, 0.38 + thumbPress * 0.15, 0.28, 0.12);
+  }
+
+  function poseRightPenIdle(squeeze = 0) {
+    penMesh.visible = enableRightPen;
+    keyMesh.visible = false;
+    rightHand.setFingerCurl(0, 0.68 + squeeze * 0.15, 0.82 + squeeze * 0.15, 0.44, -0.04, 0);
+    rightHand.setFingerCurl(1, 0.84 + squeeze * 0.15, 0.94 + squeeze * 0.15, 0.52, 0.00, 0);
+    rightHand.setFingerCurl(2, 1.12 + squeeze * 0.12, 1.18 + squeeze * 0.12, 0.68, 0.03, 0);
+    rightHand.setFingerCurl(3, 1.24 + squeeze * 0.12, 1.26 + squeeze * 0.12, 0.74, 0.06, 0);
+    rightHand.setThumbPose(0.68, 0.42 + squeeze * 0.14, 0.40 + squeeze * 0.14, 0.32, 0.10);
+  }
+
+  poseLeftFlashlightGrip(0, 0);
+  poseRightPenIdle(0);
+
+  // Active procedural state machine
+  const state = {
+    time: 0,
+    mode: 'idle', // 'idle' | 'mailbox_pull' | 'key_unlock' | 'keypad_press' | 'viscous_door' | 'stack_pen_drag'
+    modeT: 0,
+    modeDur: 0,
+    mailboxKind: null,
+    digitIdx: 0,
+    doorProgress: 0,
+    dragProgress: 0,
+    dragTension: 0,
+    triggerHistory: [],
+  };
+
+  const VALID_MAILBOX_KINDS = ['smooth', 'rust_tug', 'rust_burst', 'jam_snap', 'welded', 'locked'];
+
+  function recordTrigger(name, meta = {}) {
+    const entry = { name, at: Number(state.time.toFixed(3)), ...meta };
+    state.triggerHistory.push(entry);
+    if (state.triggerHistory.length > 32) state.triggerHistory.shift();
+    return entry;
+  }
+
+  function resetPosesToBase() {
+    rightHand.armRoot.position.copy(rightRestPos);
+    rightHand.armRoot.rotation.copy(rightRestRot);
+    rightHand.handPivot.position.set(0, 0, 0);
+    rightHand.handPivot.rotation.set(0, 0, 0);
+
+    leftHand.armRoot.position.copy(leftRestPos);
+    leftHand.armRoot.rotation.copy(leftRestRot);
+    leftHand.handPivot.position.set(0, 0, 0);
+    leftHand.handPivot.rotation.set(0, 0, 0);
+  }
+
+  function triggerMailboxPull(stateKind = 'smooth') {
+    const kind = VALID_MAILBOX_KINDS.includes(stateKind) ? stateKind : 'smooth';
+    const durs = {
+      smooth: 0.95,
+      rust_tug: 1.15,
+      rust_burst: 1.10,
+      jam_snap: 0.90,
+      welded: 1.05,
+      locked: 0.82,
+    };
+    state.mode = 'mailbox_pull';
+    state.mailboxKind = kind;
+    state.modeT = 0;
+    state.modeDur = durs[kind];
+    return recordTrigger('triggerMailboxPull', { stateKind: kind, duration: state.modeDur });
+  }
+
+  function triggerKeyPickupAndUnlock() {
+    state.mode = 'key_unlock';
+    state.modeT = 0;
+    state.modeDur = 1.45;
+    return recordTrigger('triggerKeyPickupAndUnlock', { duration: state.modeDur });
+  }
+
+  function triggerKeypadPress(digitIdx = 0) {
+    const idx = clamp(Math.floor(Number(digitIdx) || 0), 0, 11);
+    state.mode = 'keypad_press';
+    state.digitIdx = idx;
+    state.modeT = 0;
+    state.modeDur = 0.58;
+    return recordTrigger('triggerKeypadPress', { digitIdx: idx, duration: state.modeDur });
+  }
+
+  function triggerViscousDoorPush(progress01 = 0) {
+    const p = clamp(Number(progress01) || 0, 0, 1);
+    state.mode = 'viscous_door';
+    state.doorProgress = p;
+    state.modeT = 0;
+    state.modeDur = 0; // Stateful continuous scrub/drive until next trigger or progress=0 settle
+    applyContinuousDoorPose(p);
+    return recordTrigger('triggerViscousDoorPush', { progress01: p });
+  }
+
+  function triggerStackHandPenDrag(progress01 = 0, tension01 = 0.5) {
+    const p = clamp(Number(progress01) || 0, 0, 1);
+    const ten = clamp(Number(tension01) || 0, 0, 1);
+    state.mode = 'stack_pen_drag';
+    state.dragProgress = p;
+    state.dragTension = ten;
+    state.modeT = 0;
+    state.modeDur = 0;
+    applyContinuousStackPenDrag(p, ten);
+    return recordTrigger('triggerStackHandPenDrag', { progress01: p, tension01: ten });
+  }
+
+  function applyContinuousDoorPose(p) {
+    resetPosesToBase();
+    penMesh.visible = false;
+    keyMesh.visible = false;
+
+    // Right open cascaded palm presses flat against heavy corridor door, leaning forward up to 16cm with viscous tremor
+    const tremor = Math.sin(state.time * 38.0) * 0.0018 * p;
+    rightHand.armRoot.position.set(
+      rightRestPos.x - 0.035 * p + tremor,
+      rightRestPos.y + 0.095 * p,
+      rightRestPos.z - 0.16 * p,
+    );
+    rightHand.handPivot.rotation.set(0.52 * p, 0.06 * p, 0.04 * p);
+    for (let f = 0; f < 4; f++) {
+      const cas = f * 0.09;
+      rightHand.setFingerCurl(f, 0.06 + cas * (1 - 0.5 * p), 0.08 + cas * (1 - 0.5 * p), 0.04, (f - 1.3) * 0.06, 0);
+    }
+    rightHand.setThumbPose(0.18, 0.10, 0.08, 0.04, 0);
+
+    // Left flashlight angles beam through the widening door gap
+    leftHand.armRoot.position.set(
+      leftRestPos.x + 0.025 * p,
+      leftRestPos.y + 0.055 * p,
+      leftRestPos.z - 0.075 * p,
+    );
+    leftHand.handPivot.rotation.set(0.10 * p, -0.22 * p, 0);
+    poseLeftFlashlightGrip(0.25 * p, 0);
+  }
+
+  function applyContinuousStackPenDrag(p, ten) {
+    resetPosesToBase();
+    penMesh.visible = true;
+    keyMesh.visible = false;
+
+    const jitterX = Math.sin(state.time * 53.0) * 0.0032 * ten;
+    const jitterY = Math.cos(state.time * 47.0) * 0.0024 * ten;
+
+    // Right hand drags the old ballpoint pen across inscription trajectory (`p: 0 -> 1`)
+    const dragX = mix(-0.045, 0.065, p) + jitterX;
+    const dragY = mix(0.025, -0.035, p) + jitterY;
+    rightHand.armRoot.position.set(
+      rightRestPos.x - 0.065 + dragX,
+      rightRestPos.y + 0.055 + dragY,
+      rightRestPos.z - 0.085,
+    );
+    rightHand.handPivot.rotation.set(-0.22 - 0.10 * ten, 0.12, -0.14);
+    poseRightPenIdle(0.45 + 0.45 * ten);
+
+    // Left hand stacks directly over right wrist/dorsum guiding/forcing the pen while holding the iron flashlight!
+    leftHand.armRoot.position.set(
+      rightHand.armRoot.position.x - 0.048 - jitterX * 0.7,
+      rightHand.armRoot.position.y + 0.044 + jitterY * 0.7,
+      rightHand.armRoot.position.z + 0.018,
+    );
+    leftHand.handPivot.rotation.set(-0.28, -0.44, -0.26);
+    poseLeftFlashlightGrip(0.40 + 0.48 * ten, 0.25 * ten);
+  }
+
+  function update(dt = 1 / 60) {
+    state.time += dt;
+
+    // Subtle living idle breath sway
+    const idleX = Math.sin(state.time * 1.45) * 0.0022;
+    const idleY = Math.cos(state.time * 2.10) * 0.0026;
+
+    if (state.mode === 'viscous_door') {
+      applyContinuousDoorPose(state.doorProgress);
+      return state;
+    }
+    if (state.mode === 'stack_pen_drag') {
+      applyContinuousStackPenDrag(state.dragProgress, state.dragTension);
+      return state;
+    }
+
+    if (state.mode === 'idle') {
+      resetPosesToBase();
+      rightHand.armRoot.position.x += idleX;
+      rightHand.armRoot.position.y += idleY;
+      leftHand.armRoot.position.x -= idleX * 0.8;
+      leftHand.armRoot.position.y += idleY * 0.9;
+      poseLeftFlashlightGrip(0, 0);
+      poseRightPenIdle(0);
+      return state;
+    }
+
+    state.modeT += dt;
+    const u = clamp(state.modeT / Math.max(0.01, state.modeDur), 0, 1);
+    resetPosesToBase();
+
+    if (state.mode === 'mailbox_pull') {
+      penMesh.visible = false;
+      keyMesh.visible = false;
+      const reachIn = u < 0.26 ? quintic(u / 0.26) : u > 0.84 ? quintic((1 - u) / 0.16) : 1.0;
+      let pullZ = 0;
+      let strain = 0;
+      let vib = 0;
+
+      const pu = clamp((u - 0.26) / 0.58, 0, 1);
+      switch (state.mailboxKind) {
+        case 'smooth':
+          pullZ = 0.098 * quintic(pu);
+          strain = 0.25 * bell(pu);
+          break;
+        case 'rust_tug':
+          pullZ = 0.020 * Math.abs(Math.sin(pu * Math.PI * 2.0));
+          strain = 0.72 * bell(pu);
+          vib = Math.sin(state.time * 58.0) * 0.0025 * bell(pu);
+          break;
+        case 'rust_burst':
+          if (pu < 0.52) {
+            pullZ = 0.012 * (pu / 0.52);
+            strain = 0.88 * (pu / 0.52);
+            vib = Math.sin(state.time * 64.0) * 0.0028 * (pu / 0.52);
+          } else {
+            const bu = (pu - 0.52) / 0.48;
+            pullZ = 0.012 + 0.122 * (1 - Math.pow(1 - bu, 3));
+            strain = 0.88 * (1 - bu * 0.6);
+          }
+          break;
+        case 'jam_snap':
+          if (pu < 0.48) {
+            pullZ = 0.048 * quintic(pu / 0.48);
+            strain = 0.55;
+          } else {
+            const su = (pu - 0.48) / 0.52;
+            pullZ = 0.048 - 0.014 * su;
+            vib = Math.sin(su * Math.PI * 8.0) * Math.exp(-su * 5.0) * 0.006;
+            strain = 0.75 * (1 - su);
+          }
+          break;
+        case 'welded':
+          pullZ = 0.0018 * bell(pu); // < 2mm zero-yield rigid resistance!
+          strain = 0.95 * bell(pu);
+          vib = Math.sin(state.time * 72.0) * 0.0032 * bell(pu);
+          break;
+        case 'locked':
+          pullZ = 0.0065 * Math.abs(Math.sin(pu * Math.PI * 3.0));
+          strain = 0.45 * bell(pu);
+          break;
+      }
+
+      rightHand.armRoot.position.set(
+        rightRestPos.x - 0.045 * reachIn + vib,
+        rightRestPos.y + 0.075 * reachIn,
+        rightRestPos.z - 0.115 * reachIn + pullZ,
+      );
+      rightHand.handPivot.rotation.set(-0.18 * reachIn + pullZ * 1.4, 0.08 * reachIn, 0);
+      // Hooked finger pull mudra
+      for (let f = 0; f < 4; f++) {
+        rightHand.setFingerCurl(f, 0.34 + 0.20 * strain, 1.32 + 0.18 * strain, 0.95 + 0.12 * strain, 0, 0);
+      }
+      rightHand.setThumbPose(0.45, 0.45 + 0.2 * strain, 0.38, 0.25, 0);
+
+      // Flashlight braces & subtly reacts to sudden breakaway recoil
+      leftHand.armRoot.position.z = leftRestPos.z + pullZ * 0.22;
+      leftHand.handPivot.rotation.x = pullZ * 0.35;
+      poseLeftFlashlightGrip(0.2 + 0.3 * strain, 0);
+    } else if (state.mode === 'key_unlock') {
+      penMesh.visible = false;
+      keyMesh.visible = u >= 0.18 && u <= 0.92;
+      if (u < 0.30) {
+        // Dip down to pinch brass key
+        const k = bell(u / 0.30);
+        rightHand.armRoot.position.set(rightRestPos.x - 0.02, rightRestPos.y - 0.065 * k, rightRestPos.z - 0.04 * k);
+      } else if (u < 0.56) {
+        // Insert key forward into mailbox cylinder
+        const k = quintic((u - 0.30) / 0.26);
+        rightHand.armRoot.position.set(
+          mix(rightRestPos.x - 0.02, rightRestPos.x - 0.055, k),
+          mix(rightRestPos.y, rightRestPos.y + 0.072, k),
+          mix(rightRestPos.z, rightRestPos.z - 0.135, k),
+        );
+      } else if (u < 0.84) {
+        // Turn key 90° clockwise with tactile detent snap
+        const k = quintic((u - 0.56) / 0.28);
+        rightHand.armRoot.position.set(rightRestPos.x - 0.055, rightRestPos.y + 0.072, rightRestPos.z - 0.135);
+        rightHand.handPivot.rotation.z = -1.48 * k;
+      } else {
+        const k = quintic((u - 0.84) / 0.16);
+        rightHand.armRoot.position.set(
+          mix(rightRestPos.x - 0.055, rightRestPos.x, k),
+          mix(rightRestPos.y + 0.072, rightRestPos.y, k),
+          mix(rightRestPos.z - 0.135, rightRestPos.z, k),
+        );
+        rightHand.handPivot.rotation.z = mix(-1.48, 0, k);
+      }
+      // Lateral key pinch between thumb pad and index radial side
+      rightHand.setFingerCurl(0, 0.76, 0.88, 0.45, 0, 0);
+      rightHand.setFingerCurl(1, 1.15, 1.25, 0.78, 0, 0);
+      rightHand.setFingerCurl(2, 1.28, 1.32, 0.85, 0, 0);
+      rightHand.setFingerCurl(3, 1.35, 1.38, 0.88, 0, 0);
+      rightHand.setThumbPose(0.82, 0.48, 0.45, 0.35, 0.18);
+      poseLeftFlashlightGrip(0.25, 0);
+    } else if (state.mode === 'keypad_press') {
+      penMesh.visible = false;
+      keyMesh.visible = false;
+      // 3x4 keypad layout (`col = idx % 3`, `row = floor(idx / 3)`)
+      const col = (state.digitIdx % 3) - 1;       // -1, 0, +1
+      const row = 1.5 - Math.floor(state.digitIdx / 3); // +1.5 .. -1.5
+      const aimW = u < 0.35 ? quintic(u / 0.35) : u > 0.78 ? quintic((1 - u) / 0.22) : 1.0;
+      const pressDepth = (u >= 0.32 && u <= 0.76) ? 0.016 * bell((u - 0.32) / 0.44) : 0;
+
+      const targetX = rightRestPos.x - 0.055 + col * 0.024;
+      const targetY = rightRestPos.y + 0.095 + row * 0.024;
+      const targetZ = rightRestPos.z - 0.115 - pressDepth;
+
+      rightHand.armRoot.position.set(
+        mix(rightRestPos.x, targetX, aimW),
+        mix(rightRestPos.y, targetY, aimW),
+        mix(rightRestPos.z, targetZ, aimW),
+      );
+      // Extended index pointing finger + cascaded curl on middle/ring/pinky
+      rightHand.setFingerCurl(0, 0.08, 0.10, 0.04, 0, 0);
+      rightHand.setFingerCurl(1, 1.18, 1.32, 0.82, 0.02, 0);
+      rightHand.setFingerCurl(2, 1.28, 1.38, 0.88, 0.04, 0);
+      rightHand.setFingerCurl(3, 1.38, 1.42, 0.92, 0.06, 0);
+      rightHand.setThumbPose(0.68, 0.48, 0.44, 0.30, 0);
+
+      // Left flashlight subtly illuminates the pressed keypad button
+      leftHand.handPivot.rotation.set(row * 0.06 * aimW, -0.14 * aimW - col * 0.05 * aimW, 0);
+      poseLeftFlashlightGrip(0.18, 0);
+    }
+
+    if (u >= 1.0) {
+      state.mode = 'idle';
+      state.modeT = 0;
+      penMesh.visible = enableRightPen;
+      keyMesh.visible = false;
+    }
+    return state;
+  }
+
+  function setLeftFlashlightVisible(visible) {
+    leftHand.armRoot.visible = Boolean(visible);
+    return leftHand.armRoot.visible;
+  }
+
+  function getState() {
+    return {
+      mode: state.mode,
+      time: Number(state.time.toFixed(3)),
+      modeT: Number(state.modeT.toFixed(3)),
+      modeDur: state.modeDur,
+      mailboxKind: state.mailboxKind,
+      digitIdx: state.digitIdx,
+      doorProgress: state.doorProgress,
+      dragProgress: state.dragProgress,
+      dragTension: state.dragTension,
+      leftFlashlightVisible: leftHand.armRoot.visible,
+      leftBoneCount: leftHand.bones.length,
+      rightBoneCount: rightHand.bones.length,
+      penVisible: penMesh.visible,
+      keyVisible: keyMesh.visible,
+      triggerHistory: [...state.triggerHistory],
+    };
+  }
+
+  return {
+    system: sys,
+    root,
+    leftHand,
+    rightHand,
+    flashlight,
+    pen: penMesh,
+    key: keyMesh,
+    update,
+    getState,
+    setLeftFlashlightVisible,
+    triggerMailboxPull,
+    triggerKeyPickupAndUnlock,
+    triggerKeypadPress,
+    triggerViscousDoorPush,
+    triggerStackHandPenDrag,
+  };
+}
+
+if (typeof window !== 'undefined') {
+  window.createAnatomicalFpvSystem = createAnatomicalFpvSystem;
+  window.createTongzilouFpvHand = createTongzilouFpvHand;
+}
+
+export { createAnatomicalFpvSystem, createTongzilouFpvHand };
 export default createAnatomicalFpvSystem;

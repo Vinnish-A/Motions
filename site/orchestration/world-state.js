@@ -11,6 +11,7 @@ import { FaceAdapter } from '../controllers/face-adapter.js';
 import { LegIKController } from '../controllers/leg-ik.js';
 import { BasketballHoopObject, BasketballObject, HeavyBagObject } from '../fixtures/athletic-objects.js';
 import { DebugOverlay, HingedWindowObject, MovableChairObject, SliderObject } from '../fixtures/objects.js';
+import { ensurePenHolderProp, HOLDER_POS } from '../fixtures/pen-holder-prop.js';
 import { ResourceManager } from './resources.js';
 
 const V3 = THREE.Vector3;
@@ -150,18 +151,23 @@ export class WorldState {
       elbowSwivelDeg: 0,
       jointLimitScale: 1.0,
       shoulderMaxElevationDeg: 168,
-      elbowMaxFlexDeg: 146,
-      wristMaxSwingDeg: 68,
+      elbowMaxFlexDeg: 124.0,
+      wristMaxSwingDeg: 37.5,
     };
 
-    // Connect leg solver + post-IK anatomical joint ROM solver into rig.poseHook
+    // Connect leg solver + post-IK anatomical joint ROM solver into rig.poseHook (active in both desk_stream & study_room!)
     const prevHook = rig.poseHook;
     rig.poseHook = (dt, pose) => {
       prevHook?.(dt, pose);
+      this.legIk.isSeatedPosture = (this.actor?.posture === 'seated');
+      this.rig._seatedDeskGuard = (this.actor?.posture === 'seated');
+      const cKeys = this.contacts?.active ? [...this.contacts.active.keys()] : [];
+      this.rig._contactLockedArm = {
+        L: cKeys.some((k) => k.startsWith('L:')) || Boolean(this.actor?.supports?.has?.('desk_brace_L')) || Boolean(this.actor?.held?.L && this.actor.held.L !== 'pen_01'),
+        R: cKeys.some((k) => k.startsWith('R:')) || Boolean(this.actor?.supports?.has?.('desk_brace_R')) || Boolean(this.actor?.held?.R && this.actor.held.R !== 'pen_01'),
+      };
       this.legIk.solveLegs();
-      if (this.orchestrationActive || this._planRunning) {
-        this.joints.enforceAndMeasurePostIK();
-      }
+      this.joints.enforceAndMeasurePostIK(dt, this);
     };
 
     this.fixtureId = 'desk_stream';
@@ -266,8 +272,8 @@ export class WorldState {
         elbowSwivelDeg: 0,
         jointLimitScale: 1.0,
         shoulderMaxElevationDeg: 168,
-        elbowMaxFlexDeg: 146,
-        wristMaxSwingDeg: 68,
+        elbowMaxFlexDeg: 124.0,
+        wristMaxSwingDeg: 37.5,
       });
     }
     this.debug.setPath([]);
@@ -307,6 +313,7 @@ export class WorldState {
       this.rig.penRest.q.copy(this.origPenRest.q);
       this.rig.mugRest.pos.copy(this.origMugRest.pos);
       this.rig.phone.visible = true;
+      if (this.rig.cup2) this.rig.cup2.visible = false;
       this.rig.page.position.set(this.origCfg.notebook.x, this.origCfg.notebook.top + 0.0015, this.origCfg.notebook.z);
 
       this._deskSlider.setValueDirect(opts.sliderInitial ?? preset.sliderInitial ?? 0.80);
@@ -316,12 +323,17 @@ export class WorldState {
 
       this.perf.penInHand = opts.penHeld ?? true;
       this.actor.posture = 'seated';
+      this.rig._seatedDeskGuard = true;
       this.actor.rootPos.set(0, 0, 0);
       this.actor.rootYaw = 0;
       this.actor.activity = 'writing';
       this.actor.activityPaused = false;
       this.actor.supports = new Set(['chair_desk']);
       this.actor.held = { L: null, R: this.perf.penInHand ? 'pen_01' : null };
+      if (this.rig._sharedPenHolderProp) {
+        this.rig._sharedPenHolderProp.root.visible = true;
+        this.rig._sharedPenHolderProp.syncCfg(this.perf.env.cfg);
+      }
       this.perf.recover();
       return this.observeSummary();
     }
@@ -382,6 +394,7 @@ export class WorldState {
       this.rig.penRest.pos.set(nbCfg.x - 0.035, nbCfg.top + 0.0045, nbCfg.z - 0.065);
       this.rig.mugRest.pos.set(-0.35, deskCfg.top, 0.30);
       this.rig.phone.visible = false;
+      if (this.rig.cup2) this.rig.cup2.visible = false;
       this.rig.page.position.set(nbCfg.x, nbCfg.top + 0.0015, nbCfg.z);
 
       // 3D Secondary Monitor on right of study_room desk (facing seated Momo for `watch_monitor_learn`!)
@@ -477,10 +490,10 @@ export class WorldState {
         },
       };
 
-      const penCupMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.028, 0.088, 16), mat(0x5c6f68, 0.75));
-      penCupMesh.position.set(-0.26, deskCfg.top + 0.044, 0.19);
-      this.roomGroup.add(penCupMesh);
-      this._studyPenCupWorld = new V3(-0.26, deskCfg.top + 0.055, 0.19);
+      const sharedHolder = ensurePenHolderProp(this.rig, this.perf.env.cfg);
+      sharedHolder.root.visible = true;
+      sharedHolder.syncCfg(this.perf.env.cfg);
+      this._studyPenCupWorld = new V3(HOLDER_POS.x, deskCfg.top + 0.055, HOLDER_POS.z);
 
       const backCurtain = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.92, 0.025), mat(0x63777b, 0.88));
       backCurtain.position.set(-0.72, 1.38, -1.40);
@@ -505,6 +518,7 @@ export class WorldState {
       this.rig.penRest.pos.set(1.45, 0.02, -1.25);
       this.rig.mugRest.pos.set(1.52, 0.02, -1.25);
       this.rig.phone.visible = false;
+      if (this.rig._sharedPenHolderProp) this.rig._sharedPenHolderProp.root.visible = false;
 
       if (athleticMode === 'court') {
         // Paint subtle court free-throw arc / key lines on the studio floor
@@ -647,13 +661,15 @@ export class WorldState {
       this.actor.supports = new Set(['chair_01', 'foot.L', 'foot.R']);
       this.actor.torsoLean.set(0.15, 0, 0);
       const footZ = chairObj.pos.z + 0.33;
+      this.legIk.isSeatedPosture = true;
+      this.rig._seatedDeskGuard = true;
       this.legIk.snapToPose({
         rootX: chairObj.pos.x,
         rootZ: chairObj.pos.z + 0.02,
         yaw: chairObj.yaw,
         pelvisY: seatAnchor.y,
-        footL: new V3(chairObj.pos.x + 0.09, 0, footZ),
-        footR: new V3(chairObj.pos.x - 0.09, 0, footZ),
+        footL: new V3(chairObj.pos.x + 0.070, 0, footZ),
+        footR: new V3(chairObj.pos.x - 0.070, 0, footZ),
       });
       this.actor.rootPos.copy(this.legIk.rootPos);
       this.actor.rootYaw = chairObj.yaw;
@@ -696,6 +712,8 @@ export class WorldState {
 
   // Persistent Base Posture Synthesizer: respects current posture, root yaw, hand ownership, and active writing!
   fillOrchestratedBasePose(P, dt) {
+    this.rig._seatedDeskGuard = (this.actor.posture === 'seated');
+    this.legIk.isSeatedPosture = (this.actor.posture === 'seated');
     const nb = this.perf.env.cfg.notebook;
     P.lean.copy(this.actor.torsoLean);
     P.head.set(0, 0, 0);
@@ -807,7 +825,7 @@ export class WorldState {
           this.legIk.localDirToWorld(-0.4 * sgn, -0.85, -0.2, h.d2);
         } else {
           // Natural relaxed side hang rotated by actor's world yaw
-          this.legIk.localToWorld(0.195 * sgn, hipY - 0.03, 0.04, h.pos);
+          this.legIk.localToWorld(0.195 * sgn, hipY - 0.008, 0.068, h.pos);
           h.eff = 'wrist';
           h.a1 = 'f';
           this.legIk.localDirToWorld(0.06 * sgn, -0.96, 0.26, h.d1);
@@ -1072,6 +1090,7 @@ export class WorldState {
       windowClosed: win ? win.isClosed() : null,
       chairPos: chair ? chair.pos.toArray().map((v) => Number(v.toFixed(3))) : null,
       sliderValue: slider ? Number(slider.value.toFixed(3)) : null,
+      penHolder: this.rig._sharedPenHolderProp ? this.rig._sharedPenHolderProp.snapshot() : null,
       basketball: ball ? {
         mode: ball.mode,
         pos: ball.pos.toArray().map((v) => Number(v.toFixed(3))),

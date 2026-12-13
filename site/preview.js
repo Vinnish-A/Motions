@@ -1,6 +1,7 @@
 import { moduleActions } from './motions/index.js';
 import { compilePlanInput, MotionDSLBuilder } from './orchestration/dsl.js';
 import { loadBuiltinPlans } from './plans/index.js';
+import { ALL_EXTENDED_ACTION_SPECS, CUTE_DAILY_ACTION_SPECS, HORROR_STORYLINE_ACTION_SPECS, PEN_HOLDER_ACTION_SPECS, REQUESTED_ACTION_SPECS } from './plans/requested-actions-catalog.js';
 import { createPlayer } from './player.js';
 import { createPreview, MODEL_VARIANTS } from './scene.js';
 import { ACTIONS, CLIPS } from './stage/actions.js';
@@ -93,8 +94,8 @@ let idleAcc = 0;
 let previousFrame = 0;
 let settleFrames = 0;
 
-function log(name, detail = '') {
-  events.push({ t: elapsed, name, detail });
+function log(name, detail = '', payload = null) {
+  events.push({ t: elapsed, name, detail, payload });
   const item = document.createElement('li');
   item.textContent = `${elapsed.toFixed(2)} s  ${name}${detail ? ' · ' + detail : ''}`;
   eventList.prepend(item);
@@ -135,7 +136,7 @@ try {
 
   for (const event of ['motionCue', 'pagelift', 'pageland', 'sip', 'cupup', 'cupdown', 'key', 'penclick']) {
     preview.onPerf(event, (payload) => {
-      if (active) log(event, payload.phase || (payload.enter ? 'Enter' : ''));
+      if (active || activePlanRun) log(event, payload?.phase || (payload?.enter ? 'Enter' : ''), payload || null);
     });
   }
 
@@ -269,7 +270,7 @@ try {
     }
   }
 
-  function startLegacy(name, startPaused = false) {
+  function startLegacy(name, startPaused = false, playOpts = {}) {
     if (!metadata.has(name)) throw new Error(`未知动作：${name}`);
     const { perf, world, executor } = preview;
     if (executor.currentRun && !executor.currentRun.settled) executor.cancel();
@@ -282,8 +283,10 @@ try {
 
     active = null;
     activePlanRun = null;
-    perf.penInHand = true;
-    perf.recover();
+    if (!playOpts?.keepState) {
+      perf.penInHand = true;
+      perf.recover();
+    }
     eventList.replaceChildren();
     events = [];
     elapsed = 0;
@@ -296,7 +299,7 @@ try {
     action.value = name;
     description.textContent = metadata.get(name).zh;
     if (metadata.get(name).layer === 'head') perf.play('write', { ms: 60000 });
-    run.finished = perf.play(name, { force: true }).then((result) => {
+    run.finished = perf.play(name, { force: true, ...playOpts }).then((result) => {
       if (run === active) {
         active = null;
         settleFrames = paused ? 0 : 36;
@@ -763,6 +766,7 @@ try {
   // Unified `window.motionLab` API (Phase 1 Core + Phase 2 Continuous Flow + Phase 3 DSL & Reactive Preemption)
   window.motionLab = {
     enginePhase: 3,
+    _preview: preview,
     clips: [...metadata.keys()],
     models: Object.keys(MODEL_VARIANTS),
     plans: [...builtinPlanMap.keys()],
@@ -898,9 +902,21 @@ try {
       }
       return world.observeSummary();
     },
-    play: (name) => {
+    catalogs: {
+      m01_m108: REQUESTED_ACTION_SPECS,
+      pen_holder: PEN_HOLDER_ACTION_SPECS,
+      cute_daily: CUTE_DAILY_ACTION_SPECS,
+      horror_storyline: HORROR_STORYLINE_ACTION_SPECS,
+      all: ALL_EXTENDED_ACTION_SPECS,
+    },
+    penHolderState: () => preview.rig?._sharedPenHolderProp?.snapshot() || null,
+    play: (name, opts = {}) => {
       idleAlive = false;
-      return startLegacy(name, true);
+      return startLegacy(name, true, opts);
+    },
+    playInterrupt: (name, opts = {}) => {
+      idleAlive = false;
+      return preview.perf.play(name, { force: true, ...opts });
     },
     step(frames = 1, opts = {}) {
       if (!Number.isInteger(frames) || frames < 1 || frames > 7200) {

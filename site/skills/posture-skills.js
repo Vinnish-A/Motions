@@ -85,7 +85,7 @@ export function registerPostureSkills(registry) {
           P.lean.x = 0.22 - 0.06 * k;
           const deskTop = world.perf.env.cfg.desk.top;
           for (const [sd, sgn] of [['L', 1], ['R', -1]]) {
-            P[sd].pos.set(legIk.rootPos.x + 0.14 * sgn, deskTop + 0.065, mix(0.26, legIk.rootPos.z + 0.18, k));
+            P[sd].pos.set(legIk.rootPos.x + 0.155 * sgn, deskTop + 0.046, mix(0.28, Math.max(0.16, legIk.rootPos.z + 0.34), k));
             P[sd].hl = 0.04;
           }
         },
@@ -103,8 +103,8 @@ export function registerPostureSkills(registry) {
           legIk.unlockFoot('L');
           legIk.unlockFoot('R');
           const fz = state.chair.pos.z + 0.28;
-          legIk.feet.L.solePos.set(state.chair.pos.x + 0.09, Math.sin(Math.PI * k) * 0.02, mix(state.z0 + 0.24, fz, k));
-          legIk.feet.R.solePos.set(state.chair.pos.x - 0.09, Math.sin(Math.PI * k) * 0.02, mix(state.z0 + 0.24, fz, k));
+          legIk.feet.L.solePos.set(state.chair.pos.x + 0.070, Math.sin(Math.PI * k) * 0.02, mix(state.z0 + 0.24, fz, k));
+          legIk.feet.R.solePos.set(state.chair.pos.x - 0.070, Math.sin(Math.PI * k) * 0.02, mix(state.z0 + 0.24, fz, k));
         },
         onExit({ legIk }) {
           legIk.feet.L.solePos.y = 0;
@@ -357,17 +357,18 @@ export function registerPostureSkills(registry) {
           const fz = 0.31;
           legIk.unlockFoot('L');
           legIk.unlockFoot('R');
-          legIk.feet.L.solePos.set(anchor.x + 0.09 * c + fz * s, 0, anchor.z - 0.09 * s + fz * c);
-          legIk.feet.R.solePos.set(anchor.x - 0.09 * c + fz * s, 0, anchor.z + 0.09 * s + fz * c);
+          legIk.feet.L.solePos.set(anchor.x + 0.070 * c + fz * s, 0, anchor.z - 0.070 * s + fz * c);
+          legIk.feet.R.solePos.set(anchor.x - 0.070 * c + fz * s, 0, anchor.z + 0.070 * s + fz * c);
 
-          const lean = mix(0.32, 0.15, k);
+          const lean = mix(0.28, 0.15, k);
           P.lean.x = lean;
           world.actor.torsoLean.set(lean, 0, 0);
-          // Lift hands cleanly over the rear desk edge onto the tabletop as chair pulls in!
+          // Lift hands cleanly over the rear desk edge onto the tabletop with comfortable elbow chord (>= 0.24m)!
           const deskTop = world.perf.env.cfg.desk.top;
-          const arcLift = deskTop + 0.055 + 0.065 * Math.sin(Math.PI * k);
+          const arcLift = deskTop + 0.044 + 0.036 * Math.sin(Math.PI * k);
+          const zStart = Math.max(anchor.z + 0.28, 0.15);
           for (const [sd, sgn] of [['L', 1], ['R', -1]]) {
-            P[sd].pos.set(anchor.x + 0.12 * sgn, arcLift, mix(anchor.z + 0.16, 0.28, k));
+            P[sd].pos.set(anchor.x + 0.15 * sgn, arcLift, mix(zStart, 0.29, k));
             P[sd].hl = 0.038;
           }
         },

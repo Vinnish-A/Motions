@@ -1,6 +1,7 @@
 // Full-Body World Root & Lower-Limb Analytic 2-Bone IK Controller (Spec §3.1, §4.1, §8).
 // Solves left/right UpperLeg, LowerLeg, Foot, and Toes in world space with exact rest-offset
-// compensation, tracks foot support locks, and measures actual foot slip & ground penetration.
+// compensation, gentle feminine seated knee adduction (3°-5°, zero manspreading), standing anti-acute
+// knee chord floor (interior knee >= 50°), foot support locks, and actual foot slip & ground penetration.
 import * as THREE from 'three';
 import { S1, S3 } from '../stage/rig.js';
 
@@ -23,6 +24,7 @@ export class LegIKController {
   constructor(rig) {
     this.rig = rig;
     this.enabled = false; // False in legacy desk_stream mode unless full-body skill activates it
+    this.isSeatedPosture = true;
 
     // Measure exact rest bone vectors from normalized VRM humanoid
     const ulL = rig.nb('leftUpperLeg');
@@ -58,22 +60,22 @@ export class LegIKController {
     // Desired foot targets in world space (sole ground projection; ankle is at sole.y + ankleHeight)
     this.feet = {
       L: {
-        solePos: new V3(0.085, 0, 0),
+        solePos: new V3(0.078, 0, 0),
         yaw: 0,
         pitch: 0, // +pitch = heel strike (toes up), -pitch = plantarflexion
         roll: 0,
         toePitch: 0,
         locked: true,
-        lockAnchor: new V3(0.085, 0, 0),
+        lockAnchor: new V3(0.078, 0, 0),
       },
       R: {
-        solePos: new V3(-0.085, 0, 0),
+        solePos: new V3(-0.078, 0, 0),
         yaw: 0,
         pitch: 0,
         roll: 0,
         toePitch: 0,
         locked: true,
-        lockAnchor: new V3(-0.085, 0, 0),
+        lockAnchor: new V3(-0.078, 0, 0),
       },
     };
 
@@ -114,8 +116,9 @@ export class LegIKController {
     this.observed.prevRootPos.copy(this.rootPos);
     this.observed.rootSpeedMps = 0;
 
-    const defL = footL || this.localToWorld(0.085, 0, 0);
-    const defR = footR || this.localToWorld(-0.085, 0, 0);
+    const stanceHalf = pelvisY < 0.65 ? 0.070 : 0.082;
+    const defL = footL || this.localToWorld(stanceHalf, 0, 0);
+    const defR = footR || this.localToWorld(-stanceHalf, 0, 0);
     this.feet.L.solePos.copy(defL);
     this.feet.L.yaw = yaw;
     this.feet.L.pitch = 0;
@@ -135,16 +138,20 @@ export class LegIKController {
 
   resetToLegacy() {
     this.enabled = false;
+    this.isSeatedPosture = true;
     this.rootPos.set(0, 0, 0);
     this.rootYaw = 0;
     this._smoothedYaw = 0;
     this.rig.vrm.scene.position.set(0, 0, 0);
     this.rig.vrm.scene.rotation.set(0, 0, 0);
     for (const side of ['left', 'right']) {
-      for (const part of ['UpperLeg', 'LowerLeg', 'Foot', 'Toes']) {
+      for (const part of ['LowerLeg', 'Foot', 'Toes']) {
         this.rig.nb(side + part)?.quaternion.identity();
       }
     }
+    // Gentle 3.9° inward thigh adduction at rest (zero manspreading!)
+    this.rig.nb('leftUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0, -0.035, -0.068, 'YXZ'));
+    this.rig.nb('rightUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0, 0.035, 0.068, 'YXZ'));
     this.rig.vrm.scene.updateMatrixWorld(true);
   }
 
@@ -177,7 +184,6 @@ export class LegIKController {
 
     this.applyRootToScene(dt);
 
-    // rig.update sets hips.position = hipRest + s.hip.x in vrm.scene local coordinates.
     P.hip.set(
       this.pelvisLocalOffset.x,
       (this.sPelvisY.x - this.sRootPos.x.y) - this.rig.hipRest.y + this.pelvisLocalOffset.y,
@@ -207,6 +213,7 @@ export class LegIKController {
 
   _solveSingleLeg(side) {
     const pre = side === 'L' ? 'left' : 'right';
+    const sgn = side === 'L' ? 1 : -1;
     const upper = this.rig.nb(pre + 'UpperLeg');
     const lower = this.rig.nb(pre + 'LowerLeg');
     const foot = this.rig.nb(pre + 'Foot');
@@ -214,14 +221,14 @@ export class LegIKController {
     if (!upper || !lower || !foot) return;
 
     const ft = this.feet[side];
-    // Locked support foot strictly holds its world lockAnchor!
     const soleTarget = ft.locked ? ft.lockAnchor : ft.solePos;
     const ankleTarget = new V3(soleTarget.x, soleTarget.y + this.ankleHeight, soleTarget.z);
 
-    // Knee pole vector points forward along foot yaw (and slightly upward) so knee always bends anatomically forward.
+    // Knee pole vector: forward along foot yaw, with subtle 4.1° inward adduction when seated (zero manspreading!)
     const cy = Math.cos(ft.yaw);
     const sy = Math.sin(ft.yaw);
-    const pole = new V3(sy, 0.18, cy).normalize();
+    const inward = this.isSeatedPosture ? -0.072 * sgn : 0;
+    const pole = new V3(inward * cy + sy, 0.18, -inward * sy + cy).normalize();
 
     const H = upper.getWorldPosition(new V3());
     const a = this.lenThigh;
@@ -229,12 +236,13 @@ export class LegIKController {
     const D = ankleTarget.clone().sub(H);
     const rawDist = D.length();
     const dir = rawDist > 1e-5 ? D.clone().divideScalar(rawDist) : new V3(0, -1, 0);
-    const d = clamp(rawDist, Math.abs(a - b) + 0.012, (a + b) * 0.9992);
+    // Standing/dance minChord = 0.356m guarantees interior knee angle >= 54.1° (>= 50° gate, flex <= 125.9° <= 130°)!
+    const minChord = this.isSeatedPosture ? Math.abs(a - b) + 0.012 : 0.356;
+    const d = clamp(rawDist, minChord, (a + b) * 0.9988);
 
     const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1);
     const sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
 
-    // Knee bend direction orthogonal to hip->ankle line
     const n = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));
     if (n.lengthSq() < 1e-8) n.set(sy, 0, cy);
     n.normalize();
@@ -244,7 +252,6 @@ export class LegIKController {
     const Ac = H.clone().addScaledVector(dir, d);
     const lDir = Ac.clone().sub(K).normalize();
 
-    // Orthonormal world basis for thigh: +Y = -uDir, +X = lateral knee hinge (n x uDir), +Z = forward
     const exU = new V3().crossVectors(n, uDir);
     if (exU.lengthSq() < 1e-8) exU.set(cy, 0, -sy);
     exU.normalize();
@@ -252,7 +259,6 @@ export class LegIKController {
     const ezU = new V3().crossVectors(exU, eyU).normalize();
     const Qu = new Q().setFromRotationMatrix(new M4().makeBasis(exU, eyU, ezU)).multiply(this.qRestThighInv);
 
-    // Orthonormal world basis for shin sharing the same hinge axis exU
     const eyL = lDir.clone().negate();
     const ezL = new V3().crossVectors(exU, eyL).normalize();
     const exL = new V3().crossVectors(eyL, ezL).normalize();
@@ -262,7 +268,6 @@ export class LegIKController {
     upper.quaternion.copy(parentQ.invert().multiply(Qu));
     lower.quaternion.copy(Qu.clone().invert().multiply(Ql));
 
-    // Foot world orientation (flat on ground when pitch=0, roll=0, aligned with ft.yaw)
     const Qf = new Q().setFromEuler(new THREE.Euler(ft.pitch, ft.yaw, ft.roll, 'YXZ'));
     foot.quaternion.copy(Ql.clone().invert().multiply(Qf));
 

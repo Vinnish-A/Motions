@@ -184,8 +184,9 @@ export class HingedWindowObject {
 
   // Optimal stance point in front of the indoor sash face based on actual wall placement (adapts in B04!).
   computeOptimalStance() {
-    const x = this.hingePos.x + 0.35;
-    const z = this.hingePos.z - 0.01;
+    const wideExtra = Math.max(0, (this.joint?.q || 0) - 0.92);
+    const x = this.hingePos.x + 0.35 + wideExtra * 0.25;
+    const z = this.hingePos.z - 0.01 + wideExtra * 0.30;
     const openHandleW = this.getAffordanceWorld('handle').pos;
     const closedHandleW = new V3(
       this.hingePos.x + 0.042,

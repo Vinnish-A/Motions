@@ -71,10 +71,12 @@ export function windowEnvelope(u, fadeIn = 0.16, fadeOut = 0.18) {
 //    + per-finger curl offsets `fingers: [thumb, index, middle, ring, little]`
 // -----------------------------------------------------------------------------
 export const HAND_GESTURE_PRESETS = {
-  // Open & relaxed
-  relaxed:      { grip: 'relaxed', fingers: null },
-  open_palm:    { grip: 'flat',    fingers: [0.02, 0.02, 0.02, 0.03, 0.04] },
-  splay_wide:   { grip: 'splay',   fingers: [-0.04, -0.05, -0.04, -0.03, -0.02] },
+  // Open & relaxed (with progressive 8°-12° index->pinky Finger Cascade; zero flat pancake paddles!)
+  relaxed:      { grip: 'relaxed',   fingers: null },
+  open_palm:    { grip: 'open_palm', fingers: null },
+  cup:          { grip: 'cup',       fingers: null },
+  wave:         { grip: 'wave',      fingers: null },
+  splay_wide:   { grip: 'splay',     fingers: [-0.02, -0.02, 0.04, 0.10, 0.16] },
   fist:         { grip: 'fist',    fingers: [0.05, 0.04, 0.04, 0.04, 0.04] },
   soft_fist:    { grip: 'fist',    fingers: [-0.04, -0.05, -0.04, -0.03, -0.03] },
   martial_palm: { grip: 'flat',    fingers: [0.42, -0.02, -0.02, -0.01, 0.02] }, // 柳叶掌：四指并拢伸直，拇指内扣
@@ -171,7 +173,7 @@ export function setSafeHandTarget(world, rig, P, side, desiredPos, {
   hl = 0.045,
   allowFaceSurface = false,
   deskClearance = 0.036,
-  minChordRatio = 0.39, // 0.39 * 0.4345m = 0.169m -> max elbow flex ~134° (interior >= 46°!)
+  minChordRatio = null,
   maxChordRatio = 0.965,// 0.965 * 0.4345m = 0.419m -> min elbow flex ~21° (zero 0° snap!)
 } = {}) {
   const sgn = side === 'L' ? 1 : -1;
@@ -210,10 +212,19 @@ export function setSafeHandTarget(world, rig, P, side, desiredPos, {
     pos.copy(headPos).add(toHead);
   }
 
-  // Guard D: Law-of-Cosines shoulder-to-wrist chord bounds -> ZERO acute elbow fold & ZERO hyperextension
+  if (world?.joints && allowFaceSurface) {
+    world.joints.armOverrides[side] = {
+      ...(world.joints.armOverrides[side] || {}),
+      allowNearFaceFlex: true,
+    };
+  }
+  // Guard D: Law-of-Cosines shoulder-to-wrist chord bounds -> interior >= 56° general, >= 48° near-face!
+  const effRatio = minChordRatio != null
+    ? (allowFaceSurface ? Math.max(0.412, minChordRatio) : Math.max(0.476, minChordRatio))
+    : (allowFaceSurface ? 0.412 : 0.478);
   const chord = pos.clone().sub(shPos);
   const d = chord.length();
-  const minD = armLen * minChordRatio;
+  const minD = armLen * effRatio;
   const maxD = armLen * maxChordRatio;
   if (d < minD) {
     if (d < 1e-5) bodyDirToWorld(world, 0.25 * sgn, -0.4, 0.85, chord);

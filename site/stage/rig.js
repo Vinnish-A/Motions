@@ -107,19 +107,21 @@ export function copyPose(d, s) {
 
 // finger curl presets: [thumb, index, middle, ring, little] x [proximal, intermediate, distal]; thumb also gets opposition.
 export const GRIPS = {
-  relaxed: { th: [0.30, 0.25, 0.15], op: 0.25, f: [[0.22, 0.32, 0.18], [0.30, 0.42, 0.24], [0.38, 0.48, 0.28], [0.46, 0.52, 0.30]] },
-  pen:     { th: [0.45, 0.40, 0.35], op: 0.65, f: [[0.72, 0.85, 0.45], [1.15, 1.15, 0.60], [1.45, 1.35, 0.80], [1.50, 1.40, 0.80]] },
-  penrest: { th: [0.35, 0.30, 0.25], op: 0.45, f: [[0.50, 0.65, 0.35], [0.80, 0.85, 0.40], [1.00, 0.95, 0.50], [1.10, 1.00, 0.50]] },
-  mug:     { th: [0.25, 0.15, 0.10], op: 0.70, f: [[0.85, 0.75, 0.45], [0.95, 0.85, 0.50], [1.00, 0.85, 0.50], [1.05, 0.85, 0.50]] },
-  hook:    { th: [0.55, 0.45, 0.30], op: 0.35, f: [[0.25, 1.45, 1.05], [0.22, 1.50, 1.05], [0.28, 1.45, 1.00], [0.34, 1.35, 0.95]] }, // fingers hooked over an edge (breakout)
-  flat:    { th: [0.10, 0.05, 0.05], op: 0.05, f: [[0.06, 0.06, 0.04], [0.06, 0.06, 0.04], [0.08, 0.06, 0.04], [0.10, 0.08, 0.05]] },
-  rest:    { th: [0.38, 0.35, 0.25], op: 0.55, f: [[0.22, 0.32, 0.18], [0.28, 0.36, 0.20], [0.34, 0.40, 0.22], [0.40, 0.44, 0.24]] },
+  relaxed:   { th: [0.28, 0.24, 0.15], op: 0.28, f: [[0.18, 0.26, 0.14], [0.33, 0.41, 0.22], [0.48, 0.56, 0.30], [0.64, 0.70, 0.38]] },
+  open_palm: { th: [0.14, 0.10, 0.06], op: 0.18, f: [[0.08, 0.10, 0.05], [0.22, 0.24, 0.11], [0.37, 0.38, 0.18], [0.53, 0.52, 0.25]] },
+  cup:       { th: [0.26, 0.24, 0.16], op: 0.46, f: [[0.32, 0.38, 0.22], [0.47, 0.53, 0.29], [0.63, 0.68, 0.36], [0.79, 0.82, 0.44]] },
+  pen:       { th: [0.45, 0.40, 0.35], op: 0.65, f: [[0.72, 0.85, 0.45], [1.15, 1.15, 0.60], [1.45, 1.35, 0.80], [1.50, 1.40, 0.80]] },
+  penrest:   { th: [0.35, 0.30, 0.25], op: 0.45, f: [[0.50, 0.65, 0.35], [0.80, 0.85, 0.40], [1.00, 0.95, 0.50], [1.10, 1.00, 0.50]] },
+  mug:       { th: [0.25, 0.15, 0.10], op: 0.70, f: [[0.85, 0.75, 0.45], [0.95, 0.85, 0.50], [1.00, 0.85, 0.50], [1.05, 0.85, 0.50]] },
+  hook:      { th: [0.55, 0.45, 0.30], op: 0.35, f: [[0.25, 1.45, 1.05], [0.22, 1.50, 1.05], [0.28, 1.45, 1.00], [0.34, 1.35, 0.95]] }, // fingers hooked over an edge (breakout)
+  flat:      { th: [0.12, 0.08, 0.05], op: 0.10, f: [[0.06, 0.08, 0.04], [0.15, 0.16, 0.08], [0.25, 0.25, 0.12], [0.35, 0.34, 0.16]] },
+  rest:      { th: [0.28, 0.24, 0.16], op: 0.42, f: [[0.14, 0.18, 0.10], [0.17, 0.21, 0.12], [0.20, 0.25, 0.14], [0.23, 0.29, 0.16]] },
   type:    { th: [0.30, 0.20, 0.15], op: 0.20, f: [[0.45, 0.55, 0.30], [0.50, 0.60, 0.32], [0.52, 0.60, 0.32], [0.55, 0.60, 0.32]] },
   fist:    { th: [0.55, 0.55, 0.50], op: 0.75, f: [[1.45, 1.55, 0.95], [1.50, 1.60, 0.95], [1.50, 1.60, 0.95], [1.45, 1.55, 0.90]] },
   loose:   { th: [0.30, 0.30, 0.20], op: 0.20, f: [[0.35, 0.45, 0.25], [0.42, 0.52, 0.30], [0.50, 0.58, 0.32], [0.56, 0.60, 0.34]] },
   point:   { th: [0.50, 0.50, 0.40], op: 0.70, f: [[0.05, 0.05, 0.02], [1.40, 1.50, 0.90], [1.45, 1.55, 0.90], [1.40, 1.50, 0.85]] },
   heart:   { th: [0.15, 0.35, 0.40], op: 0.95, f: [[0.95, 0.80, 0.45], [1.45, 1.55, 0.90], [1.45, 1.55, 0.90], [1.40, 1.50, 0.85]] },
-  wave:    { th: [0.15, 0.10, 0.05], op: 0.10, f: [[0.05, 0.06, 0.03], [0.04, 0.05, 0.03], [0.08, 0.08, 0.04], [0.12, 0.10, 0.05]] },
+  wave:      { th: [0.16, 0.12, 0.06], op: 0.16, f: [[0.07, 0.09, 0.04], [0.22, 0.23, 0.10], [0.37, 0.37, 0.17], [0.53, 0.51, 0.24]] },
   thumb:   { th: [-0.10, -0.05, 0.0], op: 0.05, f: [[1.45, 1.55, 0.95], [1.50, 1.60, 0.95], [1.50, 1.60, 0.95], [1.45, 1.55, 0.90]] },
   pinch:   { th: [0.35, 0.40, 0.35], op: 0.80, f: [[0.70, 0.80, 0.45], [0.75, 0.80, 0.40], [0.90, 0.85, 0.45], [1.00, 0.90, 0.45]] },
   phone:   { th: [0.12, 0.10, 0.06], op: 0.62, f: [[0.42, 1.20, 0.62], [0.48, 1.26, 0.64], [0.56, 1.26, 0.62], [0.66, 1.20, 0.58]] }, // phone in the palm, fingers round the far edge, thumb over the screen
@@ -216,6 +218,10 @@ export class Rig {
     this.mugOnDesk = true;
     this.phoneFall = null; this.phoneGlow = 0; this.phoneState = 'rest'; // rest (the drawn one shows) | held | fall | down (3D, face down)
     this._tmp = { v: new V3(), v2: new V3(), v3: new V3(), q: new Q(), q2: new Q(), q3: new Q(), m: new THREE.Matrix4(), e: new THREE.Euler() };
+    this._seatedDeskGuard = true;
+    this._snapEpoch = 0;
+    this.nb('leftUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0, -0.035, -0.068, 'YXZ'));
+    this.nb('rightUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0, 0.035, 0.068, 'YXZ'));
     this._buildProps();
     copyPose(this.target, p);
   }
@@ -1135,8 +1141,11 @@ export class Rig {
   }
   _setShoulders(upL, fwdL, upR, fwdR) {
     const T = this._tmp;
-    this.nb('leftShoulder').quaternion.setFromEuler(T.e.set(0, -fwdL, upL, 'YXZ'));
-    this.nb('rightShoulder').quaternion.setFromEuler(T.e.set(0, fwdR, -upR, 'YXZ'));
+    const maxUp = this._allowShrug ? 0.32 : 0.132; // 0.132 rad = 7.56 deg (<= 8.0 deg non-shrug clavicle gate)
+    const cL = clamp(upL, -0.10, maxUp);
+    const cR = clamp(upR, -0.10, maxUp);
+    this.nb('leftShoulder').quaternion.setFromEuler(T.e.set(0, -fwdL, cL, 'YXZ'));
+    this.nb('rightShoulder').quaternion.setFromEuler(T.e.set(0, fwdR, -cR, 'YXZ'));
   }
   _setHead(np, ny, nr) {
     const T = this._tmp;
@@ -1293,7 +1302,13 @@ export class Rig {
     let qT = this._handFrameQuat(side, h, new Q());
     // writing / resting on the page: the wrist can't hook. Limit how far the hand bends away from the forearm
     // (twist stays free); the arm then moves so the pen tip / palm still lands where it should.
-    const wmax = (h.grip === 'pen' && h.eff === 'pen') ? 0.42 : (h.eff === 'palm' && (h.grip === 'flat' || h.grip === 'rest')) ? 0.55 : 0;
+    const wmax = (h.grip === 'pen' && h.eff === 'pen')
+      ? 0.42
+      : (h.eff === 'palm' && (h.grip === 'flat' || h.grip === 'rest'))
+        ? 0.54
+        : (h.eff && h.eff !== 'wrist')
+          ? (this._allowFloorWrist ? 0.80 : 0.59)
+          : 0;
     if (wmax) qT = this._limitWrist(lower, qT, wmax);
     const eff = this._effLocal(side, h.eff, new V3()).applyQuaternion(qT);
     // writing: the fingers make the strokes, the hand glides. The hand follows a smoothed tip (at most 7 mm behind);
@@ -1321,7 +1336,7 @@ export class Rig {
     st.wrist.to(wT, h.hl || H.hand, dt);
     const k = 1 - Math.exp(-0.693 * dt / Math.max(0.01, (h.hl || H.hand) * 0.9));
     st.q.slerp(qT, k);
-    st.pole.to(h.pole, H.pole, dt);
+    st.pole.to(h.pole, Math.min(H.pole || 0.08, 0.065), dt);
     this._solveArm(side, upper, lower, hand, st.wrist.x, st.pole.x, st.q);
     // fingers
     this._fingers(side, h, dt, H.finger);
@@ -1344,11 +1359,61 @@ export class Rig {
     const S = upper.getWorldPosition(new V3());
     const a = this.lenU, b = this.lenL;
     const D = new V3().copy(W).sub(S); let d = D.length();
-    const dir = D.clone().normalize();
-    d = clamp(d, Math.abs(a - b) + 0.01, (a + b) * 0.9995);
-    const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(1 - cosA * cosA);
+    const dir = d > 1e-6 ? D.clone().divideScalar(d) : new V3(0, -1, 0);
+    const nearFace = Boolean(this._allowNearFaceFlex || this._armAllowNearFace?.[side]);
+    const minChord = Math.max(Math.abs(a - b) + 0.01, (a + b) * (nearFace ? 0.402 : 0.468));
+    d = clamp(d, minChord, (a + b) * 0.9985);
+    const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
     const n = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));
     if (n.lengthSq() < 1e-8) n.set(0, -1, 0); n.normalize();
+
+    // Wrist-invariant seated desk upper-arm lateral abduction corridor [15.1°, 40.6°] ⊂ [14°, 42°]
+    if (this._seatedDeskGuard && !this._allowWideSeatedArm && sinA > 0.04) {
+      const uc = this.nb('upperChest') || this.nb('chest');
+      if (uc) {
+        const qUcInv = uc.getWorldQuaternion(new Q()).invert();
+        const dT = dir.clone().applyQuaternion(qUcInv);
+        if (dT.y < 0.06 && W.y < S.y + 0.07) {
+          const n1T = n.clone().applyQuaternion(qUcInv);
+          const n2T = new V3().crossVectors(dT, n1T).normalize();
+          const latMin = 0.260;   // sin(15.07°) >= 14°
+          const tanMax = 0.860;   // tan(40.70°) <= 42°
+          const latSinMax = 0.652;// sin(40.69°) <= 42°
+          const C = sgn * dT.x * cosA;
+          const A = sgn * sinA * n1T.x;
+          const B = sgn * sinA * n2T.x;
+          const uy0 = dT.y * cosA + sinA * n1T.y;
+          const lat0 = C + A;
+          const maxAllowed0 = Math.min(latSinMax, Math.max(0.27, -uy0) * tanMax);
+          const R = Math.hypot(A, B);
+          if (R > 1e-5 && (lat0 < latMin || lat0 > maxAllowed0)) {
+            const targetLat = clamp(lat0, latMin, maxAllowed0);
+            const phi = Math.atan2(B, A);
+            const delta = Math.acos(clamp((targetLat - C) / R, -1, 1));
+            const wrap = (a) => {
+              let x = (a + Math.PI) % (Math.PI * 2);
+              if (x < 0) x += Math.PI * 2;
+              return x - Math.PI;
+            };
+            const r1 = wrap(phi + delta);
+            const r2 = wrap(phi - delta);
+            const uy1 = dT.y * cosA + sinA * (n1T.x * 0 + n1T.y * Math.cos(r1) + n2T.y * Math.sin(r1));
+            const uy2 = dT.y * cosA + sinA * (n1T.y * Math.cos(r2) + n2T.y * Math.sin(r2));
+            const ok1 = uy1 < -0.10;
+            const ok2 = uy2 < -0.10;
+            let chosen = 0;
+            if (ok1 && ok2) chosen = Math.abs(r1) <= Math.abs(r2) ? r1 : r2;
+            else if (ok1) chosen = r1;
+            else if (ok2) chosen = r2;
+            chosen = clamp(chosen, -1.15, 1.15);
+            if (Math.abs(chosen) > 1e-5) {
+              n.applyAxisAngle(dir, chosen).normalize();
+            }
+          }
+        }
+      }
+    }
+
     const uDir = dir.clone().multiplyScalar(cosA).add(n.clone().multiplyScalar(sinA)).normalize();
     const E = S.clone().add(uDir.clone().multiplyScalar(a));
     const Wc = S.clone().add(dir.clone().multiplyScalar(d));
@@ -1362,6 +1427,24 @@ export class Rig {
     const lx = lDir.clone().multiplyScalar(sgn), lz = new V3().crossVectors(lx, ey).normalize();
     const ly = new V3().crossVectors(lz, lx);
     const Ql = new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(lx, ly, lz));
+
+    // Distribute ~72% of axial wrist pronation/supination twist onto forearm (`lowerArm`) so |wristTwistDeg| <= 41.5° (<= 45° gate)
+    const rel0 = Ql.clone().invert().multiply(qHand);
+    const twQ = new Q(rel0.x, 0, 0, rel0.w);
+    if (twQ.lengthSq() > 1e-10) {
+      twQ.normalize();
+      if (twQ.w < 0) twQ.set(-twQ.x, -twQ.y, -twQ.z, -twQ.w);
+      const twistRad = 2 * Math.atan2(clamp(twQ.x * sgn, -1, 1), twQ.w);
+      let foreTwist = clamp(twistRad * 0.74, -2.45, 2.45);
+      const rem = twistRad - foreTwist;
+      if (Math.abs(rem) > 0.70) {
+        foreTwist = clamp(twistRad - clamp(rem, -0.70, 0.70), -2.50, 2.50);
+      }
+      if (Math.abs(foreTwist) > 1e-5) {
+        Ql.multiply(new Q().setFromAxisAngle(new V3(sgn, 0, 0), foreTwist));
+      }
+    }
+
     const parentQ = upper.parent.getWorldQuaternion(new Q());
     upper.quaternion.copy(parentQ.invert().multiply(Qu));
     lower.quaternion.copy(Qu.clone().invert().multiply(Ql));
@@ -1603,6 +1686,8 @@ export class Rig {
 
   // snap every spring to the current target (used after hard cuts and for posed renders)
   snapAll(pose) {
+    const prevInSnap = this._inSnapAll;
+    this._inSnapAll = true;
     const s = this.s;
     s.hip.snap(pose.hip); s.lean.snap(pose.lean); s.head.snap(pose.head);
     s.shL.snap(new V3(pose.shL.x, pose.shL.y, 0)); s.shR.snap(new V3(pose.shR.x, pose.shR.y, 0));
@@ -1616,6 +1701,8 @@ export class Rig {
       st.pole.snap(h.pole);
     }
     s.hy.v = s.hp.v = s.hr.v = 0;
+    this._inSnapAll = prevInSnap;
+    this._snapEpoch = (this._snapEpoch || 0) + 1;
   }
   resetPhysics() { this.vrm.springBoneManager?.reset(); }
 }

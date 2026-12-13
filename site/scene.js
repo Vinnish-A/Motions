@@ -264,7 +264,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     world._planRunning = Boolean(on);
     if (on) {
       perf.orchestrationDriveHook = (P, dt) => {
-        executor.stepPreRig(dt);
+        executor.stepPreRig(dt, P);
         world.continuity?.applyPreRig(P, dt, { ensureMicroLife: true, simTime: world.simTime });
         world.joints.applyPreRig(P, world);
       };
@@ -293,7 +293,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     if (rig) {
       if (horrorController) horrorController.dispose();
       if (eyeController) eyeController.dispose();
-      for (const obj of [rig.vrm.scene, rig.pen, rig.mug, rig.cup2, rig.phone, rig.phoneShadow, rig.page]) {
+      for (const obj of [rig.vrm.scene, rig.pen, rig.mug, rig.cup2, rig.phone, rig.phoneShadow, rig.page, rig._sharedPenHolderProp?.root, rig._teasePenHolderProp?.root]) {
         if (obj) scene.remove(obj);
       }
     }
@@ -364,6 +364,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
       legacyPaperGroup,
       setWardrobeClip,
     });
+    world.eyeController = eyeController;
     if (orchEventListener) world.onOrchestrationEvent = orchEventListener;
     if (prevDynamics) world.setDynamics(prevDynamics);
     if (prevDebug) world.debug.setVisible(true);
@@ -498,9 +499,40 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
       camera.position.set(0, 1.432, 0.62);
       camera.lookAt(0, 1.418, 0.04);
     } else if (currentView === 'three_quarter') {
-      camera.fov = 22;
-      camera.position.set(-0.28, 1.442, 0.57);
-      camera.lookAt(0, 1.415, 0.03);
+      if (inRoomFixture && world) {
+        if (world.actor.posture === 'seated') {
+          camera.fov = 40;
+          camera.position.set(-0.72, 1.24, 1.22);
+          camera.lookAt(0.04, 0.88, 0.24);
+        } else {
+          const rx = world.actor.rootPos.x, rz = world.actor.rootPos.z;
+          camera.fov = 42;
+          camera.position.set(rx - 1.32, 1.22, rz + 1.72);
+          camera.lookAt(rx, 0.88, rz);
+        }
+      } else {
+        camera.fov = 34;
+        camera.position.set(-0.62, 1.48, 1.18);
+        camera.lookAt(0.05, 1.16, 0.26);
+      }
+    } else if (currentView === 'top_desk') {
+      if (inRoomFixture && world) {
+        if (world.actor.posture === 'seated') {
+          const dTop = world.perf.env.cfg.desk.top;
+          camera.fov = 40;
+          camera.position.set(0.06, dTop + 0.98, 0.92);
+          camera.lookAt(0.06, dTop + 0.03, 0.36);
+        } else {
+          const rx = world.actor.rootPos.x, rz = world.actor.rootPos.z;
+          camera.fov = 44;
+          camera.position.set(rx + 0.12, 2.55, rz + 1.18);
+          camera.lookAt(rx, 0.82, rz + 0.04);
+        }
+      } else {
+        camera.fov = 38;
+        camera.position.set(0.06, 1.96, 0.98);
+        camera.lookAt(0.08, 1.04, 0.39);
+      }
     } else if (currentView === 'profile') {
       camera.fov = 22;
       camera.position.set(-0.56, 1.432, 0.23);
@@ -526,9 +558,22 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
       camera.position.set(-0.35, 3.35, 0.28);
       camera.lookAt(-0.35, 0.25, 0.22);
     } else {
-      camera.fov = streamCamera.fov;
-      camera.position.set(...cfg.camera.pos);
-      camera.lookAt(...cfg.camera.look);
+      if (inRoomFixture && world) {
+        if (world.actor.posture === 'seated') {
+          camera.fov = 38;
+          camera.position.set(0.0, 1.18, 1.38);
+          camera.lookAt(0.02, 0.89, 0.22);
+        } else {
+          const rx = world.actor.rootPos.x, rz = world.actor.rootPos.z;
+          camera.fov = 42;
+          camera.position.set(rx, 1.12, rz + 2.18);
+          camera.lookAt(rx, 0.88, rz);
+        }
+      } else {
+        camera.fov = streamCamera.fov;
+        camera.position.set(...cfg.camera.pos);
+        camera.lookAt(...cfg.camera.look);
+      }
     }
     camera.updateProjectionMatrix();
     deskEdge.setFromCoplanarPoints(camera.position, leftEdge, rightEdge);

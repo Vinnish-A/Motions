@@ -1,0 +1,534 @@
+// Persistent Shared 3D Pen Holder & 5-Pen Physical State Machine (`site/fixtures/pen-holder-prop.js`).
+// Attached to `rig._sharedPenHolderProp` at `{ x: 0.30, z: 0.49 }` on `cfg.desk.top` (works seamlessly
+// across both `desk_stream` y=1.00m and `study_room` y=0.72m).
+//
+// Contains:
+//   - Pen 0 (`hero_old_pen`): translucent-yellow old ballpoint pen (`0xd8a62e` barrel + dark ink core + worn white clip)
+//   - Pens 1..4: 4 distinct colored pens (navy, crimson, teal, warm ivory)
+//
+// Persistent States:
+//   - `state`: `'upright' | 'tipped_scattered'`
+//   - `heroOffscreen`: boolean (`true` when `hero_old_pen` has rolled across front desk edge z -> 0.76+ out of frame)
+//   - `heroCaughtInHand`: boolean (`true` when caught in cupped palms during A02)
+//   - `pens[i].restPose`: `{ x, y, z, yaw }` exact rolled world resting coordinates for true 1-by-1 physical pickup!
+import * as THREE from 'three';
+import { ease, toon } from '../stage/rig.js';
+
+const V3 = THREE.Vector3;
+const Q = THREE.Quaternion;
+const UP = new V3(0, 1, 0);
+
+export const HOLDER_POS = { x: 0.30, z: 0.49 };
+export const HOLDER_R = 0.036;
+export const HOLDER_H = 0.105;
+export const PEN_L = 0.138;
+export const PEN_R = 0.0046;
+
+export const TIP_DIR = new V3(-0.92, 0, -0.39).normalize();
+export const TIP_AXIS = new V3().crossVectors(UP, TIP_DIR).normalize();
+
+// Slot 0 is `hero_old_pen` (translucent-yellow old ballpoint pen); Slots 1..4 are 4 distinct colored pens.
+// Scattered offsets (`scatterDx`, `scatterDz`) relative to HOLDER_POS guarantee >= 7.5cm pairwise separation on notebook/desk!
+export const SHARED_PEN_SPECS = [
+  {
+    index: 0,
+    id: 'hero_old_pen',
+    isHero: true,
+    color: 0xd8a62e,
+    clipColor: 0xebe6d8,
+    slotX: 0.000,
+    slotZ: 0.011,
+    leanX: -0.04,
+    leanZ: 0.12,
+    delay: 0.00,
+    scatterDx: -0.08,
+    scatterDz: 0.06,
+    offscreenDx: -0.15,
+    yaw: 0.14,
+  },
+  {
+    index: 1,
+    id: 'pen_navy',
+    isHero: false,
+    color: 0x29487d,
+    clipColor: 0xe6e4de,
+    slotX: -0.011,
+    slotZ: -0.007,
+    leanX: -0.12,
+    leanZ: 0.06,
+    delay: 0.04,
+    scatterDx: -0.14,
+    scatterDz: -0.01, // (0.16, z=0.48) — furthest outer pen, nudged 2cm closer first!
+    yaw: 0.16,
+  },
+  {
+    index: 2,
+    id: 'pen_crimson',
+    isHero: false,
+    color: 0xb84646,
+    clipColor: 0xe6e4de,
+    slotX: 0.010,
+    slotZ: -0.009,
+    leanX: 0.11,
+    leanZ: -0.09,
+    delay: 0.08,
+    scatterDx: -0.20,
+    scatterDz: -0.07, // (0.10, z=0.42)
+    yaw: -0.11,
+  },
+  {
+    index: 3,
+    id: 'pen_teal',
+    isHero: false,
+    color: 0x3b7a6c,
+    clipColor: 0xe6e4de,
+    slotX: -0.012,
+    slotZ: 0.008,
+    leanX: -0.13,
+    leanZ: -0.05,
+    delay: 0.12,
+    scatterDx: -0.26,
+    scatterDz: -0.12, // (0.04, z=0.37)
+    yaw: 0.21,
+  },
+  {
+    index: 4,
+    id: 'pen_ivory',
+    isHero: false,
+    color: 0xdedad0,
+    clipColor: 0xc8c4ba,
+    slotX: 0.012,
+    slotZ: 0.008,
+    leanX: 0.12,
+    leanZ: 0.08,
+    delay: 0.16,
+    scatterDx: -0.32,
+    scatterDz: -0.05, // (-0.02, z=0.44)
+    yaw: -0.15,
+  },
+];
+
+export const SHARED_PROP_KEY = '_sharedPenHolderProp';
+
+const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
+const mix = (a, b, k) => a + (b - a) * k;
+
+export function deskSurfaceY(cfg, x, z) {
+  const deskTop = cfg.desk.top;
+  const nb = cfg.notebook;
+  if (!nb) return deskTop;
+  const dx = x - nb.x;
+  const dz = z - nb.z;
+  const c = Math.cos(nb.rotY);
+  const s = Math.sin(nb.rotY);
+  const lx = dx * c - dz * s;
+  const lz = dx * s + dz * c;
+  const mx = nb.w * 0.5 - Math.abs(lx);
+  const mz = nb.d * 0.5 - Math.abs(lz);
+  const margin = Math.min(mx, mz);
+  if (margin <= -0.012) return deskTop;
+  const k = clamp((margin + 0.012) / 0.022, 0, 1);
+  return mix(deskTop, nb.top, ease.sine(k));
+}
+
+function addOutline(parent, mesh, width = 0.001) {
+  const mat = new THREE.MeshBasicMaterial({ color: 0x1c1418, side: THREE.BackSide });
+  mat.onBeforeCompile = (sh) => {
+    sh.uniforms.ow = { value: width };
+    sh.vertexShader = 'uniform float ow;\n' + sh.vertexShader.replace(
+      '#include <begin_vertex>',
+      'vec3 transformed = position + normal * ow;',
+    );
+  };
+  const out = new THREE.Mesh(mesh.geometry, mat);
+  out.position.copy(mesh.position);
+  out.quaternion.copy(mesh.quaternion);
+  out.scale.copy(mesh.scale);
+  parent.add(out);
+}
+
+function buildPenMesh(spec) {
+  const pen = new THREE.Group();
+  pen.name = spec.id;
+
+  if (spec.isHero) {
+    // Translucent-yellow old ballpoint pen (`0xd8a62e`) with visible dark ink refill core & worn white clip!
+    const core = new THREE.Mesh(
+      new THREE.CylinderGeometry(PEN_R * 0.36, PEN_R * 0.36, PEN_L * 0.72, 8),
+      new THREE.MeshBasicMaterial({ color: 0x2c2218 }),
+    );
+    core.position.y = PEN_L * 0.02;
+    pen.add(core);
+
+    const barrelMat = new THREE.MeshPhysicalMaterial({
+      color: spec.color,
+      roughness: 0.28,
+      metalness: 0.02,
+      transparent: true,
+      opacity: 0.82,
+    });
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(PEN_R, PEN_R, PEN_L * 0.76, 12), barrelMat);
+    body.position.y = PEN_L * 0.04;
+    pen.add(body);
+
+    const grip = new THREE.Mesh(
+      new THREE.CylinderGeometry(PEN_R * 1.05, PEN_R * 0.96, PEN_L * 0.16, 10),
+      toon(0xb88922),
+    );
+    grip.position.y = -PEN_L * 0.36;
+    pen.add(grip);
+
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(PEN_R * 0.94, PEN_L * 0.08, 10), toon(0xc8c2b4));
+    tip.rotation.x = Math.PI;
+    tip.position.y = -PEN_L * 0.48;
+    pen.add(tip);
+
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(PEN_R * 0.92, PEN_R, PEN_L * 0.065, 10), toon(0xeae4d3));
+    cap.position.y = PEN_L * 0.45;
+    pen.add(cap);
+
+    // Worn off-white clip
+    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.0020, PEN_L * 0.29, 0.0028), toon(spec.clipColor));
+    clip.position.set(0, PEN_L * 0.28, PEN_R + 0.0011);
+    pen.add(clip);
+
+    addOutline(pen, body, 0.0008);
+  } else {
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(PEN_R, PEN_R, PEN_L * 0.76, 10), toon(spec.color));
+    body.position.y = PEN_L * 0.04;
+    pen.add(body);
+
+    const grip = new THREE.Mesh(new THREE.CylinderGeometry(PEN_R * 1.06, PEN_R * 0.96, PEN_L * 0.16, 10), toon(0x23262e));
+    grip.position.y = -PEN_L * 0.36;
+    pen.add(grip);
+
+    const tip = new THREE.Mesh(new THREE.ConeGeometry(PEN_R * 0.96, PEN_L * 0.08, 10), toon(0xd0d2d8));
+    tip.rotation.x = Math.PI;
+    tip.position.y = -PEN_L * 0.48;
+    pen.add(tip);
+
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(PEN_R * 0.92, PEN_R, PEN_L * 0.06, 10), toon(0xdcdad4));
+    cap.position.y = PEN_L * 0.45;
+    pen.add(cap);
+
+    const clip = new THREE.Mesh(new THREE.BoxGeometry(0.0018, PEN_L * 0.28, 0.0026), toon(spec.clipColor));
+    clip.position.set(0, PEN_L * 0.28, PEN_R + 0.001);
+    pen.add(clip);
+
+    addOutline(pen, body, 0.0008);
+  }
+  return pen;
+}
+
+export function computeHolderTransform(cfg, basePos, tiltRad, slideDist, outPos = new V3(), outQuat = new Q(), tipDir = TIP_DIR) {
+  const deskTop = cfg.desk.top;
+  const tipAxis = new V3().crossVectors(UP, tipDir).normalize();
+  const pivot = new V3(basePos.x + tipDir.x * HOLDER_R, deskTop, basePos.z + tipDir.z * HOLDER_R);
+  outQuat.setFromAxisAngle(tipAxis, tiltRad);
+  const relBase = new V3(-tipDir.x * HOLDER_R, 0, -tipDir.z * HOLDER_R).applyQuaternion(outQuat);
+  outPos.copy(pivot).add(relBase).addScaledVector(tipDir, slideDist);
+
+  const mouth = new V3(0, HOLDER_H, 0).applyQuaternion(outQuat).add(outPos);
+  const mouthFloor = deskSurfaceY(cfg, mouth.x, mouth.z) + HOLDER_R * Math.sin(Math.max(0, tiltRad));
+  if (mouth.y < mouthFloor) {
+    outPos.y += mouthFloor - mouth.y;
+  }
+  if (outPos.y < deskTop) outPos.y = deskTop;
+  return { pos: outPos, quat: outQuat };
+}
+
+export class PenHolderProp {
+  constructor(rig, cfg) {
+    this.rig = rig;
+    this.cfg = cfg;
+    this.basePos = { x: HOLDER_POS.x, z: HOLDER_POS.z };
+    this.state = 'upright'; // 'upright' | 'tipped_scattered'
+    this.heroOffscreen = false;
+    this.heroCaughtInHand = false;
+    this.tiltRad = 0;
+    this.slideDist = 0;
+
+    this.root = new THREE.Group();
+    this.root.name = 'shared_pen_holder_prop';
+
+    this.holder = new THREE.Group();
+    this.holder.name = 'pen_holder_body';
+    const outerMat = toon(0x4f6d75);
+    const innerMat = toon(0x2c3f45, { side: THREE.BackSide });
+    const rimMat = toon(0xd8cfc0);
+
+    const wall = new THREE.Mesh(new THREE.CylinderGeometry(HOLDER_R, HOLDER_R * 0.94, HOLDER_H, 24, 1, true), outerMat);
+    wall.position.y = HOLDER_H * 0.5;
+    this.holder.add(wall);
+
+    const inner = new THREE.Mesh(new THREE.CylinderGeometry(HOLDER_R * 0.89, HOLDER_R * 0.84, HOLDER_H * 0.95, 24, 1, true), innerMat);
+    inner.position.y = HOLDER_H * 0.5 + 0.002;
+    this.holder.add(inner);
+
+    const bottom = new THREE.Mesh(new THREE.CircleGeometry(HOLDER_R * 0.94, 24), toon(0x3a5258));
+    bottom.rotation.x = Math.PI / 2;
+    bottom.position.y = 0.001;
+    this.holder.add(bottom);
+
+    const innerFloor = new THREE.Mesh(new THREE.CircleGeometry(HOLDER_R * 0.84, 24), toon(0x25353a));
+    innerFloor.rotation.x = -Math.PI / 2;
+    innerFloor.position.y = 0.004;
+    this.holder.add(innerFloor);
+
+    const rim = new THREE.Mesh(new THREE.TorusGeometry(HOLDER_R * 0.95, 0.0024, 8, 24), rimMat);
+    rim.rotation.x = Math.PI / 2;
+    rim.position.y = HOLDER_H;
+    this.holder.add(rim);
+
+    addOutline(this.holder, wall, 0.0011);
+    this.root.add(this.holder);
+
+    this.pens = SHARED_PEN_SPECS.map((spec) => {
+      const mesh = buildPenMesh(spec);
+      this.root.add(mesh);
+      return {
+        index: spec.index,
+        id: spec.id,
+        isHero: spec.isHero,
+        spec,
+        mesh,
+        inHolder: true,
+        offscreen: false,
+        restPose: { x: HOLDER_POS.x + spec.slotX, y: cfg.desk.top + PEN_L * 0.5 + 0.006, z: HOLDER_POS.z + spec.slotZ, yaw: spec.yaw },
+      };
+    });
+
+    rig.scene.add(this.root);
+    this.resetUpright();
+  }
+
+  syncCfg(cfg) {
+    if (cfg) this.cfg = cfg;
+    if (this.state === 'upright') {
+      this.placeHolderUpright();
+      for (const p of this.pens) {
+        if (p.inHolder) this.placePenInSlot(p.index, 0);
+      }
+    }
+  }
+
+  restTiltAngle() {
+    const deskTop = this.cfg.desk.top;
+    const nbStep = Math.max(0, (this.cfg.notebook?.top ?? deskTop) - deskTop);
+    return Math.PI * 0.5 - Math.atan2(nbStep, HOLDER_H);
+  }
+
+  placeHolderUpright(offsetX = 0, offsetZ = 0) {
+    const deskTop = this.cfg.desk.top;
+    this.tiltRad = 0;
+    this.slideDist = 0;
+    this.holder.position.set(this.basePos.x + offsetX, deskTop, this.basePos.z + offsetZ);
+    this.holder.quaternion.identity();
+    this.holder.updateMatrixWorld(true);
+  }
+
+  slotInsideTransform(index, liftOffset = 0, outPos = new V3(), outQuat = new Q()) {
+    const p = this.pens[index];
+    const spec = p.spec;
+    const localPos = new V3(spec.slotX, PEN_L * 0.5 + 0.006 + liftOffset, spec.slotZ);
+    const localQuat = new Q().setFromEuler(new THREE.Euler(spec.leanZ, spec.yaw, spec.leanX));
+    outPos.copy(localPos).applyQuaternion(this.holder.quaternion).add(this.holder.position);
+    outQuat.copy(this.holder.quaternion).multiply(localQuat);
+    return { pos: outPos, quat: outQuat };
+  }
+
+  placePenInSlot(index, liftOffset = 0) {
+    const p = this.pens[index];
+    if (!p) return;
+    const { pos, quat } = this.slotInsideTransform(index, liftOffset);
+    p.mesh.visible = true;
+    p.mesh.position.copy(pos);
+    p.mesh.quaternion.copy(quat);
+    p.inHolder = true;
+    p.offscreen = false;
+    p.restPose = { x: pos.x, y: pos.y, z: pos.z, yaw: p.spec.yaw };
+  }
+
+  resetUpright() {
+    this.root.visible = true;
+    this.state = 'upright';
+    this.heroOffscreen = false;
+    this.heroCaughtInHand = false;
+    this.basePos = { x: HOLDER_POS.x, z: HOLDER_POS.z };
+    this.placeHolderUpright();
+    for (let i = 0; i < this.pens.length; i++) {
+      this.placePenInSlot(i, 0);
+    }
+  }
+
+  // Deterministic scattered resting coordinates for all 5 pens (non-overlapping, exact world coords on current desk/notebook)
+  computeScatteredTarget(index, { spillHeroOffscreen = false } = {}) {
+    const p = this.pens[index];
+    const spec = p.spec;
+    const frontEdge = this.cfg.desk.front;
+    if (spec.isHero && spillHeroOffscreen) {
+      const x = this.basePos.x + spec.offscreenDx;
+      const z = frontEdge + 0.025; // > 0.75 in desk_stream (0.775), > 0.66 in study_room (0.685)
+      const y = this.cfg.desk.top - 0.035;
+      return { x, y, z, yaw: 0.06, offscreen: true };
+    }
+    const x = this.basePos.x + spec.scatterDx;
+    const z = clamp(this.basePos.z + spec.scatterDz, (this.cfg.desk.front - this.cfg.desk.depth) + 0.05, frontEdge - 0.045);
+    const y = deskSurfaceY(this.cfg, x, z) + PEN_R;
+    return { x, y, z, yaw: spec.yaw, offscreen: false };
+  }
+
+  flatQuatForYaw(yaw, rollSpin = 0) {
+    const axisDir = new V3(Math.sin(yaw), 0, Math.cos(yaw)).normalize();
+    const flatQ = new Q().setFromUnitVectors(UP, axisDir);
+    if (Math.abs(rollSpin) > 1e-4) {
+      const spinQ = new Q().setFromAxisAngle(axisDir, rollSpin);
+      return spinQ.multiply(flatQ);
+    }
+    return flatQ;
+  }
+
+  // Continuously drives a tip-and-spill trajectory at normalized/elapsed time `elapsedAfterImpact` (>= 0 when hit starts, < 0 pre-hit rock)
+  updateSpillAnimation({
+    tiltRad = 0,
+    slideDist = 0,
+    elapsedAfterSpill = -1,
+    spillHeroOffscreen = false,
+    stopAtProgress = null,
+  } = {}) {
+    this.root.visible = true;
+    this.tiltRad = tiltRad;
+    this.slideDist = slideDist;
+    const hPos = new V3();
+    const hQuat = new Q();
+    computeHolderTransform(this.cfg, this.basePos, tiltRad, slideDist, hPos, hQuat, TIP_DIR);
+    this.holder.position.copy(hPos);
+    this.holder.quaternion.copy(hQuat);
+    this.holder.updateMatrixWorld(true);
+
+    const mouthWorld = new V3(0, HOLDER_H, 0).applyQuaternion(hQuat).add(hPos);
+
+    for (const p of this.pens) {
+      const { pos: insidePos, quat: insideQuat } = this.slotInsideTransform(p.index, 0);
+      const tPen = elapsedAfterSpill - p.spec.delay;
+      if (tPen <= 0) {
+        p.mesh.visible = true;
+        p.mesh.position.copy(insidePos);
+        p.mesh.quaternion.copy(insideQuat);
+        p.inHolder = true;
+        p.offscreen = false;
+        continue;
+      }
+
+      p.inHolder = false;
+      const target = this.computeScatteredTarget(p.index, { spillHeroOffscreen });
+      const dropDur = 0.24;
+      const rollDur = p.isHero && spillHeroOffscreen ? 0.92 : 0.76;
+
+      const landX = mix(mouthWorld.x, target.x, 0.28);
+      const landZ = mix(mouthWorld.z, target.z, 0.28);
+      const landPos = new V3(landX, deskSurfaceY(this.cfg, landX, landZ) + PEN_R, landZ);
+      const flatQ = this.flatQuatForYaw(target.yaw, 0);
+
+      if (tPen < dropDur) {
+        const u = clamp(tPen / dropDur, 0, 1);
+        const pos = insidePos.clone().lerp(landPos, ease.out2(u));
+        const floorY = deskSurfaceY(this.cfg, pos.x, pos.z) + PEN_R;
+        pos.y = Math.max(floorY, pos.y + Math.sin(Math.PI * u) * 0.012);
+        p.mesh.visible = true;
+        p.mesh.position.copy(pos);
+        p.mesh.quaternion.copy(insideQuat).slerp(flatQ, ease.io(u));
+      } else {
+        let ru = clamp((tPen - dropDur) / rollDur, 0, 1);
+        if (stopAtProgress != null) ru = Math.min(ru, stopAtProgress);
+        const eased = p.isHero && spillHeroOffscreen ? ease.in2(ru) * 0.35 + ease.lin(ru) * 0.65 : ease.out(ru);
+        const curX = mix(landPos.x, target.x, eased);
+        const curZ = mix(landPos.z, target.z, eased);
+        const rolledDist = Math.hypot(curX - landPos.x, curZ - landPos.z);
+        let curY = deskSurfaceY(this.cfg, curX, Math.min(curZ, this.cfg.desk.front)) + PEN_R;
+
+        if (target.offscreen && curZ > this.cfg.desk.front - 0.005) {
+          const overU = clamp((curZ - (this.cfg.desk.front - 0.005)) / 0.030, 0, 1);
+          curY -= 0.055 * overU * overU;
+          p.offscreen = overU >= 0.85;
+          p.mesh.visible = !p.offscreen;
+          this.heroOffscreen = p.offscreen;
+        } else {
+          p.offscreen = false;
+          p.mesh.visible = true;
+        }
+
+        p.mesh.position.set(curX, curY, curZ);
+        p.mesh.quaternion.copy(this.flatQuatForYaw(target.yaw, -rolledDist / PEN_R));
+        p.restPose = { x: curX, y: curY, z: curZ, yaw: target.yaw };
+      }
+    }
+
+    if (elapsedAfterSpill > 0.05) {
+      this.state = 'tipped_scattered';
+    }
+  }
+
+  // Snap immediately into tipped_scattered state (useful if pickup is triggered directly or after end() commit)
+  knockOver(opts = {}) {
+    return this.commitTippedScattered(opts);
+  }
+
+  commitTippedScattered({ spillHeroOffscreen = false, stopAtProgress = null } = {}) {
+    const restTilt = this.restTiltAngle();
+    this.updateSpillAnimation({
+      tiltRad: restTilt,
+      slideDist: 0.012,
+      elapsedAfterSpill: 2.0,
+      spillHeroOffscreen,
+      stopAtProgress,
+    });
+    this.state = 'tipped_scattered';
+    this.heroOffscreen = Boolean(spillHeroOffscreen && stopAtProgress == null);
+  }
+
+   fallenBodyGraspWorld(out = new V3()) {
+    this.holder.updateMatrixWorld(true);
+    return out.set(0, HOLDER_H * 0.52, 0).applyQuaternion(this.holder.quaternion).add(this.holder.position);
+  }
+
+  snapshot() {
+    return {
+      state: this.state,
+      heroOffscreen: this.heroOffscreen,
+      heroCaughtInHand: this.heroCaughtInHand,
+      holderPos: this.holder.position.toArray().map((v) => Number(v.toFixed(4))),
+      tiltDeg: Number(((this.tiltRad * 180) / Math.PI).toFixed(1)),
+      pens: this.pens.map((p) => ({
+        index: p.index,
+        id: p.id,
+        inHolder: p.inHolder,
+        offscreen: p.offscreen,
+        visible: p.mesh.visible,
+        restPose: {
+          x: Number(p.restPose.x.toFixed(4)),
+          y: Number(p.restPose.y.toFixed(4)),
+          z: Number(p.restPose.z.toFixed(4)),
+          yaw: Number(p.restPose.yaw.toFixed(3)),
+        },
+        worldPos: p.mesh.position.toArray().map((v) => Number(v.toFixed(4))),
+      })),
+    };
+  }
+}
+
+export function ensurePenHolderProp(rig, cfg) {
+  const activeCfg = cfg || rig.cfg;
+  if (rig[SHARED_PROP_KEY]) {
+    rig[SHARED_PROP_KEY].root.visible = true;
+    rig[SHARED_PROP_KEY].syncCfg(activeCfg);
+    return rig[SHARED_PROP_KEY];
+  }
+  // Hide legacy single-clip duplicate if it existed
+  if (rig._teasePenHolderProp?.root) {
+    rig._teasePenHolderProp.root.visible = false;
+  }
+  const prop = new PenHolderProp(rig, activeCfg);
+  rig[SHARED_PROP_KEY] = prop;
+  return prop;
+}

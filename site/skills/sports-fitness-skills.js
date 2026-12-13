@@ -337,12 +337,12 @@ export function registerSportsFitnessSkills(registry) {
           legIk.pelvisHeight = state.standY - 0.045 * (1 - hop / 0.05) + hop;
           P.lean.x = 0.03;
 
-          const armX = mix(0.19, 0.24, openW);
+          const armX = mix(0.19, 0.24, openW) + 0.20 * Math.sin(Math.PI * openW);
           const armY = mix(-0.02, 0.56, openW);
-          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, armX, armY, 0.12), {
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, armX, armY, 0.14), {
             d1: [0.35, 0.90, 0.15], preset: 'open_palm', elbowSpread: 0.78, hl: 0.03,
           });
-          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -armX, armY, 0.12), {
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -armX, armY, 0.14), {
             d1: [-0.35, 0.90, 0.15], preset: 'open_palm', elbowSpread: 0.78, hl: 0.03,
           });
           applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.26 });
@@ -379,7 +379,8 @@ export function registerSportsFitnessSkills(registry) {
           P.lean.x = crouch < -0.05 ? 0.18 : 0.02;
 
           const reachW = u >= 0.22 && u <= 0.78 ? bell((u - 0.22) / 0.56) : 0;
-          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, mix(-0.19, -0.11, reachW), mix(-0.03, 0.61, reachW), mix(0.04, 0.16, reachW)), {
+          const reachArcZ = mix(0.06, 0.18, reachW) + 0.12 * Math.sin(Math.PI * reachW);
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, mix(-0.19, -0.14, reachW) - 0.10 * Math.sin(Math.PI * reachW), mix(-0.03, 0.61, reachW), reachArcZ), {
             d1: [0, 0.98, 0.15], preset: reachW > 0.3 ? 'splay_wide' : 'relaxed', elbowSpread: 0.55, hl: 0.028,
           });
           setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.19, mix(-0.03, 0.18, reachW), 0.08), {
@@ -742,6 +743,7 @@ export function registerSportsFitnessSkills(registry) {
       return world.actor.posture === 'standing' && world.legIk.enabled ? { ok: true } : { ok: false, reason: 'must_be_standing' };
     },
     onEntry({ world, legIk, bodyProfile, args, state }) {
+      if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowFloorWrist: true };
       state.baseRoot = legIk.rootPos.clone();
       state.baseYaw = legIk.rootYaw;
       state.standY = bodyProfile.dimensions.standingHipY;
