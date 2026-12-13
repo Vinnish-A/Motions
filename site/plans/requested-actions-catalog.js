@@ -378,7 +378,7 @@ export const REQUESTED_ACTION_SPECS = [
     learnFirst: true,
     learnTopic: '猛男新宝岛C位死盯甩肚',
     parallelBreakdowns: [
-      { id: 'B1_deadpan_belly_thrust', label: '① 面无表情紧盯灵魂+岔腿马步鼓点顶胯甩肚', duration: 1.32, channels: { lower_body: { move: 'mengnan_wide_horse_sway', cycles: 3 }, torso_core: { move: 'mengnan_belly_wave_thrust', cycles: 3 }, arm_left: 'akimbo', arm_right: 'akimbo', head_gaze: 'mengnan_soul_deadpan_stare' } },
+      { id: 'B1_deadpan_belly_thrust', label: '① 面无表情紧盯灵魂+岔腿马步鼓点顶胯甩肚', duration: 1.32, channels: { lower_body: { move: 'mengnan_wide_horse_sway', cycles: 3 }, torso_core: { move: 'mengnan_belly_wave_thrust', cycles: 3 }, arm_left: { move: 'mengnan_belly_pump_elbows', cycles: 3 }, arm_right: { move: 'mengnan_belly_pump_elbows', cycles: 3 }, head_gaze: 'mengnan_soul_deadpan_stare' } },
       { id: 'B2_mengnan_row_punch', label: '② 夺命死盯不眨眼+双臂交替猛男划船寸劲拳', duration: 1.28, channels: { lower_body: { move: 'mengnan_wide_horse_sway', cycles: 3 }, torso_core: { move: 'mengnan_belly_wave_thrust', cycles: 3 }, arm_left: { move: 'mengnan_row_chest_punch', cycles: 3 }, arm_right: { move: 'mengnan_row_chest_punch', cycles: 3 }, head_gaze: 'mengnan_soul_deadpan_stare' } },
       { id: 'B3_c_pos_lock_point', label: '③ 阔步压迫锁肩+单指灵魂锁定镜头', duration: 0.86, channels: { lower_body: 'wide_funk_step', torso_core: 'funk_lock_freeze', arm_left: 'akimbo', arm_right: 'point_camera', head_gaze: 'mengnan_soul_deadpan_stare' } },
     ],
@@ -396,7 +396,7 @@ export const REQUESTED_ACTION_SPECS = [
     learnTopic: '新宝岛仙人指路与狒狒挠头',
     parallelBreakdowns: [
       { id: 'B1_xianren_point_sky', label: '① 仙人指路：双腿岔开摆胯+右手一指冲天随风晃', duration: 1.28, channels: { lower_body: { move: 'mengnan_wide_horse_sway', cycles: 2 }, torso_core: { move: 'mengnan_wind_sway_torso', cycles: 2 }, arm_left: 'akimbo', arm_right: { move: 'mengnan_xianren_sky_point', cycles: 2 }, head_gaze: 'mengnan_soul_deadpan_stare' } },
-      { id: 'B2_baboon_head_scratch', label: '② 狒狒挠头：岔腿随风大幅摇摆+双爪过顶疯狂挠头', duration: 1.52, channels: { lower_body: { move: 'mengnan_wide_horse_sway', cycles: 3 }, torso_core: { move: 'mengnan_wind_sway_torso', cycles: 3 }, arm_left: { move: 'mengnan_baboon_head_scratch', cycles: 2 }, arm_right: { move: 'mengnan_baboon_head_scratch', cycles: 2 }, head_gaze: 'mengnan_soul_deadpan_stare' } },
+      { id: 'B2_baboon_head_scratch', label: '② 狒狒挠头：岔腿随风大幅摇摆+双爪过顶疯狂挠头', duration: 1.52, channels: { lower_body: { move: 'mengnan_wide_horse_sway', cycles: 3 }, torso_core: { move: 'mengnan_wind_sway_torso', cycles: 3 }, arm_left: { move: 'mengnan_baboon_head_scratch', cycles: 3 }, arm_right: { move: 'mengnan_baboon_head_scratch', cycles: 3 }, head_gaze: 'mengnan_soul_deadpan_stare' } },
     ],
   },
   {
