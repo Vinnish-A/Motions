@@ -62,7 +62,7 @@ function setRootPelvisOnly(legIk, baseRoot, baseYaw, standY, {
     baseRoot.z - swayX * s + surgeZ * c,
   );
   legIk.rootYaw = baseYaw + yawOffset;
-  legIk.pelvisHeight = clamp(standY + Math.min(0.010, bobY), standY - 0.30, standY + 0.010);
+  legIk.pelvisHeight = clamp(standY + Math.min(0.010, bobY), standY - 0.42, standY + 0.010);
 }
 
 function snapStandingFeetNeutral(legIk, baseRoot, baseYaw, standY) {
@@ -153,6 +153,7 @@ export const PARALLEL_CHANNEL_VOCAB = {
     'dorm_shy_head_cover',
     'takarajima_diag_cheer_high',
     'takarajima_diag_cheer_low',
+    'mengnan_belly_pump_elbows',
     'mengnan_row_chest_punch',
     'mengnan_xianren_sky_point',
     'mengnan_baboon_head_scratch',
@@ -218,8 +219,8 @@ function registerSingleArmChannel(registry, side) {
 
             switch (state.move) {
               case 'akimbo': {
-                target = bodyLocalToWorld(world, rig, 0.192 * sgn, 0.105, 0.092);
-                opts = { d1: [-0.45 * sgn, -0.55, 0.70], d2: [0, -0.95, 0.20], preset: 'fist', elbowSpread: 0.94, deskClearance: deskClr, hl: 0.030 };
+                target = bodyLocalToWorld(world, rig, 0.202 * sgn, 0.085, 0.095);
+                opts = { d1: [-0.45 * sgn, -0.55, 0.70], d2: [0, -0.95, 0.20], preset: 'fist', elbowSpread: 0.94, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.030 };
                 break;
               }
               case 'twirl_roll': {
@@ -385,231 +386,253 @@ function registerSingleArmChannel(registry, side) {
                 break;
               }
               case 'dorm_overhead_churn_pump': {
-                // Video #01..#07 (0.00s-1.50s): Alternating high overhead fist churn / rope-pull with #04 outward elbow-flare paw hook!
-                const ph = u * Math.PI * 2 * state.cycles + (side === 'R' ? 0 : Math.PI * 0.85);
-                const upWave = Math.sin(ph);
-                const flareHook = side === 'R' ? bell(clamp((u - 0.34) / 0.34, 0, 1)) : 0;
+                // Video #01..#07 (0.00s-1.50s): Towering crown-clearing vertical fist churn (42cm travel: 0.33m <-> 0.75m!) + brief #04 paw hook!
+                const ph = u * Math.PI * 2 * state.cycles + (side === 'R' ? 0 : Math.PI);
+                const lift01 = 0.5 + 0.5 * Math.sin(ph);
+                const flareHook = (side === 'R' && u > 0.38 && u < 0.56) ? bell((u - 0.38) / 0.18) : 0;
                 target = bodyLocalToWorld(
                   world,
                   rig,
-                  (0.125 + 0.085 * flareHook) * sgn,
-                  0.555 + 0.105 * upWave - 0.075 * flareHook,
-                  0.175 + 0.035 * Math.cos(ph),
+                  (0.165 + 0.095 * flareHook) * sgn,
+                  mix(0.33, 0.755, lift01) - 0.12 * flareHook,
+                  mix(0.24, 0.135, lift01) + 0.05 * flareHook,
                 );
                 opts = {
-                  d1: [0.10 * sgn, flareHook > 0.45 ? -0.35 : 0.88, flareHook > 0.45 ? 0.92 : 0.44],
+                  d1: [0.06 * sgn, flareHook > 0.45 ? -0.38 : 0.96, flareHook > 0.45 ? 0.90 : 0.26],
                   d2: [0, flareHook > 0.45 ? -1 : 0.15, flareHook > 0.45 ? -0.15 : 0.98],
-                  preset: flareHook > 0.45 ? 'cat_paw' : 'soft_fist',
-                  elbowSpread: 0.68 + 0.20 * flareHook,
+                  preset: flareHook > 0.45 ? 'cat_paw' : 'fist',
+                  elbowSpread: 0.42 + 0.38 * flareHook,
                   deskClearance: deskClr,
-                  hl: 0.024,
+                  hl: 0.020,
                 };
                 break;
               }
               case 'dorm_chest_speedbag_drop': {
-                // Video #08..#14 (1.75s-3.25s): Fast alternating mid-chest forearm jabs (0..62%) -> low hip wind-up sweep (#12..#14, 62..100%)!
-                if (u < 0.62) {
-                  const subU = u / 0.62;
+                // Video #08..#14 (1.75s-3.25s): Brisk mid-chest alternating fist roll (0..58%) -> deep hip-level downward wind-up swing (#12..#14)!
+                if (u < 0.58) {
+                  const subU = u / 0.58;
                   const ph = subU * Math.PI * 6 + (side === 'R' ? 0 : Math.PI);
                   target = bodyLocalToWorld(
                     world,
                     rig,
-                    0.125 * sgn,
-                    0.265 + 0.055 * Math.sin(ph),
-                    0.245 + 0.045 * Math.cos(ph),
+                    0.135 * sgn,
+                    0.275 + 0.065 * Math.sin(ph),
+                    0.255 + 0.045 * Math.cos(ph),
                   );
-                  opts = { d1: [0, 0.65, 0.75], d2: [-0.5 * sgn, 0, 0.85], preset: 'soft_fist', elbowSpread: 0.54, deskClearance: deskClr, hl: 0.022 };
+                  opts = { d1: [0, 0.65, 0.75], d2: [-0.5 * sgn, 0, 0.85], preset: 'soft_fist', elbowSpread: 0.52, deskClearance: deskClr, hl: 0.020 };
                 } else {
-                  const dipU = (u - 0.62) / 0.38;
-                  const crossSweep = dipU > 0.52 ? quintic((dipU - 0.52) / 0.48) : 0;
+                  const dipU = (u - 0.58) / 0.42;
+                  const downK = quintic(Math.min(1, dipU * 1.45));
+                  const crossSweep = dipU > 0.58 ? quintic((dipU - 0.58) / 0.42) : 0;
                   target = bodyLocalToWorld(
                     world,
                     rig,
-                    mix(0.155, 0.065, crossSweep) * sgn,
-                    mix(0.24, 0.055 + 0.08 * crossSweep, quintic(Math.min(1, dipU * 1.4))),
-                    0.21 + 0.05 * crossSweep,
+                    mix(0.185, 0.085, crossSweep) * sgn,
+                    mix(0.26, -0.015 + 0.10 * crossSweep, downK),
+                    mix(0.24, 0.17 + 0.08 * crossSweep, downK),
                   );
-                  opts = { d1: [-0.25 * sgn, -0.55, 0.78], d2: [0, -1, 0], preset: 'open_palm', elbowSpread: 0.56, deskClearance: deskClr, hl: 0.025 };
+                  opts = { d1: [-0.18 * sgn, -0.72, 0.66], d2: [0, -1, 0], preset: 'soft_fist', elbowSpread: 0.48, deskClearance: deskClr, hl: 0.022 };
                 }
                 break;
               }
               case 'dorm_sky_double_wave': {
-                // Video #15..#26 (3.50s-6.25s): High-energy overhead surge & 45-deg forward-up double-arm rhythmic wave!
+                // Video #15..#26 (3.50s-6.25s): Both arms soaring high above crown height (`y = 0.72..0.77m`) waving joyfully!
                 const ph = u * Math.PI * 2 * state.cycles;
-                const pump = Math.sin(ph + (side === 'R' ? 0.22 : -0.22));
+                const pump = Math.sin(ph + (side === 'R' ? 0.18 : -0.18));
                 target = bodyLocalToWorld(
                   world,
                   rig,
-                  (0.135 + 0.025 * Math.cos(ph)) * sgn,
-                  0.585 + 0.085 * pump,
-                  0.175 + 0.045 * Math.max(0, -pump),
+                  (0.185 + 0.030 * Math.cos(ph)) * sgn,
+                  0.705 + 0.065 * pump,
+                  0.155 + 0.055 * Math.max(0, -pump),
                 );
                 opts = {
-                  d1: [0.08 * sgn, 0.86, 0.48],
-                  d2: [-0.35 * sgn, -0.35, 0.86],
-                  preset: pump > 0 ? 'open_palm' : 'soft_fist',
-                  elbowSpread: 0.66,
+                  d1: [0.10 * sgn, 0.88, 0.46],
+                  d2: [-0.30 * sgn, -0.35, 0.88],
+                  preset: pump > -0.1 ? 'open_palm' : 'soft_fist',
+                  elbowSpread: 0.46,
                   deskClearance: deskClr,
-                  hl: 0.025,
+                  hl: 0.022,
                 };
                 break;
               }
               case 'dorm_face_clap_gather': {
-                // Video #27..#30 (6.50s-7.25s): Staggered mid-chest boxer pull -> hands gathered together at nose/forehead height!
-                const gatherK = u > 0.42 ? quintic((u - 0.42) / 0.58) : 0;
-                const stagY = side === 'R' ? 0.31 : 0.24;
+                // Video #27..#30 (6.50s-7.25s): Staggered chest guard (#27-#28) -> crisp double-hand gather in front of nose/chin (#30)!
+                const gatherK = u > 0.38 ? quintic((u - 0.38) / 0.62) : 0;
+                const stagY = side === 'R' ? 0.33 : 0.24;
                 target = bodyLocalToWorld(
                   world,
                   rig,
-                  mix(0.145, 0.072, gatherK) * sgn,
-                  mix(stagY, 0.375, gatherK),
-                  mix(0.235, 0.265, gatherK),
+                  mix(0.155, 0.070, gatherK) * sgn,
+                  mix(stagY, 0.385, gatherK),
+                  mix(0.245, 0.275, gatherK),
                 );
                 opts = {
                   d1: [-0.18 * sgn, 0.86, 0.46],
                   d2: [-0.85 * sgn, -0.15, 0.50],
-                  preset: gatherK > 0.5 ? 'open_palm' : 'soft_fist',
-                  elbowSpread: 0.58,
+                  preset: gatherK > 0.45 ? 'open_palm' : 'soft_fist',
+                  elbowSpread: 0.54,
                   deskClearance: deskClr,
-                  hl: 0.025,
+                  hl: 0.022,
                 };
                 break;
               }
               case 'dorm_laugh_high_pump': {
-                // Video #31..#34 (7.50s-8.25s) back/left arm: energetic high overhead cheer fist pump while grinning at camera!
+                // Video #31..#34 (7.50s-8.25s) back/left arm: towering sky-punching cheer fist well above hair crown while grinning at camera!
                 const ph = u * Math.PI * 2 * state.cycles;
                 target = bodyLocalToWorld(
                   world,
                   rig,
-                  0.145 * sgn,
-                  0.615 + 0.065 * Math.sin(ph),
-                  0.165,
+                  0.175 * sgn,
+                  0.735 + 0.045 * Math.sin(ph),
+                  0.140,
                 );
-                opts = { d1: [0.12 * sgn, 0.92, 0.36], d2: [0, -0.25, 0.96], preset: 'soft_fist', elbowSpread: 0.68, deskClearance: deskClr, hl: 0.024 };
+                opts = { d1: [0.10 * sgn, 0.96, 0.24], d2: [0, -0.25, 0.96], preset: 'fist', elbowSpread: 0.45, deskClearance: deskClr, hl: 0.020 };
                 break;
               }
               case 'dorm_laugh_waist_sweep': {
-                // Video #31..#34 (7.50s-8.25s) foreground/right arm: horizontal forearm swing across chest/waist!
+                // Video #31..#34 (7.50s-8.25s) foreground/right arm: wide horizontal forearm sweep across belly/waist!
                 const ph = u * Math.PI * 2 * state.cycles;
                 const sw = Math.sin(ph);
                 target = bodyLocalToWorld(
                   world,
                   rig,
-                  (0.115 + 0.095 * sw) * sgn,
-                  0.195 + 0.035 * Math.abs(sw),
-                  0.245,
+                  (0.105 + 0.135 * sw) * sgn,
+                  0.185 + 0.030 * Math.abs(sw),
+                  0.255,
                 );
-                opts = { d1: [-0.65 * sgn, 0.15, 0.74], d2: [0, -1, 0], preset: 'open_palm', elbowSpread: 0.60, deskClearance: deskClr, hl: 0.024 };
+                opts = { d1: [-0.72 * sgn, 0.12, 0.68], d2: [0, -1, 0], preset: 'open_palm', elbowSpread: 0.58, deskClearance: deskClr, hl: 0.022 };
                 break;
               }
               case 'dorm_shy_head_cover': {
-                // Video #35..#38 (8.50s-9.25s): First drops arms straight down (#35, u<0.28), then raises hands near head during embarrassed squat (#38)!
-                if (u < 0.28) {
-                  target = bodyLocalToWorld(world, rig, 0.195 * sgn, -0.02, 0.06);
-                  opts = { preset: 'relaxed', elbowSpread: 0.45, deskClearance: deskClr, hl: 0.030 };
+                // Video #35..#38 (8.50s-9.25s): Drops arms straight down (#35, u<0.22) -> clasps crown/sides of head in deep crouched ball (#38)!
+                if (u < 0.22) {
+                  target = bodyLocalToWorld(world, rig, 0.195 * sgn, -0.03, 0.05);
+                  opts = { preset: 'relaxed', elbowSpread: 0.45, deskClearance: deskClr, hl: 0.028 };
                 } else {
-                  const hideK = bell((u - 0.28) / 0.72, 0.72);
-                  const downPt = bodyLocalToWorld(world, rig, 0.195 * sgn, -0.02, 0.05);
-                  const headSidePt = bodyLocalToWorld(world, rig, 0.155 * sgn, 0.445, 0.165);
-                  target = downPt.lerp(headSidePt, hideK);
-                  opts = { d1: [-0.25 * sgn, 0.88, 0.38], d2: [-0.85 * sgn, -0.25, 0.45], preset: 'open_palm', elbowSpread: 0.64, deskClearance: deskClr, hl: 0.028 };
+                  const hideK = bell((u - 0.22) / 0.78, 0.72);
+                  const downPt = bodyLocalToWorld(world, rig, 0.195 * sgn, -0.03, 0.05);
+                  const headCrownPt = bodyLocalToWorld(world, rig, 0.172 * sgn, 0.590, 0.060);
+                  target = downPt.lerp(headCrownPt, hideK);
+                  opts = { d1: [-0.45 * sgn, 0.82, 0.35], d2: [-0.85 * sgn, -0.35, 0.35], preset: 'open_palm', elbowSpread: 0.82, elbowDown: 0.05, minChordRatio: 0.46, deskClearance: deskClr, hl: 0.024 };
                 }
                 break;
               }
               case 'takarajima_diag_cheer_high': {
-                // Original Sakanaction MV cheerleader high diagonal pom-pom reach!
+                // Original Sakanaction MV crisp wide straight-arm high cheerleader diagonal (`\` or `/`)!
                 const pulse = Math.sin(u * Math.PI * 2 * state.cycles);
-                target = bodyLocalToWorld(world, rig, 0.245 * sgn, 0.565 + 0.035 * pulse, 0.175);
-                opts = { d1: [0.45 * sgn, 0.86, 0.22], d2: [0, -0.25, 0.96], preset: 'soft_fist', elbowSpread: 0.66, deskClearance: deskClr, hl: 0.024 };
+                target = bodyLocalToWorld(world, rig, 0.305 * sgn, 0.655 + 0.035 * pulse, 0.185);
+                opts = { d1: [0.52 * sgn, 0.82, 0.22], d2: [0, -0.25, 0.96], preset: 'soft_fist', elbowSpread: 0.54, deskClearance: deskClr, hl: 0.022 };
                 break;
               }
               case 'takarajima_diag_cheer_low': {
-                // Original Sakanaction MV cheerleader low counter-diagonal pom-pom reach!
+                // Original Sakanaction MV crisp wide straight-arm low counter-diagonal!
                 const pulse = Math.sin(u * Math.PI * 2 * state.cycles);
-                target = bodyLocalToWorld(world, rig, 0.235 * sgn, 0.105 - 0.025 * pulse, 0.185);
-                opts = { d1: [0.48 * sgn, -0.82, 0.28], d2: [0, -1, 0], preset: 'soft_fist', elbowSpread: 0.56, deskClearance: deskClr, hl: 0.024 };
+                target = bodyLocalToWorld(world, rig, 0.295 * sgn, 0.055 - 0.025 * pulse, 0.185);
+                opts = { d1: [0.55 * sgn, -0.78, 0.28], d2: [0, -1, 0], preset: 'soft_fist', elbowSpread: 0.48, deskClearance: deskClr, hl: 0.022 };
+                break;
+              }
+              case 'mengnan_belly_pump_elbows': {
+                // Mengnan C-position B1: flared elbows & fists pumping rhythmically at rib/waist level with every belly thrust!
+                const ph = u * Math.PI * 2 * state.cycles;
+                const thrust = Math.sin(ph);
+                target = bodyLocalToWorld(
+                  world,
+                  rig,
+                  (0.235 + 0.045 * Math.abs(thrust)) * sgn,
+                  0.225 + 0.055 * thrust,
+                  0.195 + 0.045 * Math.max(0, -thrust),
+                );
+                opts = { d1: [-0.35 * sgn, 0.15, 0.92], d2: [0, -1, 0], preset: 'soft_fist', elbowSpread: 0.85, deskClearance: deskClr, hl: 0.022 };
                 break;
               }
               case 'mengnan_row_chest_punch': {
-                // Mengnan C-position crisp drum-beat chest rowing & alternating punch!
-                const ph = u * Math.PI * 2 * state.cycles + (side === 'L' ? 0 : Math.PI);
-                const punch = Math.sin(ph);
+                // Mengnan C-position B2: SYNCHRONIZED parallel cross-body double-oar rowing pull (both arms sweep L <-> R together against hip counter-sway!)
+                const row = Math.sin(u * Math.PI * 2 * state.cycles);
+                const lx = 0.135 * sgn + 0.165 * row;
                 target = bodyLocalToWorld(
                   world,
                   rig,
-                  (0.165 + 0.045 * Math.max(0, -punch)) * sgn,
-                  0.285 + 0.045 * punch,
-                  0.235 + 0.085 * Math.max(0, punch),
+                  lx,
+                  0.305 + 0.055 * Math.cos(u * Math.PI * 4 * state.cycles),
+                  0.275 + 0.045 * (1 - Math.abs(row)),
                 );
-                opts = { d1: [-0.15 * sgn, 0.25, 0.95], d2: [0, -1, 0], preset: 'soft_fist', elbowSpread: 0.74, deskClearance: deskClr, hl: 0.022 };
+                opts = { d1: [0.38 * row, 0.28, 0.88], d2: [0, -1, 0], preset: 'soft_fist', elbowSpread: 0.72, deskClearance: deskClr, hl: 0.020 };
                 break;
               }
               case 'mengnan_xianren_sky_point': {
-                // 猛男新宝岛「仙人指路」: steep heaven-piercing index finger swaying rhythmically with the wind!
+                // 猛男新宝岛「仙人指路」: towering heaven-piercing index finger 12cm above crown swaying in the wind!
                 const sway = Math.sin(u * Math.PI * 2 * state.cycles);
-                target = bodyLocalToWorld(world, rig, (0.165 + 0.055 * sway) * sgn, 0.615 + 0.035 * Math.abs(sway), 0.165);
-                opts = { d1: [0.18 * sway, 0.96, 0.20], d2: [0, 0, 1], preset: 'num_1', elbowSpread: 0.68, deskClearance: deskClr, hl: 0.024 };
-                break;
-              }
-              case 'mengnan_baboon_head_scratch': {
-                // 猛男新宝岛「狒狒挠头」: both arms arched high overhead swaying in the wind with rapid hooked-paw scratching!
-                const windSway = Math.sin(u * Math.PI * 2 * state.cycles);
-                const scratch = Math.sin(u * Math.PI * 8 * state.cycles + (side === 'L' ? 0 : 1.2));
                 target = bodyLocalToWorld(
                   world,
                   rig,
-                  0.185 * sgn + 0.055 * windSway,
-                  0.555 + 0.045 * scratch,
-                  0.155,
+                  (0.215 + 0.075 * sway * sgn) * sgn,
+                  0.765 + 0.025 * Math.abs(sway),
+                  0.115,
+                );
+                opts = { d1: [0.22 * sway, 0.96, 0.16], d2: [0, 0, 1], preset: 'num_1', elbowSpread: 0.50, deskClearance: deskClr, hl: 0.020 };
+                break;
+              }
+              case 'mengnan_baboon_head_scratch': {
+                // 猛男新宝岛「狒狒挠头」: iconic rounded diamond ape-arms arched HIGH above the crown (`y = 0.72..0.77m`) scratching wildly!
+                const windSway = Math.sin(u * Math.PI * 2 * state.cycles);
+                const scratch = Math.sin(u * Math.PI * 8 * state.cycles + (side === 'L' ? 0 : Math.PI));
+                target = bodyLocalToWorld(
+                  world,
+                  rig,
+                  0.185 * sgn - 0.055 * windSway,
+                  0.745 + 0.030 * scratch,
+                  0.115,
                 );
                 opts = {
-                  d1: [-0.38 * sgn, 0.86, 0.32],
-                  d2: [-0.85 * sgn, -0.35, 0.38],
+                  d1: [-0.55 * sgn, 0.76, 0.32],
+                  d2: [-0.82 * sgn, -0.45, 0.35],
                   preset: 'cat_paw',
-                  elbowSpread: 0.82,
+                  elbowSpread: 0.92,
+                  elbowDown: 0.22,
+                  minChordRatio: 0.52,
                   deskClearance: deskClr,
                   hl: 0.022,
                 };
                 break;
               }
               case 'mengnan_qinwang_aoe_sweep': {
-                // 猛男新宝岛 C位 Solo「秦王扫六合」: wide horizontal chest-level AOE battlefield sweep!
+                // 猛男新宝岛 C位 Solo「秦王扫六合」: massive synchronized 72cm horizontal chest-level AOE cleave!
                 const sweep = Math.sin(u * Math.PI * 2 * state.cycles);
                 target = bodyLocalToWorld(
                   world,
                   rig,
-                  (0.205 + 0.125 * sweep * sgn) * sgn,
-                  0.315 + 0.035 * Math.abs(sweep),
-                  0.275 - 0.055 * Math.abs(sweep),
+                  0.195 * sgn + 0.185 * sweep,
+                  0.375 + 0.035 * Math.abs(sweep),
+                  0.295 - 0.045 * Math.abs(sweep),
                 );
                 opts = {
-                  d1: [0.55 * sweep, 0.12, 0.82],
+                  d1: [0.58 * sweep, 0.14, 0.80],
                   d2: [0, -1, 0],
                   preset: 'splay_wide',
-                  elbowSpread: 0.76,
+                  elbowSpread: 0.72,
                   deskClearance: deskClr,
-                  hl: 0.022,
+                  hl: 0.020,
                 };
                 break;
               }
               case 'mengnan_tornado_windmill_arm': {
-                // 猛男新宝岛「龙卷风摧毁停车场」: wide centrifugal hurricane arm whirl during 360 spin!
-                const om = u * Math.PI * 4 + (side === 'L' ? 0 : Math.PI);
-                target = bodyLocalToWorld(
-                  world,
-                  rig,
-                  (0.245 + 0.055 * Math.cos(om)) * sgn,
-                  0.445 + 0.115 * Math.sin(om),
-                  0.205,
-                );
-                opts = { d1: [0.45 * sgn, 0.82, 0.35], d2: [0, -0.35, 0.93], preset: 'open_palm', elbowSpread: 0.80, deskClearance: deskClr, hl: 0.022 };
+                // 猛男新宝岛「龙卷风摧毁停车场」: asymmetric hurricane blades (L arm arched high overhead, R arm flung wide horizontally + vertical wave)!
+                const om = u * Math.PI * 4;
+                if (side === 'L') {
+                  target = bodyLocalToWorld(world, rig, 0.245, 0.655 + 0.045 * Math.sin(om), 0.205);
+                  opts = { d1: [0.35, 0.90, 0.25], d2: [0, -0.25, 0.96], preset: 'splay_wide', elbowSpread: 0.62, deskClearance: deskClr, hl: 0.020 };
+                } else {
+                  target = bodyLocalToWorld(world, rig, -0.355, 0.395 + 0.075 * Math.cos(om), 0.225);
+                  opts = { d1: [-0.86, 0.15, 0.48], d2: [0, -1, 0], preset: 'splay_wide', elbowSpread: 0.72, deskClearance: deskClr, hl: 0.020 };
+                }
                 break;
               }
               case 'mengnan_thankyou_heart': {
-                // 破亿猛男落泪比心 Thank You!
+                // 破亿猛男致谢双比心 Thank You!
                 const pulse = Math.abs(Math.sin(u * Math.PI * 2 * state.cycles));
-                target = bodyLocalToWorld(world, rig, 0.135 * sgn, 0.355 + 0.025 * pulse, 0.265);
-                opts = { d1: [-0.12 * sgn, 0.88, 0.45], d2: [-0.75 * sgn, 0, 0.65], preset: 'finger_heart', elbowSpread: 0.56, deskClearance: deskClr, hl: 0.026 };
+                target = bodyLocalToWorld(world, rig, 0.145 * sgn, 0.375 + 0.035 * pulse, 0.275);
+                opts = { d1: [-0.12 * sgn, 0.88, 0.45], d2: [-0.75 * sgn, 0, 0.65], preset: 'finger_heart', elbowSpread: 0.58, deskClearance: deskClr, hl: 0.024 };
                 break;
               }
               case 'peace_v': {
@@ -622,14 +645,19 @@ function registerSingleArmChannel(registry, side) {
                 target = isSeated
                   ? state.startPos.clone()
                   : bodyLocalToWorld(world, rig, 0.195 * sgn, -0.03, 0.04);
-                opts = { preset: 'relaxed', elbowSpread: 0.45, deskClearance: 0.025, hl: 0.045 };
+                opts = { preset: 'relaxed', elbowSpread: 0.52, minChordRatio: 0.46, deskClearance: 0.025, hl: 0.024 };
                 break;
               }
             }
 
-            const blended = state.move === 'relaxed'
-              ? state.startPos.clone().lerp(target, quintic(u))
-              : state.startPos.clone().lerp(target, kIn);
+            const kB = state.move === 'relaxed' ? quintic(u) : kIn;
+            const blended = state.startPos.clone().lerp(target, kB);
+            // Anatomical outward arc when swinging vertically past shoulder height (eliminates mid-transition acute elbow fold!)
+            const dySpan = Math.abs(target.y - state.startPos.y);
+            if (dySpan > 0.24 && kB > 0.01 && kB < 0.99) {
+              const arcOut = bodyLocalToWorld(world, rig, 0.22 * sgn, 0, 0.22).sub(bodyLocalToWorld(world, rig, 0, 0, 0));
+              blended.addScaledVector(arcOut, Math.sin(Math.PI * kB) * clamp(dySpan / 0.45, 0.4, 1.15));
+            }
             setSafeHandTarget(world, rig, P, side, blended, opts);
           },
         },
@@ -884,7 +912,7 @@ export function registerParallelChannelSkills(registry) {
                 const stepOsc = (u > 0.16 && u < 0.52) ? Math.sin(((u - 0.16) / 0.36) * Math.PI * 2) : 0;
                 setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
                   surgeZ: -0.08 * spinK,
-                  bobY: -0.265 * squatK,
+                  bobY: -0.405 * squatK,
                   yawOffset: mix(0.14 * (1 - quintic(u)), 2.95, spinK),
                 });
                 legIk.feet.L.solePos.copy(legIk.localToWorld(0.132, Math.max(0, stepOsc) * 0.045, 0, new V3()));
@@ -937,21 +965,21 @@ export function registerParallelChannelSkills(registry) {
                 break;
               }
               case 'mengnan_wide_horse_sway': {
-                // 猛男新宝岛标志性双腿大岔开马步 + 随鼓点左右摆胯顶肚!
+                // 猛男新宝岛标志性双腿大岔开深马步 + 高饱和度左右摆胯与鼓点顶肚!
                 legIk.unlockFoot('L');
                 legIk.unlockFoot('R');
                 const sway = Math.sin(u * Math.PI * 2 * state.cycles);
                 const thrust = Math.pow(Math.sin(u * Math.PI * 2 * state.cycles), 2);
                 setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
-                  swayX: 0.092 * sway * intensity,
-                  surgeZ: 0.048 * thrust,
-                  bobY: -0.088 * kIn - 0.036 * thrust,
-                  yawOffset: -0.10 * sway,
+                  swayX: -0.118 * sway * intensity,
+                  surgeZ: 0.072 * thrust + 0.04 * kIn,
+                  bobY: -0.112 * kIn - 0.045 * thrust,
+                  yawOffset: -0.14 * sway,
                 });
-                legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.10, 0.182, kIn), 0, 0, new V3()));
-                legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.10, -0.182, kIn), 0, 0, new V3()));
-                legIk.feet.L.yaw = state.baseYaw + 0.14;
-                legIk.feet.R.yaw = state.baseYaw - 0.14;
+                legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.10, 0.208, kIn), 0, 0, new V3()));
+                legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.10, -0.208, kIn), 0, 0, new V3()));
+                legIk.feet.L.yaw = state.baseYaw + 0.18;
+                legIk.feet.R.yaw = state.baseYaw - 0.18;
                 break;
               }
               case 'mengnan_tornado_spin_360': {
@@ -1122,30 +1150,31 @@ export function registerParallelChannelSkills(registry) {
               case 'dorm_crouch_curl': {
                 // Video #35..#38: Straightens briefly at #35 then curls forward in shy embarrassment squat #38!
                 const curlW = u > 0.30 ? bell((u - 0.30) / 0.70, 0.68) : 0;
-                P.lean.set(0.04 + 0.22 * curlW, 0, 0);
+                P.lean.set(0.04 + 0.54 * curlW, 0, 0);
                 P.shL.x += 0.10 * curlW;
                 P.shR.x += 0.10 * curlW;
                 break;
               }
               case 'mengnan_belly_wave_thrust': {
-                // C位猛男灵魂鼓点甩肚皮: rhythmic backward chest snap / forward belly wave thrust!
+                // C位猛男灵魂鼓点甩肚皮: pronounced S-wave chest-back/belly-forward whip + rhythmic shoulder bounce!
                 const ph = u * Math.PI * 2 * state.cycles;
                 const thrust = Math.sin(ph);
-                P.lean.set(-0.135 * Math.abs(thrust) * intensity, 0.08 * thrust, -0.09 * thrust);
-                P.shL.y += 0.07 * Math.max(0, thrust);
-                P.shR.y += 0.07 * Math.max(0, -thrust);
+                const wave = Math.cos(ph * 2);
+                P.lean.set((-0.185 * Math.abs(thrust) + 0.06 * wave) * intensity, 0.12 * thrust, -0.13 * thrust);
+                P.shL.x += 0.09 * Math.abs(thrust);
+                P.shR.x += 0.09 * Math.abs(thrust);
                 break;
               }
               case 'mengnan_wind_sway_torso': {
-                // 仙人指路 / 狒狒挠头「随风摇摆」: deep side-to-side lateral wind-blown torso sway!
+                // 仙人指路 / 狒狒挠头「随风摇摆」: wide, unmistakable wind-blown side-to-side torso sway!
                 const sway = Math.sin(u * Math.PI * 2 * state.cycles);
-                P.lean.set(-0.05 * kIn, 0.08 * sway, -0.185 * sway * intensity);
+                P.lean.set(-0.06 * kIn, 0.12 * sway, -0.235 * sway * intensity);
                 break;
               }
               case 'mengnan_qinwang_sweep_twist': {
-                // 秦王扫六合: powerful horizontal torso rotation driving wide AOE arm sweeps!
+                // 秦王扫六合: commanding horizontal torso twist driving massive 72cm AOE sweeps!
                 const sweep = Math.sin(u * Math.PI * 2 * state.cycles);
-                P.lean.set(0.06 * kIn, 0.23 * sweep * intensity, -0.07 * sweep);
+                P.lean.set(0.08 * kIn, 0.30 * sweep * intensity, -0.10 * sweep);
                 break;
               }
               case 'zombie_hunch': {

@@ -76,6 +76,7 @@ export const HAND_GESTURE_PRESETS = {
   open_palm:    { grip: 'flat',    fingers: [0.02, 0.02, 0.02, 0.03, 0.04] },
   splay_wide:   { grip: 'splay',   fingers: [-0.04, -0.05, -0.04, -0.03, -0.02] },
   fist:         { grip: 'fist',    fingers: [0.05, 0.04, 0.04, 0.04, 0.04] },
+  soft_fist:    { grip: 'fist',    fingers: [-0.04, -0.05, -0.04, -0.03, -0.03] },
   martial_palm: { grip: 'flat',    fingers: [0.42, -0.02, -0.02, -0.01, 0.02] }, // 柳叶掌：四指并拢伸直，拇指内扣
 
   // Stream / Idol gestures
