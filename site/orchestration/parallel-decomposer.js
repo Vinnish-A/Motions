@@ -193,7 +193,7 @@ export function compileParallelBreakdownPlan(decompSpec, {
         {
           id: 'B_settle_neutral',
           label: '收势归位',
-          duration: 0.38,
+          duration: 0.52,
           channels: {
             lower_body: leaveChair ? 'neutral_stand' : 'seated_keep',
             torso_core: 'neutral_torso',
