@@ -108,8 +108,9 @@ export class JointConstraintController {
       clavicleMaxElevDeg: 7.6,   // <= 8.0° non-shrug clavicle elevation gate
       elbowMinFlexDeg: 5.5,      // >= 5.0° prevents 0-deg snap / hyper-extension
       elbowMaxFlexDeg: 124.0,    // <= 125° general/dance/desk (interior >= 55°); 133° when allowNearFaceFlex (interior >= 46°)
+      forearmMaxTwistDeg: 4.5,   // <= 8.0° pure 1-DOF elbow hinge (VRMC_node_constraint rolls sleeve/forearm from hand!)
       wristMaxSwingDeg: 37.5,    // <= 38° daily/cute/seated; 49° when allowFloorWrist (<= 50°)
-      wristMaxTwistDeg: 44.0,    // <= 45° (remaining twist shared into forearm pronation/supination)
+      wristMaxTwistDeg: 44.7,    // <= 45° ([-0.78, +0.78] rad; humerus absorbs up to ±24° & J_Roll_LowerArm gets <= ±22.4°)
       kneeMinFlexDeg: 3.0,
       kneeMaxFlexDeg: 129.0,     // <= 130° standing/dance (interior >= 50°)
       ankleMaxSwingDeg: 46.0,
@@ -131,6 +132,8 @@ export class JointConstraintController {
       shoulderR: { elevationDeg: 0, azimuthDeg: 0, lateralAbductionDeg: 22, coronalAbductionDeg: 22, clavicleElevDeg: 0, twistDeg: 0, dirWorld: [0, -1, 0], clamped: false },
       elbowL: { flexDeg: 0, interiorDeg: 180, poleDirWorld: [0, 0, -1], clamped: false },
       elbowR: { flexDeg: 0, interiorDeg: 180, poleDirWorld: [0, 0, -1], clamped: false },
+      forearmL: { twistDeg: 0, clamped: false },
+      forearmR: { twistDeg: 0, clamped: false },
       wristL: { swingDeg: 0, twistDeg: 0, forwardDirWorld: [0, -1, 0], clamped: false },
       wristR: { swingDeg: 0, twistDeg: 0, forwardDirWorld: [0, -1, 0], clamped: false },
       kneeL: { flexDeg: 0, interiorDeg: 180, clamped: false },
@@ -442,13 +445,28 @@ export class JointConstraintController {
         const hingeAxis = curSwingAxis.lengthSq() > 1e-8 ? curSwingAxis.normalize() : bendAxis;
         lower.quaternion
           .setFromAxisAngle(hingeAxis, targetFlex)
-          .multiply(new Q().setFromAxisAngle(restAxis, clamp(twistRad, -2.50, 2.50)))
+          .multiply(new Q().setFromAxisAngle(restAxis, clamp(twistRad, -0.06, 0.06)))
           .normalize();
         lower.updateWorldMatrix(false, true);
         flexDeg = targetFlex * RAD2DEG;
         elbowClamped = true;
         anyModified = true;
         clampsNow.push(`elbow.${side}`);
+      }
+
+      // 1B.2. Pure 1-DOF Forearm Hinge Guard (|axial X-twist| <= 0.08 rad / 4.58° <= 8° gate)
+      let forearmClamped = false;
+      const maxFaTwistRad = clamp((cfg.forearmMaxTwistDeg ?? 4.5) * DEG2RAD, 0.0, 0.08);
+      const faPre = decomposeSwingTwist(lower.quaternion, restAxis);
+      if (this.enabled && Math.abs(faPre.twistRad) > maxFaTwistRad + 1e-4) {
+        lower.quaternion
+          .copy(faPre.swing)
+          .multiply(new Q().setFromAxisAngle(restAxis, clamp(faPre.twistRad, -maxFaTwistRad, maxFaTwistRad)))
+          .normalize();
+        lower.updateWorldMatrix(false, true);
+        forearmClamped = true;
+        anyModified = true;
+        clampsNow.push(`forearmTwist.${side}`);
       }
 
       // 1C. Wrist Swing-Twist ROM (<= 38° daily/cute/seated, <= 50° floor/extreme dance, |twist| <= 45°)
@@ -458,7 +476,7 @@ export class JointConstraintController {
         ? explicitWristSwing
         : (allowFloor ? 45.2 : (cfg.wristMaxSwingDeg ?? 37.5));
       const maxWrSwingRad = clamp(baseWrSwing * Math.min(1.01, scale), 15, allowFloor ? 49.5 : 49.5) * DEG2RAD;
-      const maxWrTwistRad = clamp((cfg.wristMaxTwistDeg ?? 44.0) * Math.min(1.01, scale), 15, 44.5) * DEG2RAD;
+      const maxWrTwistRad = clamp((cfg.wristMaxTwistDeg ?? 44.7) * Math.min(1.01, scale), 15, 44.8) * DEG2RAD;
       const wrRes = clampQuaternionSwingTwist(
         hand.quaternion,
         restAxis,
@@ -478,6 +496,7 @@ export class JointConstraintController {
       this._tmpClampFlags[side] = {
         shoulderClamped,
         elbowClamped,
+        forearmClamped,
         wristClamped: wrRes.clamped,
         clavicleBone: clav,
       };
@@ -563,14 +582,19 @@ export class JointConstraintController {
     if (this.enabled) {
       let postAdjusted = false;
       const fId = world?.fixtureId || '';
-      const hasSolidDesk = fId !== 'basketball_court' && fId !== 'boxing_gym';
-      const deskTop = hasSolidDesk
-        ? (world?.perf?.env?.cfg?.desk?.top ?? rig?.cfg?.desk?.top ?? null)
+      const hasSolidDesk = fId === 'desk_stream' || Boolean(world?.staticObstacles?.some?.((o) => o.id === 'desk_01'));
+      const deskObj = hasSolidDesk
+        ? (world?.furniture?.desk ?? world?.perf?.env?.cfg?.desk ?? rig?.cfg?.desk ?? null)
         : null;
+      const deskTop = deskObj?.top ?? null;
+      const deskHalfW = deskObj ? ((deskObj.width || 2.4) * 0.5 + 0.01) : 0.56;
+      const deskFrontZ = deskObj ? ((deskObj.front ?? 0.75) + 0.01) : 0.71;
+      const deskRearZ = deskObj ? (((deskObj.front ?? 0.75) - (deskObj.depth ?? 0.72)) - 0.01) : 0.07;
 
       for (const side of ['L', 'R']) {
         const pre = side === 'L' ? 'left' : 'right';
         const sgn = side === 'L' ? 1 : -1;
+        const restAxis = new V3(sgn, 0, 0);
         const cfg = this.effectiveConfig(side);
         const upper = rig.nb(pre + 'UpperArm');
         const lower = rig.nb(pre + 'LowerArm');
@@ -604,21 +628,38 @@ export class JointConstraintController {
           }
         }
 
-        // (B) Solid-desk surface clearance (rigidly pitches upperArm around shoulder so elbow/wrist angles stay unchanged)
+        // (A.2) Post-damper & post-elbow-cap pure 1-DOF forearm hinge twist guard (|axial X-twist| <= 0.08 rad / 4.58°)
+        const faPost = decomposeSwingTwist(lower.quaternion, restAxis);
+        if (Math.abs(faPost.twistRad) > 0.08) {
+          lower.quaternion
+            .copy(faPost.swing)
+            .multiply(new Q().setFromAxisAngle(restAxis, clamp(faPost.twistRad, -0.08, 0.08)))
+            .normalize();
+          lower.updateWorldMatrix(false, true);
+          if (this._prevQuats.has(pre + 'LowerArm')) {
+            this._prevQuats.get(pre + 'LowerArm').copy(lower.quaternion);
+          }
+          if (this._tmpClampFlags?.[side]) this._tmpClampFlags[side].forearmClamped = true;
+          postAdjusted = true;
+        }
+
+        // (B) Solid-desk surface clearance with 18cm smooth perimeter approach ramp
+        //     Lifts grazing hands progressively BEFORE crossing desk edges so rate-damper never lags!
         if (deskTop != null) {
           const pShD = upper.getWorldPosition(new V3());
           const pWrD = hand.getWorldPosition(new V3());
-          if (
-            Math.abs(pWrD.x) < 0.555 &&
-            pWrD.z > 0.08 &&
-            pWrD.z < 0.708 &&
-            pWrD.y < deskTop - 0.004 &&
-            pWrD.y > deskTop - 0.24
-          ) {
+          const rampM = 0.24;
+          const wx = clamp((deskHalfW + rampM - Math.abs(pWrD.x)) / rampM, 0, 1);
+          const wzRear = clamp((pWrD.z - (deskRearZ - rampM)) / rampM, 0, 1);
+          const wzFront = clamp(((deskFrontZ + rampM) - pWrD.z) / rampM, 0, 1);
+          const wPerim = wx * wzRear * wzFront;
+          if (!rig._contactLockedArm?.[side] && wPerim > 0.001 && pWrD.y < deskTop + 0.024 && pWrD.y > deskTop - 0.34) {
+            const smoothW = wPerim * wPerim * (3 - 2 * wPerim);
+            const clearY = deskTop + 0.026;
+            const targetY = pWrD.y + (clearY - pWrD.y) * smoothW;
             const vArm = pWrD.clone().sub(pShD);
             const rLen = vArm.length();
-            if (rLen > 0.10) {
-              const targetY = deskTop + 0.004;
+            if (rLen > 0.10 && targetY > pWrD.y + 1e-4) {
               const dyNew = clamp(targetY - pShD.y, -rLen * 0.98, rLen * 0.98);
               const horizCur = Math.hypot(vArm.x, vArm.z);
               const horizNew = Math.sqrt(Math.max(0, rLen * rLen - dyNew * dyNew));
@@ -710,6 +751,7 @@ export class JointConstraintController {
         if (apexVec.lengthSq() > 1e-6) poleDirWorld = apexVec.normalize();
       }
 
+      const faDecomp = decomposeSwingTwist(lower.quaternion, restAxis);
       const wrDecomp = decomposeSwingTwist(hand.quaternion, restAxis);
       const handFwdWorld = restAxis.clone().applyQuaternion(hand.getWorldQuaternion(new Q())).normalize();
       const flags = this._tmpClampFlags?.[side] || {};
@@ -729,6 +771,10 @@ export class JointConstraintController {
         interiorDeg: Number((180 - flexDeg).toFixed(1)),
         poleDirWorld: poleDirWorld.toArray().map((v) => Number(v.toFixed(3))),
         clamped: Boolean(flags.elbowClamped),
+      };
+      this.telemetry[`forearm${side}`] = {
+        twistDeg: Number((faDecomp.twistRad * RAD2DEG).toFixed(2)),
+        clamped: Boolean(flags.forearmClamped),
       };
       this.telemetry[`wrist${side}`] = {
         swingDeg: Number((wrDecomp.swingRad * RAD2DEG).toFixed(1)),

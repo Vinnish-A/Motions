@@ -229,6 +229,21 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
       if (!horrorController) return false;
       return horrorController.setBlackout(on);
     },
+    triggerDeskBump: (intensity = 1.0) => {
+      legacyRoomGroup.userData?.triggerDeskBump?.(intensity);
+      rig?._sharedPenHolderProp?.triggerDeskBump?.(intensity);
+    },
+    setChairOffset: (dx = 0, dy = 0, dz = 0, yaw = 0) => {
+      legacyRoomGroup.userData?.setChairOffset?.(dx, dy, dz, yaw);
+    },
+    resetChairAndDesk: () => {
+      legacyRoomGroup.userData?.resetDeskShake?.();
+      legacyRoomGroup.userData?.resetChairOffset?.();
+      rig?._sharedPenHolderProp?.resetDeskShake?.();
+      const nb = cfg.notebook;
+      legacyPaperGroup.position.set(nb.x, nb.top, nb.z);
+      legacyPaperGroup.rotation.set(0, nb.rotY, 0);
+    },
     resetHorror: () => {
       legacyRoomGroup.userData?.setCurtainHorror?.('none', 0.9);
       horrorController?.reset();
@@ -387,17 +402,52 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     return currentModelId;
   }
 
+  let ibCameraDollyApplied = false;
+
   function syncIbBlackoutAndClipPlane() {
     const inRoomFixture = Boolean(world && world.fixtureId !== 'desk_stream');
+
+    // Subtle haunting front-camera Z dolly creep (up to -0.22m synced with Ib crawl/blackout progress,
+    // restoring 100% cleanly to cfg.camera.pos when D09/D10 ends!)
+    if (!inRoomFixture && currentView === 'front') {
+      if (rig?._ibCrawlClipMode) {
+        const creepRaw = rig._ibCameraCreep != null
+          ? Number(rig._ibCameraCreep)
+          : Number(rig._ibBlackoutProgress || 0);
+        const creep = Math.max(0, Math.min(1.45, creepRaw));
+        camera.fov = streamCamera.fov;
+        camera.position.set(
+          cfg.camera.pos[0],
+          cfg.camera.pos[1] - 0.048 * Math.min(1, creep),
+          cfg.camera.pos[2] - 0.22 * creep,
+        );
+        camera.lookAt(
+          cfg.camera.look[0],
+          cfg.camera.look[1] - 0.025 * Math.min(1, creep),
+          cfg.camera.look[2] + 0.08 * Math.min(1, creep),
+        );
+        camera.updateProjectionMatrix();
+        ibCameraDollyApplied = true;
+      } else if (ibCameraDollyApplied) {
+        ibCameraDollyApplied = false;
+        camera.fov = streamCamera.fov;
+        camera.position.set(...cfg.camera.pos);
+        camera.lookAt(...cfg.camera.look);
+        camera.updateProjectionMatrix();
+      }
+    } else {
+      ibCameraDollyApplied = false;
+    }
+
     if (!inRoomFixture && currentView !== 'full_body' && currentView !== 'host_pov') {
       if (rig?._ibCrawlClipMode) {
-        const hipsW = rig.nb('hips')?.getWorldPosition(new THREE.Vector3());
-        if (hipsW && hipsW.z > desk.front + 0.04) {
+        if (rig._overrideStandingPosture) {
+          // Full-body standing locomotion behind the desk in D10: solid 3D walnut desk handles occlusion naturally!
           deskEdge.normal.set(0, 1, 0);
           deskEdge.constant = 2.0;
         } else {
-          deskEdge.normal.set(0, 1, 0);
-          deskEdge.constant = -(desk.top - 0.006);
+          deskEdge.setFromCoplanarPoints(camera.position, leftEdge, rightEdge);
+          if (deskEdge.distanceToPoint(aboveDesk) < 0) deskEdge.negate();
         }
       } else {
         deskEdge.setFromCoplanarPoints(camera.position, leftEdge, rightEdge);
@@ -685,6 +735,17 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     perf.update(dt);
     legacyRoomGroup.userData?.tickCurtainHorror?.(dt);
     legacyRoomGroup.userData?.tickRoomOmens?.(dt);
+    rig?._sharedPenHolderProp?.updateDeskShake?.(dt);
+    const dShake = legacyRoomGroup.userData?.getDeskShakeState?.();
+    if (dShake && (Math.abs(dShake.dz) > 1e-6 || Math.abs(dShake.pitch) > 1e-6)) {
+      const nb = cfg.notebook;
+      legacyPaperGroup.position.set(nb.x, nb.top, nb.z + dShake.dz);
+      legacyPaperGroup.rotation.set(dShake.pitch, nb.rotY, 0);
+    } else if (dShake && !dShake.active) {
+      const nb = cfg.notebook;
+      legacyPaperGroup.position.set(nb.x, nb.top, nb.z);
+      legacyPaperGroup.rotation.set(0, nb.rotY, 0);
+    }
     mogentsBridge?.tick(dt);
     if (world && (world.orchestrationActive || runningPlan)) {
       world.postRigStep(dt);
@@ -697,6 +758,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     }
     ink.update(perf.P.penHeld >= 0.999 && !rig.frozen && currentView !== 'host_pov');
     rig.phoneFlare = Math.max(0, (rig.phoneFlare || 0) - dt * 2);
+    syncIbBlackoutAndClipPlane();
   }
 
   await mountModel(currentModelId);

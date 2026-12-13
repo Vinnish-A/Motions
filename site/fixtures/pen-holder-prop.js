@@ -247,6 +247,7 @@ export class PenHolderProp {
     this.heroCaughtInHand = false;
     this.tiltRad = 0;
     this.slideDist = 0;
+    this.deskShake = { active: false, elapsed: 0, intensity: 1.0, dz: 0, pitch: 0, peakDz: 0 };
 
     this.root = new THREE.Group();
     this.root.name = 'shared_pen_holder_prop';
@@ -354,6 +355,7 @@ export class PenHolderProp {
     this.state = 'upright';
     this.heroOffscreen = false;
     this.heroCaughtInHand = false;
+    if (this.deskShake) this.deskShake.peakDz = 0;
     this.basePos = { x: HOLDER_POS.x, z: HOLDER_POS.z };
     this.placeHolderUpright();
     for (let i = 0; i < this.pens.length; i++) {
@@ -492,9 +494,61 @@ export class PenHolderProp {
     return out.set(0, HOLDER_H * 0.52, 0).applyQuaternion(this.holder.quaternion).add(this.holder.position);
   }
 
+  triggerDeskBump(intensity = 1.0) {
+    this.deskShake.active = true;
+    this.deskShake.elapsed = 0;
+    this.deskShake.intensity = clamp(Number(intensity) || 1.0, 0.1, 2.5);
+    return this.deskShake;
+  }
+
+  updateDeskShake(dt) {
+    const ds = this.deskShake;
+    if (!ds.active) return ds;
+    ds.elapsed += dt;
+    const t = ds.elapsed;
+    const deskTop = this.cfg.desk.top;
+    const pivotZ = this.cfg.desk.front - this.cfg.desk.depth * 0.5;
+    if (t > 0.95) {
+      ds.active = false;
+      ds.dz = 0;
+      ds.pitch = 0;
+      this.root.position.set(0, 0, 0);
+      this.root.rotation.set(0, 0, 0);
+    } else {
+      const wave = Math.exp(-7.0 * t) * Math.sin(t * 88.0) * ds.intensity;
+      const dz = 0.012 * wave;
+      const pitch = 0.008 * wave;
+      ds.dz = dz;
+      ds.pitch = pitch;
+      ds.peakDz = Math.max(ds.peakDz, Math.abs(dz));
+      const c = Math.cos(pitch);
+      const s = Math.sin(pitch);
+      this.root.rotation.set(pitch, 0, 0);
+      this.root.position.set(
+        0,
+        deskTop - (deskTop * c - pivotZ * s),
+        dz + pivotZ - (deskTop * s + pivotZ * c),
+      );
+    }
+    this.root.updateMatrixWorld(true);
+    return ds;
+  }
+
+  resetDeskShake({ clearPeak = false } = {}) {
+    this.deskShake.active = false;
+    this.deskShake.elapsed = 0;
+    this.deskShake.dz = 0;
+    this.deskShake.pitch = 0;
+    if (clearPeak) this.deskShake.peakDz = 0;
+    this.root.position.set(0, 0, 0);
+    this.root.rotation.set(0, 0, 0);
+    this.root.updateMatrixWorld(true);
+  }
+
   snapshot() {
     return {
       state: this.state,
+      deskShakePeakDz: Number((this.deskShake?.peakDz || 0).toFixed(5)),
       heroOffscreen: this.heroOffscreen,
       heroCaughtInHand: this.heroCaughtInHand,
       holderPos: this.holder.position.toArray().map((v) => Number(v.toFixed(4))),

@@ -1309,7 +1309,7 @@ export class Rig {
         : (h.eff && h.eff !== 'wrist')
           ? (this._allowFloorWrist ? 0.80 : 0.59)
           : 0;
-    if (wmax) qT = this._limitWrist(lower, qT, wmax);
+    qT = this._limitWrist(lower, qT, wmax, side === 'L' ? 1 : -1);
     const eff = this._effLocal(side, h.eff, new V3()).applyQuaternion(qT);
     // writing: the fingers make the strokes, the hand glides. The hand follows a smoothed tip (at most 7 mm behind);
     // _updateProps slides the pen in the grip so the tip still lands exactly on the stroke.
@@ -1342,16 +1342,24 @@ export class Rig {
     this._fingers(side, h, dt, H.finger);
   }
 
-  _limitWrist(lower, qT, max) {
+  _limitWrist(lower, qT, max, sgn = 1) {
     const Ql = lower.getWorldQuaternion(new Q());
     const rel = Ql.clone().invert().multiply(qT);
-    const tw = new Q(rel.x, 0, 0, rel.w); if (tw.lengthSq() < 1e-9) tw.set(0, 0, 0, 1); tw.normalize();
-    const sw = rel.clone().multiply(tw.clone().invert());
+    const tw = new Q(rel.x, 0, 0, rel.w);
+    if (tw.lengthSq() < 1e-9) tw.set(0, 0, 0, 1);
+    tw.normalize();
+    if (tw.w < 0) tw.set(-tw.x, -tw.y, -tw.z, -tw.w);
+    const sw = rel.clone().multiply(tw.clone().invert()).normalize();
     if (sw.w < 0) sw.set(-sw.x, -sw.y, -sw.z, -sw.w);
+    const twistRad = 2 * Math.atan2(clamp(tw.x * sgn, -1, 1), tw.w);
+    const twLim = Math.abs(twistRad) > 0.78
+      ? new Q().setFromAxisAngle(new V3(sgn, 0, 0), clamp(twistRad, -0.78, 0.78))
+      : tw;
     const ang = 2 * Math.acos(clamp(sw.w, 0, 1));
-    if (ang <= max) return qT;
-    const lim = new Q().slerpQuaternions(new Q(), sw, max / ang);
-    return Ql.multiply(lim).multiply(tw);
+    const swLim = (max > 0 && ang > max)
+      ? new Q().slerpQuaternions(new Q(), sw, max / ang)
+      : sw;
+    return Ql.multiply(swLim).multiply(twLim).normalize();
   }
 
   _solveArm(side, upper, lower, hand, W, pole, qHand) {
@@ -1366,6 +1374,58 @@ export class Rig {
     const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
     const n = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));
     if (n.lengthSq() < 1e-8) n.set(0, -1, 0); n.normalize();
+
+    const buildHingeBasis = (nVec) => {
+      const uD = dir.clone().multiplyScalar(cosA).add(nVec.clone().multiplyScalar(sinA)).normalize();
+      const Ept = S.clone().add(uD.clone().multiplyScalar(a));
+      const WcPt = S.clone().add(dir.clone().multiplyScalar(d));
+      const lD = WcPt.clone().sub(Ept).normalize();
+      let bnd = lD.clone().sub(uD.clone().multiplyScalar(lD.dot(uD)));
+      if (bnd.lengthSq() < 1e-6) bnd = nVec.clone().negate();
+      bnd.normalize();
+      const exV = uD.clone().multiplyScalar(sgn);
+      const eyV = new V3().crossVectors(bnd, exV).normalize();
+      const ez2V = new V3().crossVectors(exV, eyV);
+      const qU = new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(exV, eyV, ez2V));
+      const lxV = lD.clone().multiplyScalar(sgn);
+      const lzV = new V3().crossVectors(lxV, eyV).normalize();
+      const lyV = new V3().crossVectors(lzV, lxV);
+      const qL = new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(lxV, lyV, lzV));
+      return { E: Ept, Qu: qU, Ql: qL };
+    };
+
+    // Absorb up to ±0.42 rad (~24°) of pronation/supination demand via natural humerus internal/external rotation
+    // before computing Qu & Ql, keeping lowerArm a pure 1-DOF elbow hinge while respecting desk clearance & seated abduction.
+    if (sinA > 0.04) {
+      const { Ql: QlInit } = buildHingeBasis(n);
+      const relInit = QlInit.clone().invert().multiply(qHand);
+      const twInit = new Q(relInit.x, 0, 0, relInit.w);
+      if (twInit.lengthSq() > 1e-10) {
+        twInit.normalize();
+        if (twInit.w < 0) twInit.set(-twInit.x, -twInit.y, -twInit.z, -twInit.w);
+        const twistRadInit = 2 * Math.atan2(clamp(twInit.x * sgn, -1, 1), twInit.w);
+        const humSwivel = clamp(twistRadInit * 0.45, -0.42, 0.42);
+        if (Math.abs(humSwivel) > 1e-4) {
+          const nCand = n.clone().applyAxisAngle(dir, humSwivel).normalize();
+          let deskClearOk = true;
+          if (this._seatedDeskGuard && this.cfg?.desk) {
+            const dsk = this.cfg.desk;
+            const eCand = S.clone().add(
+              dir.clone().multiplyScalar(cosA).add(nCand.clone().multiplyScalar(sinA)).normalize().multiplyScalar(a),
+            );
+            if (
+              Math.abs(eCand.x - dsk.x) < 0.56 &&
+              eCand.z > (dsk.front - dsk.depth) + 0.02 &&
+              eCand.z < dsk.front &&
+              eCand.y < dsk.top + 0.015
+            ) {
+              deskClearOk = false;
+            }
+          }
+          if (deskClearOk) n.copy(nCand);
+        }
+      }
+    }
 
     // Wrist-invariant seated desk & near-face/cup upper-arm lateral abduction corridor (prevents >43° chicken-wing flare!)
     if (this._seatedDeskGuard && !this._allowWideSeatedArm && sinA > 0.04) {
@@ -1420,7 +1480,7 @@ export class Rig {
               else if (ok2) chosen = r2;
               else chosen = uy1 <= uy2 ? r1 : r2;
             }
-            if (lowDeskZone) chosen = clamp(chosen, -1.35, 1.35);
+            if (lowDeskZone) chosen = clamp(chosen, -1.78, 1.78);
             if (Math.abs(chosen) > 1e-5) {
               n.applyAxisAngle(dir, chosen).normalize();
             }
@@ -1429,41 +1489,58 @@ export class Rig {
       }
     }
 
-    const uDir = dir.clone().multiplyScalar(cosA).add(n.clone().multiplyScalar(sinA)).normalize();
-    const E = S.clone().add(uDir.clone().multiplyScalar(a));
-    const Wc = S.clone().add(dir.clone().multiplyScalar(d));
-    const lDir = Wc.clone().sub(E).normalize();
-    let bend = lDir.clone().sub(uDir.clone().multiplyScalar(lDir.dot(uDir)));
-    if (bend.lengthSq() < 1e-6) bend = n.clone().negate(); bend.normalize();
-    // upper arm world basis: X -> sgn*uDir, Z -> bend
-    const ex = uDir.clone().multiplyScalar(sgn), ez = bend, ey = new V3().crossVectors(ez, ex).normalize();
-    const ez2 = new V3().crossVectors(ex, ey);
-    const Qu = new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(ex, ey, ez2));
-    const lx = lDir.clone().multiplyScalar(sgn), lz = new V3().crossVectors(lx, ey).normalize();
-    const ly = new V3().crossVectors(lz, lx);
-    const Ql = new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(lx, ly, lz));
+    // Pure 1-DOF elbow hinge (`Ql` shares exact `ey` hinge axis with `Qu`, 0.0 rad axial X-twist on lowerArm!).
+    // VRMC_node_constraint (`J_Roll_LowerArm` weight=0.5, `J_Roll_Hand` weight=1.0) distributes forearm roll
+    // automatically from `hand`, so clamping local hand X-twist to [-0.78, +0.78] rad (±44.7°) eliminates
+    // sleeve clipping and candy-wrapper deformation completely.
+    const { E, Qu, Ql } = buildHingeBasis(n);
 
-    // Distribute ~72% of axial wrist pronation/supination twist onto forearm (`lowerArm`) so |wristTwistDeg| <= 41.5° (<= 45° gate)
-    const rel0 = Ql.clone().invert().multiply(qHand);
-    const twQ = new Q(rel0.x, 0, 0, rel0.w);
+    let qHandLocal = Ql.clone().invert().multiply(qHand).normalize();
+    const twQ = new Q(qHandLocal.x, 0, 0, qHandLocal.w);
     if (twQ.lengthSq() > 1e-10) {
       twQ.normalize();
       if (twQ.w < 0) twQ.set(-twQ.x, -twQ.y, -twQ.z, -twQ.w);
+      const swQ = qHandLocal.clone().multiply(twQ.clone().invert()).normalize();
+      if (swQ.w < 0) swQ.set(-swQ.x, -swQ.y, -swQ.z, -swQ.w);
       const twistRad = 2 * Math.atan2(clamp(twQ.x * sgn, -1, 1), twQ.w);
-      let foreTwist = clamp(twistRad * 0.74, -2.45, 2.45);
-      const rem = twistRad - foreTwist;
-      if (Math.abs(rem) > 0.70) {
-        foreTwist = clamp(twistRad - clamp(rem, -0.70, 0.70), -2.50, 2.50);
-      }
-      if (Math.abs(foreTwist) > 1e-5) {
-        Ql.multiply(new Q().setFromAxisAngle(new V3(sgn, 0, 0), foreTwist));
+      if (Math.abs(twistRad) > 0.78) {
+        const clampedTwQ = new Q().setFromAxisAngle(new V3(sgn, 0, 0), clamp(twistRad, -0.78, 0.78));
+        qHandLocal = swQ.multiply(clampedTwQ).normalize();
       }
     }
 
     const parentQ = upper.parent.getWorldQuaternion(new Q());
-    upper.quaternion.copy(parentQ.invert().multiply(Qu));
-    lower.quaternion.copy(Qu.clone().invert().multiply(Ql));
-    hand.quaternion.copy(Ql.clone().invert().multiply(qHand));
+    const qUpLocal = parentQ.invert().multiply(Qu).normalize();
+    const qLoLocal = Qu.clone().invert().multiply(Ql).normalize();
+    const qHaLocal = qHandLocal;
+
+    // 60Hz angular-rate damper (<= 0.24 rad/frame) on upper, lower, and hand quaternions to prevent pole-flip snaps
+    this._armRateState = this._armRateState || { epoch: -1, L: null, R: null };
+    const snapEpoch = this._snapEpoch || 0;
+    if (this._inSnapAll || snapEpoch !== this._armRateState.epoch) {
+      this._armRateState.L = null;
+      this._armRateState.R = null;
+      this._armRateState.epoch = snapEpoch;
+    }
+    const dampQuat = (prevQ, nextQ, maxStep = 0.236) => {
+      if (!prevQ || this._inSnapAll || this._allowGlitchSnap || this._contactLockedArm?.[side]) return nextQ;
+      if (prevQ.dot(nextQ) < 0) nextQ.set(-nextQ.x, -nextQ.y, -nextQ.z, -nextQ.w);
+      const ang = 2 * Math.acos(clamp(Math.abs(prevQ.dot(nextQ)), 0, 1));
+      if (ang > maxStep) return prevQ.clone().slerp(nextQ, maxStep / ang).normalize();
+      return nextQ;
+    };
+    const prevArm = this._armRateState[side];
+    upper.quaternion.copy(dampQuat(prevArm?.u, qUpLocal));
+    lower.quaternion.copy(dampQuat(prevArm?.l, qLoLocal));
+    hand.quaternion.copy(dampQuat(prevArm?.h, qHaLocal));
+    if (!this._inSnapAll) {
+      this._armRateState[side] = {
+        u: upper.quaternion.clone(),
+        l: lower.quaternion.clone(),
+        h: hand.quaternion.clone(),
+      };
+    }
+
     upper.updateMatrixWorld(true);
     this._elbow = this._elbow || {}; this._elbow[side] = E;
   }

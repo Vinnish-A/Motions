@@ -43,7 +43,11 @@ const BRANCH_MORPHS = [
   'Fcl_MTH_A',
 ];
 
-export function clearBranchAndIbState(rig, env = null, { keepIbDarkness = false, stayOffscreen = false } = {}) {
+export function clearBranchAndIbState(
+  rig,
+  env = null,
+  { keepIbDarkness = false, stayOffscreen = false, keepCameraCreep = false } = {},
+) {
   for (const m of BRANCH_MORPHS) rig.setMorph(m, 0);
   rig.eyeOv = null;
   rig.mouthShapes = null;
@@ -57,15 +61,22 @@ export function clearBranchAndIbState(rig, env = null, { keepIbDarkness = false,
   rig._tempWristCapDeg = null;
   if (!stayOffscreen) {
     rig._overrideStandingPosture = false;
-    rig._ibCrawlClipMode = false;
-    // Restore seated thigh rest adduction if D10 animated walking legs
+    if (!keepCameraCreep) {
+      rig._ibCrawlClipMode = false;
+      rig._ibCameraCreep = null;
+    }
+    // Restore seated thigh rest adduction if D09/D10 animated legs
     rig.nb('leftUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0, -0.035, -0.068, 'YXZ'));
     rig.nb('rightUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0, 0.035, 0.068, 'YXZ'));
     rig.nb('leftLowerLeg')?.quaternion.identity();
     rig.nb('rightLowerLeg')?.quaternion.identity();
+    rig.nb('leftFoot')?.quaternion.identity();
+    rig.nb('rightFoot')?.quaternion.identity();
   }
   if (!keepIbDarkness) {
     rig._ibBlackoutProgress = 0;
+    rig._ibCameraCreep = null;
+    rig._ibCrawlClipMode = false;
     rig._ibHardBlackout = false;
     env?.setBlackout?.(false);
     env?.setLampOmen?.('normal');
@@ -95,22 +106,34 @@ function estimateMovedLandmarks(rig, P) {
   const hipW = hipBase.clone().add(P.hip);
   const pitch = P.lean.x;
   const yaw = P.lean.y;
+  const roll = P.lean.z || 0;
   const cy = Math.cos(yaw);
   const sy = Math.sin(yaw);
-  const fwdZ = Math.sin(pitch) * 0.38;
-  const upY = Math.cos(pitch) * 0.38;
+  const fwdZ = Math.sin(pitch) * 0.37;
+  const upY = Math.cos(pitch) * 0.37;
+  const latRollX = -Math.sin(roll) * 0.18;
   const chestW = new V3(
-    hipW.x + fwdZ * sy,
-    hipW.y + upY * 0.76,
-    hipW.z + fwdZ * cy,
+    hipW.x + fwdZ * sy + latRollX * 0.65 * cy,
+    hipW.y + upY * 0.74,
+    hipW.z + fwdZ * cy - latRollX * 0.65 * sy,
   );
   const shCenter = new V3(
-    hipW.x + fwdZ * sy,
-    hipW.y + upY + 0.035,
-    hipW.z + fwdZ * cy,
+    hipW.x + fwdZ * sy + latRollX * cy,
+    hipW.y + upY + 0.032,
+    hipW.z + fwdZ * cy - latRollX * sy,
   );
-  const shL = new V3(shCenter.x + 0.108 * cy, shCenter.y, shCenter.z - 0.108 * sy);
-  const shR = new V3(shCenter.x - 0.108 * cy, shCenter.y, shCenter.z + 0.108 * sy);
+  const protL = (P.shL?.y || 0) * 0.10;
+  const protR = (P.shR?.y || 0) * 0.10;
+  const shL = new V3(
+    shCenter.x + 0.108 * cy + protL * sy,
+    shCenter.y,
+    shCenter.z - 0.108 * sy + protL * cy,
+  );
+  const shR = new V3(
+    shCenter.x - 0.108 * cy + protR * sy,
+    shCenter.y,
+    shCenter.z + 0.108 * sy + protR * cy,
+  );
   const headW = new V3(
     shCenter.x + Math.sin(pitch) * 0.10 * sy,
     shCenter.y + 0.075,
@@ -120,9 +143,9 @@ function estimateMovedLandmarks(rig, P) {
 }
 
 function guardCrawlWristTarget(rig, P, cfg, side, rawTarget, {
-  minChordRatio = 0.565, // 0.565 -> interior elbow >= 68° (>= 65° spec!)
-  maxChordRatio = 0.955,
-  minDeskClear = 0.020,
+  minChordRatio = 0.575, // 0.575 -> interior elbow >= 70° (>= 65° spec!)
+  maxChordRatio = 0.938,
+  minDeskClear = 0.022,
   minHeadClear = 0.115,
   minChestClear = 0.102,
 } = {}) {
@@ -133,7 +156,8 @@ function guardCrawlWristTarget(rig, P, cfg, side, rawTarget, {
   const pos = rawTarget.clone();
 
   const desk = cfg.desk;
-  if (Math.abs(pos.x - desk.x) < 0.58 && pos.z > 0.08 && pos.z < desk.front + 0.01) {
+  const rear = desk.front - desk.depth;
+  if (Math.abs(pos.x - desk.x) < desk.width * 0.5 && pos.z > rear - 0.01 && pos.z < desk.front + 0.02) {
     pos.y = Math.max(pos.y, desk.top + minDeskClear);
   }
 
@@ -162,7 +186,7 @@ function guardCrawlWristTarget(rig, P, cfg, side, rawTarget, {
     pos.copy(sh).addScaledVector(chord, maxD);
   }
 
-  if (Math.abs(pos.x - desk.x) < 0.58 && pos.z > 0.08 && pos.z < desk.front + 0.01) {
+  if (Math.abs(pos.x - desk.x) < desk.width * 0.5 && pos.z > rear - 0.01 && pos.z < desk.front + 0.02) {
     pos.y = Math.max(pos.y, desk.top + minDeskClear);
   }
   return pos;
@@ -183,7 +207,7 @@ export const tauntLonelyChuckle = {
   pen: 'any',
   dur: () => 3.6,
   init(c) {
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
   run(c) {
     const { P, rig, t, dur } = c;
@@ -260,7 +284,7 @@ export const tauntLonelyChuckle = {
   },
   end(c) {
     c.P.R.fingers = null;
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
 };
 
@@ -280,7 +304,7 @@ export const smirkFreezeIrisLock = {
   interruptible: false,
   dur: () => 2.8,
   init(c) {
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
   run(c) {
     const { P, rig, t, dur } = c;
@@ -328,7 +352,7 @@ export const smirkFreezeIrisLock = {
     c.emit(0.46, 'motionCue', { phase: 'smirk_zeroed_3frame', irisLocked: true });
   },
   end(c) {
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
 };
 
@@ -348,7 +372,7 @@ export const patronizingRetrievePen = {
   interruptible: false,
   dur: () => 3.8,
   init(c) {
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
     const prop = ensurePenHolderProp(c.rig, c.cfg);
     if (prop.state !== 'upright') {
       prop.resetUpright();
@@ -408,7 +432,8 @@ export const patronizingRetrievePen = {
     const restL = c.nbPt(0.105, -0.085, 0.030);
 
     const turnW = c.env4(1.90, 2.35, 3.05, 3.55, quintic, quintic);
-    P.hip.set(0.035 * turnW, 0, 0.040 * turnW);
+    P.hip.set(0.035 * turnW, 0.030 * turnW, -0.012 * turnW);
+    P.lean.x += 0.12 * turnW;
     P.lean.y += 0.26 * turnW;
     P.shR.y += 0.14 * turnW;
 
@@ -495,7 +520,7 @@ export const patronizingRetrievePen = {
   end(c) {
     const prop = c.rig._sharedPenHolderProp;
     if (prop) prop.resetUpright();
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
 };
 
@@ -513,7 +538,7 @@ export const qboxCasualBrushOff = {
   pen: 'any',
   dur: () => 2.7,
   init(c) {
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
   run(c) {
     const { P, rig, t, dur } = c;
@@ -570,7 +595,7 @@ export const qboxCasualBrushOff = {
     c.emit(1.15, 'motionCue', { phase: 'qbox_casual_brush_off' });
   },
   end(c) {
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
 };
 
@@ -589,7 +614,7 @@ export const qboxBoundaryLeanBite = {
   interruptible: false,
   dur: () => 3.5,
   init(c) {
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
   run(c) {
     const { P, rig, cfg, t, dur } = c;
@@ -602,8 +627,9 @@ export const qboxBoundaryLeanBite = {
     P.still = 0.92 * envW;
     rig.unc.noBreath = envW > 0.5;
 
-    P.lean.x += 0.24 * envW;
-    P.hip.z += 0.045 * envW;
+    P.lean.x += 0.35 * envW;
+    P.hip.y += 0.028 * envW;
+    P.hip.z -= 0.010 * envW;
     P.head.z -= 0.175 * envW; // Exact -10.0° cold examining head tilt
     P.gaze.copy(c.look('camera'));
     P.headFollow = 0.90;
@@ -641,7 +667,7 @@ export const qboxBoundaryLeanBite = {
     c.emit(0.76, 'motionCue', { phase: 'qbox_boundary_lean_bite' });
   },
   end(c) {
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
 };
 
@@ -660,7 +686,7 @@ export const vodDmInterceptErase = {
   interruptible: false,
   dur: () => 2.9,
   init(c) {
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
   run(c) {
     const { P, rig, cfg, t, dur } = c;
@@ -716,7 +742,7 @@ export const vodDmInterceptErase = {
   },
   end(c) {
     c.P.L.fingers = null;
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
 };
 
@@ -734,7 +760,7 @@ export const softCallOutRegular = {
   pen: 'any',
   dur: () => 3.2,
   init(c) {
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
   run(c) {
     const { P, rig, t, dur } = c;
@@ -783,7 +809,7 @@ export const softCallOutRegular = {
     c.emit(1.80, 'motionCue', { phase: 'soft_call_out_smile' });
   },
   end(c) {
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
 };
 
@@ -805,7 +831,7 @@ export const tablemateEvasion3Tier = {
   interruptible: false,
   dur: (_r, opts) => (opts?.tier ? 2.6 : 4.8),
   init(c) {
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
   run(c) {
     const { P, rig, cfg, t, dur, opts } = c;
@@ -857,8 +883,9 @@ export const tablemateEvasion3Tier = {
     P.gaze.copy(c.look('camera'));
     P.headFollow = 0.88;
     P.head.z += 0.16 * w1 + 0.06 * w2;
-    P.lean.x += 0.08 * w1 + 0.28 * w2 + 0.04 * w3;
-    P.hip.z += 0.09 * w2 + 0.03 * w3;
+    P.lean.x += 0.08 * w1 + 0.44 * w2 + 0.08 * w3;
+    P.hip.y += 0.055 * w2 + 0.025 * w3;
+    P.hip.z -= 0.012 * Math.max(w2, w3);
 
     // Left forearm/hand rests forward across desk in Tier 2 & Tier 3
     P.L.pos.lerpVectors(fromL, crossL, w2);
@@ -888,22 +915,28 @@ export const tablemateEvasion3Tier = {
     P.R.hl = w3 > 0.3 ? 0.042 : 0.06;
   },
   end(c) {
-    clearBranchAndIbState(c.rig, c.env);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
   },
 };
 
 // =============================================================================
 // D09: `ib_blackout_crawl_demand_pen` (FLAGSHIP THEATRICAL FOURTH-WALL SET-PIECE!)
-// Plunges the room into 《Ib》 abyssal darkness with cold under-chin/glass rim light;
-// Momo crawls hand-over-hand across the desk right up to the virtual screen glass,
-// hooks her left fingers on the bottom bezel edge, and extends her cupped right palm
-// past the glass demanding the dropped yellow pen!
-//   - Interior elbow angle ALWAYS >= 66° (>= 65° spec!)
-//   - Wrist swing <= 38°..45° (with `rig._allowFloorWrist = true`)
+// Plunges the room into 《Ib》 abyssal darkness with cold under-chin/glass rim light.
+// Physical Anti-Penetration Architecture:
+//   - Lower body (`hips`, `thighs`, `knees`, `shins`, `spine`) stays physically BEHIND
+//     the desk's rear edge (`rear = 0.03m`: `P.hip.z` in `[-0.08, -0.025]`, `P.hip.y -> +0.13m`),
+//     with ZERO desk solid AABB penetration frames!
+//   - Upper body performs fluid hand-over-hand crawling weight transfer OVER `desk.top = 1.00m`:
+//     1) Left palm plants on desk `(0.16, deskTop + 0.028, 0.34)`, shoulders shift left loading weight;
+//     2) Spine & chest hinge deeply over desk (`P.lean.x -> 0.56 rad`, `chest.y >= 1.16m`), left hand
+//        advances to hook front desk/frame edge `(0.18, deskTop + 0.035, 0.71)` while right palm presses
+//        flat on virtual glass `(-0.08, 1.24, 0.68)`, slides slowly down with breath-condensation drag,
+//        and turns palm-up `(-0.05, 1.13, 0.69)` with beckoning Finger Cascade demanding the dropped pen!
+//   - Syncs `rig._ibCameraCreep` (`0 -> 1.0`, `-0.22m` Z dolly creep on `front` stream camera).
 // =============================================================================
 export const ibBlackoutCrawlDemandPen = {
   name: 'ib_blackout_crawl_demand_pen',
-  zh: '《Ib》黑屏破框迫近：灯光骤沉深黑，从屏幕深处手撑桌面一点点爬近玻璃伸手索笔',
+  zh: '《Ib》黑屏破框迫近：灯光骤沉深黑，从桌后撑起身体手递手俯跨桌面贴近玻璃伸掌索笔',
   group: 'director',
   layer: 'body',
   hands: 'both',
@@ -911,11 +944,12 @@ export const ibBlackoutCrawlDemandPen = {
   interruptible: false,
   dur: () => 5.2,
   init(c) {
-    clearBranchAndIbState(c.rig, c.env, { keepIbDarkness: true });
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env), { keepIbDarkness: true });
     c.rig._ibCrawlClipMode = true;
     c.rig._allowFloorWrist = true;
     c.rig._ibBlackoutProgress = 0.12;
-    c.env?.setLampOmen?.('ib_crawl_rim');
+    c.rig._ibCameraCreep = 0.0;
+    (c.env || c.perf?.env)?.setLampOmen?.('ib_crawl_rim');
   },
   run(c) {
     const { P, rig, cfg, t } = c;
@@ -929,6 +963,7 @@ export const ibBlackoutCrawlDemandPen = {
     rig._allowFloorWrist = true;
     rig._allowWideSeatedArm = true;
     rig._ibBlackoutProgress = clamp(0.15 + 0.85 * ease.out(clamp(t / 0.85, 0, 1)), 0, 1);
+    rig._ibCameraCreep = quintic(clamp(t / 3.35, 0, 1));
 
     applyDeadpanAnomalyEyes(rig, P, 1.0, { highlightHide: 0.68, wide: 0.16 });
     rig.unc.noBreath = true;
@@ -940,133 +975,157 @@ export const ibBlackoutCrawlDemandPen = {
     const fromRD1 = c.saved('fromRD1', () => P.R.d1.clone());
     const fromRD2 = c.saved('fromRD2', () => P.R.d2.clone());
 
-    // Smooth 3-phase full-body pelvis & torso advance across the desk!
-    const p1 = quintic(clamp(t / 1.10, 0, 1));
-    const p2 = quintic(clamp((t - 1.10) / 1.80, 0, 1));
-    const p3 = quintic(clamp((t - 2.90) / 0.95, 0, 1));
+    // 3 fluid overlapping phases of hand-over-hand crawling weight transfer OVER desk.top!
+    const p1 = quintic(clamp(t / 1.15, 0, 1));              // Beat 1: rise behind desk & load left palm
+    const p2 = quintic(clamp((t - 1.10) / 1.80, 0, 1));     // Beat 2: deep torso hinge over desk, advance L & press R on glass
+    const p3 = quintic(clamp((t - 2.90) / 1.05, 0, 1));     // Beat 3: slow condensation slide down glass -> palm-up beckon
 
-    // Pelvis advances: 0 -> +0.09m (Phase 1) -> +0.31m & +0.060m up off seat (Phase 2) -> +0.45m & +0.075m (Phase 3, headZ ≈ 0.56m!)
-    const hipZ = 0.09 * p1 + 0.22 * p2 + 0.14 * p3;
-    const hipY = 0.060 * p2 + 0.015 * p3;
-    const hipX = -0.02 * p2 + 0.015 * p3;
-    P.hip.set(hipX, hipY, hipZ);
+    // Lower body stays strictly BEHIND desk rear edge (`rear = 0.03m`: world hip.z in [-0.075, -0.025] < 0.03m!)
+    // while pelvis coils smoothly +0.13m up off the chair seat (`world hip.y: 0.908 -> 1.038m > deskTop`)!
+    const loadLeftW = bell(clamp((t - 0.25) / 1.65, 0, 1));
+    const hipX = 0.036 * loadLeftW - 0.018 * p2 + 0.008 * p3;
+    const hipY = 0.088 * p1 + 0.068 * p2; // -> +0.156m
+    const hipZ = -0.052 * p1 + 0.032 * p2; // 0 -> -0.052 -> -0.020m (strictly behind rear=0.03m!)
+    P.hip.set(hipX, hipY, Math.min(-0.020 * p1, hipZ));
 
-    // Torso pitch rolls smoothly forward: base (~0.14) -> 0.34 -> 0.44 -> 0.46
-    const targetLeanX = mix(0.14, 0.34, p1) + 0.10 * p2 + 0.02 * p3;
-    P.lean.set(targetLeanX - 0.12, -0.04 * p2 + 0.05 * p3, 0.03 * p2 - 0.04 * p3);
-    P.hl.body = 0.075;
+    // Gently angle thighs & knees backward toward the chair so lower limbs stay <= -0.04m well clear of desk solid AABB!
+    const legCoil = p1;
+    rig.nb('leftUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0.08 * legCoil, -0.03, -0.05, 'YXZ'));
+    rig.nb('rightUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0.08 * legCoil, 0.03, 0.05, 'YXZ'));
+    rig.nb('leftLowerLeg')?.quaternion.setFromEuler(new THREE.Euler(0.18 * legCoil, 0, 0, 'YXZ'));
+    rig.nb('rightLowerLeg')?.quaternion.setFromEuler(new THREE.Euler(0.18 * legCoil, 0, 0, 'YXZ'));
 
-    // Gaze & head: Phase 1-2 deadpan lock on camera; Phase 3 looms at z≈0.60m staring down at bottom bezel & dropped pen!
+    // Spine & chest hinge deeply forward OVER desk.top (`P.lean.x -> 0.56 rad`, keeping chest.y >= 1.18m > deskTop!)
+    // with organic lateral weight shift onto left arm (`loadLeftW`) then right reach (`p2`)!
+    const leanX = mix(0.14, 0.38, p1) + 0.25 * p2; // -> 0.63 rad
+    const leanY = -0.06 * loadLeftW + 0.07 * p2 - 0.02 * p3;
+    const leanZ = -0.075 * loadLeftW + 0.045 * p2 - 0.025 * p3;
+    P.lean.set(leanX, leanY, leanZ);
+    P.shL.y = 0.14 * p1 + 0.05 * p2;
+    P.shR.y = 0.06 * p1 + 0.19 * p2;
+    P.hl.body = 0.072;
+
+    // Gaze & head: deadpan lock on camera -> looming downward gaze over glass & dropped pen
     const cam = c.look('camera');
-    const bezelPenLook = new V3(-0.04, deskTop + 0.15, deskFront + 0.34);
-    P.gaze.copy(cam.clone().lerp(bezelPenLook, p3 * 0.85));
-    P.headFollow = 0.88;
-    P.head.x += 0.08 * p1 + 0.05 * p3;
-    P.head.z += -0.05 * p2 + 0.08 * p3;
+    const bezelPenLook = new V3(-0.04, deskTop + 0.14, deskFront + 0.36);
+    P.gaze.copy(cam.clone().lerp(bezelPenLook, p3 * 0.72));
+    P.headFollow = 0.90;
+    P.head.x += 0.05 * p1 - 0.06 * p2 + 0.05 * p3;
+    P.head.z += -0.05 * loadLeftW + 0.07 * p3;
 
-    // Key hand anchors (calibrated for FRONT, THREE_QUARTER, and TOP_DESK visibility!)
-    const deskBraceL = new V3(0.135, deskTop + 0.028, deskFront - 0.16);
-    const bezelHookL = new V3(0.185, deskTop + 0.195, deskFront + 0.04); // Bottom bezel edge in FRONT view!
-    const deskWaitR = new V3(-0.125, deskTop + 0.038, deskFront - 0.28);
-    const glassPressR = new V3(-0.095, deskTop + 0.295, deskFront + 0.09); // Pressed flat on virtual screen glass!
-    const demandPenR = new V3(-0.045, deskTop + 0.245, deskFront + 0.14);  // Open palm-up past frame demanding pen!
+    // Hand crawling anchors over desk.top = 1.00m
+    const deskPlantL = new V3(0.16, deskTop + 0.028, 0.34);
+    const edgeHookL = new V3(0.18, deskTop + 0.035, 0.71);
+    const deskPoiseR = new V3(-0.12, deskTop + 0.042, 0.32);
+    const glassPressR = new V3(-0.08, 1.24, 0.68);
+    const demandPenR = new V3(-0.05, 1.13, 0.69);
 
-    // ---- Left Hand Choreography ----
-    const lBraceK = quintic(clamp((t - 1.02) / 0.78, 0, 1));
-    const lHookK = quintic(clamp((t - 2.85) / 0.88, 0, 1));
+    // ---- Left Hand: Plant on Desk (0.16, 1.028, 0.34) -> Crawl Step Forward to Hook Front Edge (0.18, 1.035, 0.71) ----
+    const lAdvanceK = quintic(clamp((t - 1.35) / 1.15, 0, 1));
     let rawL;
-    if (t < 1.02) {
-      rawL = fromL.clone().lerp(new V3(0.125, deskTop + 0.034, 0.42), p1);
-    } else if (t < 2.85) {
-      rawL = new V3(0.125, deskTop + 0.034, 0.42).lerp(deskBraceL, lBraceK);
-      rawL.y += 0.032 * bell(lBraceK);
+    if (t < 1.35) {
+      rawL = fromL.clone().lerp(deskPlantL, p1);
+      rawL.y += 0.026 * bell(p1);
     } else {
-      rawL = deskBraceL.clone().lerp(bezelHookL, lHookK);
-      rawL.y += 0.024 * bell(lHookK);
+      rawL = deskPlantL.clone().lerp(edgeHookL, lAdvanceK);
+      rawL.y += 0.038 * bell(lAdvanceK);
     }
-    P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', rawL, { minChordRatio: 0.568 }));
+    P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', rawL, {
+      minChordRatio: 0.585,
+      maxChordRatio: 0.925,
+      minDeskClear: 0.026,
+    }));
     P.L.eff = 'wrist';
     P.L.a1 = 'f';
-    const braceLD1 = new V3(-0.14, -0.08, 0.98).normalize();
-    const hookLD1 = new V3(-0.12, -0.32, 0.94).normalize();
-    P.L.d1.copy(fromLD1).lerp(braceLD1, lBraceK).lerp(hookLD1, lHookK).normalize();
+    const plantLD1 = new V3(-0.12, -0.10, 0.99).normalize();
+    const hookLD1 = new V3(-0.10, -0.26, 0.96).normalize();
+    P.L.d1.copy(fromLD1).lerp(plantLD1, p1).lerp(hookLD1, lAdvanceK).normalize();
     P.L.a2 = 'p';
-    const braceLD2 = new V3(0, -1, 0);
-    const hookLD2 = new V3(-0.16, -0.92, -0.36).normalize();
-    P.L.d2.copy(fromLD2).lerp(braceLD2, lBraceK).lerp(hookLD2, lHookK).normalize();
+    const plantLD2 = new V3(0, -1, 0);
+    const hookLD2 = new V3(-0.14, -0.94, -0.31).normalize();
+    P.L.d2.copy(fromLD2).lerp(plantLD2, p1).lerp(hookLD2, lAdvanceK).normalize();
     P.L.pole.set(0.42, -0.72, -0.54);
-    P.L.grip = lHookK > 0.45 ? 'hook' : (lBraceK > 0.3 ? 'open_palm' : 'rest');
-    P.L.hl = 0.058;
+    P.L.grip = lAdvanceK > 0.55 ? 'hook' : (p1 > 0.3 ? 'open_palm' : 'rest');
+    P.L.hl = 0.056;
 
-    // ---- Right Hand Choreography ----
-    const rGlassK = quintic(clamp((t - 1.72) / 0.96, 0, 1));
-    const rDemandK = quintic(clamp((t - 2.92) / 0.92, 0, 1));
+    // ---- Right Hand: Poise -> Press Flat on Virtual Glass (-0.08, 1.24, 0.68) -> Slide Down & Turn Palm-Up (-0.05, 1.13, 0.69) ----
+    const rGlassK = quintic(clamp((t - 1.58) / 1.08, 0, 1));
+    const rSlideTurnK = quintic(clamp((t - 2.88) / 1.12, 0, 1));
     let rawR;
-    if (t < 1.72) {
-      rawR = fromR.clone().lerp(deskWaitR, quintic(clamp(t / 1.25, 0, 1)));
-    } else if (t < 2.92) {
-      rawR = deskWaitR.clone().lerp(glassPressR, rGlassK);
-      rawR.y += 0.025 * bell(rGlassK);
+    if (t < 1.58) {
+      rawR = fromR.clone().lerp(deskPoiseR, quintic(clamp(t / 1.20, 0, 1)));
+    } else if (t < 2.88) {
+      rawR = deskPoiseR.clone().lerp(glassPressR, rGlassK);
+      rawR.y += 0.032 * bell(rGlassK);
     } else {
-      rawR = glassPressR.clone().lerp(demandPenR, rDemandK);
+      rawR = glassPressR.clone().lerp(demandPenR, rSlideTurnK);
     }
-    P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', rawR, { minChordRatio: 0.568 }));
+    P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', rawR, {
+      minChordRatio: 0.585,
+      maxChordRatio: 0.935,
+      minDeskClear: 0.028,
+    }));
     P.R.eff = 'wrist';
     P.R.a1 = 'f';
     const waitRD1 = new V3(0.14, -0.08, 0.98).normalize();
-    const glassRD1 = new V3(0.06, 0.92, 0.38).normalize();    // Fingers splayed upward along glass!
-    const demandRD1 = new V3(0.05, 0.14, 0.99).normalize();   // Fingers reaching forward past frame!
-    P.R.d1.copy(fromRD1).lerp(waitRD1, p1).lerp(glassRD1, rGlassK).lerp(demandRD1, rDemandK).normalize();
+    const glassRD1 = new V3(0.06, 0.86, 0.50).normalize();    // Fingers splayed upward against glass!
+    const demandRD1 = new V3(0.05, 0.10, 0.99).normalize();   // Reaching forward demanding pen!
+    P.R.d1.copy(fromRD1).lerp(waitRD1, p1).lerp(glassRD1, rGlassK).lerp(demandRD1, rSlideTurnK).normalize();
 
     P.R.a2 = 'p';
     const waitRD2 = new V3(0, -1, 0);
-    const glassRD2 = new V3(0.08, -0.38, 0.92).normalize();   // Palm pressed flat toward +Z screen glass!
-    const demandRD2 = new V3(0.06, 0.98, -0.15).normalize();  // Upturned palm demanding the dropped pen!
-    P.R.d2.copy(fromRD2).lerp(waitRD2, p1).lerp(glassRD2, rGlassK).lerp(demandRD2, rDemandK).normalize();
+    const glassRD2 = new V3(0.08, -0.48, 0.87).normalize();   // Palm pressed toward +Z glass!
+    const demandRD2 = new V3(0.12, 0.96, 0.24).normalize();   // Upturned palm demanding the dropped pen!
+    P.R.d2.copy(fromRD2).lerp(waitRD2, p1).lerp(glassRD2, rGlassK).lerp(demandRD2, rSlideTurnK).normalize();
     P.R.pole.set(-0.42, -0.74, -0.52);
 
-    if (rDemandK > 0.5) {
-      // Subtle eerie beckoning finger-curl pulse while demanding the pen!
+    if (rSlideTurnK > 0.48) {
+      // Subtle eerie beckoning progressive Finger Cascade while demanding the pen!
       const beckon = t > 3.55 ? 0.5 - 0.5 * Math.cos((t - 3.55) * Math.PI * 2.4) : 0;
       P.R.grip = 'cup';
-      P.R.fingers = [0.08 * beckon, 0.24 * beckon, 0.28 * beckon, 0.32 * beckon, 0.35 * beckon];
-    } else if (rGlassK > 0.42) {
+      P.R.fingers = [0.06 * beckon, 0.16 * beckon, 0.22 * beckon, 0.28 * beckon, 0.34 * beckon];
+    } else if (rGlassK > 0.40) {
       P.R.grip = 'open_palm';
       P.R.fingers = null;
     } else {
       P.R.grip = 'relaxed';
       P.R.fingers = null;
     }
-    P.R.hl = 0.058;
+    P.R.hl = 0.056;
 
     c.emit(0.02, 'motionCue', { phase: 'ib_blackout_start', rimLight: true });
-    c.emit(1.35, 'motionCue', { phase: 'ib_desk_brace' });
-    c.emit(2.25, 'motionCue', { phase: 'ib_glass_press', sfx: 'ib_glass_palm_press' });
-    c.emit(3.20, 'motionCue', { phase: 'ib_demand_pen_hold' });
+    c.emit(1.25, 'motionCue', { phase: 'ib_desk_brace' });
+    c.emit(2.35, 'motionCue', { phase: 'ib_glass_press', sfx: 'ib_glass_palm_press' });
+    c.emit(3.35, 'motionCue', { phase: 'ib_demand_pen_hold' });
   },
   end(c) {
     c.P.R.fingers = null;
-    const keepDark = Boolean(c.opts?.keepIbDarkness || c.opts?.chainToD10);
-    clearBranchAndIbState(c.rig, c.env, { keepIbDarkness: keepDark });
+    const keepDark = Boolean(c.opts?.keepIbDarkness || c.opts?.holdBlackoutOnEnd || c.opts?.chainToD10);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env), { keepIbDarkness: keepDark, keepCameraCreep: keepDark });
   },
 };
 
 // =============================================================================
 // D10: `ib_spot_escape_brace_frame_exit` (FLAGSHIP THEATRICAL FOURTH-WALL WALK-OUT!)
-// Seamless continuation from `D09` (`keepState: true`) OR standalone:
-//   - Phase 1 (`0.0–1.05s`): Crawl freezes mid-demand; sharp head & unblinking gaze snap to
-//     SCREEN-RIGHT (`+X` in `FRONT` camera = online viewer list sidebar!).
-//   - Phase 2 (`1.05–2.35s`): Rises behind the glass (`P.hip.y -> +0.165m`) and grips the
-//     RIGHT vertical border of the livestream `FRONT` camera frustum (`x = +0.425, y = 1.33, z = 0.65`,
-//     `NDC_X ≈ +0.95`!) with her outer hand (`L`)!
-//   - Phase 3 (`2.35–4.55s`): Uses the gripped livestream frame border as a physical pivot, glances
-//     coldly back once at the player at `2.75s`, and takes 3 rhythmic weight-shifting steps
-//     completely out of the right edge of the `FRONT` camera frustum (`x -> +1.44m`)!
-//   - Phase 4 (`4.55–5.60s`): Empty stage aftermath (empty chair, dim lamp, spilled pen holder).
+// Seamless continuation from `D09` (`keepState: true`) OR standalone — ZERO desk intersection:
+//   - Phase 1 (`0.00–0.95s`): Freezes mid-demand behind desk; eyes lead head by 80ms in a sharp
+//     snap toward `+X` (screen-right viewer list).
+//   - Phase 2 (`0.95–2.35s`): Left hand pushes off desk top (anticipation dip + smooth torso uncoil
+//     `P.lean.x: 0.54 -> 0.08`) while taking 2 natural lateral-turn steps behind the desk
+//     (`world hip.z <= -0.05m` clear of `rear = 0.03m`!), moving `P.hip.x: 0.0 -> +0.58m` with
+//     genuine hip bob, pelvis sway, and knee flexion!
+//   - Phase 3 (`2.35–3.65s`): Standing cleanly in the right corridor behind desk (`x ≈ +0.58..0.62m`),
+//     reaches outer LEFT hand (`L`) forward-and-right above `desk.top` (`y = 1.33m > desk.top`,
+//     natural `86°–106°` interior elbow angle — NEVER locked straight!) to grip the right vertical
+//     border of the `FRONT` camera frustum (`NDC_X ≈ +0.94`)!
+//   - Phase 4 (`3.65–5.60s`): Pivots gently on gripped frame border, casts one cold backward glance
+//     at camera, releases frame border with soft trailing wrist/finger uncurl (overlapping action!),
+//     and takes 3 smooth weight-transferring footsteps (`x: +0.62 -> +1.56m`, `z <= -0.05m`)
+//     completely off the right edge of the screen!
 // =============================================================================
 export const ibSpotEscapeBraceFrameExit = {
   name: 'ib_spot_escape_brace_frame_exit',
-  zh: '察觉有人逃跑：爬出屏幕索笔中途猛盯在线列表，单手扶住直播间画框边缘缓步跨出屏幕追杀',
+  zh: '察觉有人逃跑：索笔中途双瞳先行猛盯右侧在线列表，撑桌退步绕过桌后单手扶住直播画框缓步跨出屏幕追杀',
   group: 'director',
   layer: 'body',
   hands: 'both',
@@ -1074,16 +1133,17 @@ export const ibSpotEscapeBraceFrameExit = {
   interruptible: false,
   dur: () => 5.6,
   init(c) {
-    clearBranchAndIbState(c.rig, c.env, { keepIbDarkness: true });
+    const prevCreep = c.rig._ibCameraCreep;
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env), { keepIbDarkness: true, keepCameraCreep: true });
     c.rig._ibCrawlClipMode = true;
     c.rig._allowFloorWrist = true;
     c.rig._ibBlackoutProgress = Math.max(c.rig._ibBlackoutProgress || 0, 0.92);
-    c.env?.setLampOmen?.('ib_crawl_rim');
+    c.rig._ibCameraCreep = prevCreep != null ? prevCreep : 0.85;
+    (c.env || c.perf?.env)?.setLampOmen?.('ib_crawl_rim');
   },
   run(c) {
     const { P, rig, cfg, t, opts } = c;
     const deskTop = cfg.desk.top;
-    const deskFront = cfg.desk.front;
     c.perf.writeActive = false;
     c.perf.writePause = true;
     P.penHeld = 0;
@@ -1092,13 +1152,12 @@ export const ibSpotEscapeBraceFrameExit = {
     rig._allowFloorWrist = true;
     rig._allowWideSeatedArm = true;
     rig._overrideStandingPosture = t >= 0.95;
-    // Slight ominous lift of rim darkness in Phase 4 so the empty chair & spilled pen holder read hauntingly!
-    rig._ibBlackoutProgress = t < 4.35 ? 0.94 : mix(0.94, 0.72, quintic(clamp((t - 4.35) / 0.85, 0, 1)));
+    rig._ibBlackoutProgress = t < 4.50 ? 0.94 : mix(0.94, 0.72, quintic(clamp((t - 4.50) / 0.90, 0, 1)));
 
     applyDeadpanAnomalyEyes(rig, P, 1.0, { highlightHide: 0.66, wide: 0.20 });
 
-    // Capture starting pose so D10 works seamlessly BOTH after D09 (`keepState: true`) AND standalone!
     const startHip = c.saved('startHip', () => rig.s.hip.x.clone());
+    const startCreep = c.saved('startCreep', () => Number(rig._ibCameraCreep ?? 0.85));
     const fromL = c.saved('fromL', () => rig.wristFor('L', P.L));
     const fromLD1 = c.saved('fromLD1', () => P.L.d1.clone());
     const fromLD2 = c.saved('fromLD2', () => P.L.d2.clone());
@@ -1106,173 +1165,269 @@ export const ibSpotEscapeBraceFrameExit = {
     const fromRD1 = c.saved('fromRD1', () => P.R.d1.clone());
     const fromRD2 = c.saved('fromRD2', () => P.R.d2.clone());
 
-    const crawlHip = new V3(0.0, 0.075, 0.44);
-    const entrySettle = quintic(clamp(t / 0.30, 0, 1));
-    const baseCrawlHip = startHip.z > 0.20 ? startHip : startHip.clone().lerp(crawlHip, entrySettle);
+    // Ensure starting lower-body pose is strictly behind desk rear edge (`z <= -0.03m`)
+    const safeStartHip = new V3(
+      clamp(startHip.x, -0.05, 0.12),
+      Math.max(startHip.y, 0.0),
+      Math.min(startHip.z, -0.03),
+    );
+    const coiledBehindDeskHip = new V3(0.0, 0.13, -0.035);
+    const entrySettle = quintic(clamp(t / 0.26, 0, 1));
+    const baseCoilHip = safeStartHip.y > 0.08
+      ? safeStartHip
+      : safeStartHip.clone().lerp(coiledBehindDeskHip, entrySettle);
 
     const cam = c.look('camera');
-    // Verified in `FRONT` render: `+X` (`x > 0`) is the RIGHT edge of the livestream canvas (viewer list)!
-    const viewerSidebarRight = new V3(0.74, 1.38, 1.02);
-    const exitWalkDir = new V3(1.85, 1.35, 1.15);
+    const viewerSidebarRight = new V3(0.76, 1.38, 0.98);
+    const exitWalkDir = new V3(1.95, 1.34, 0.35);
 
-    // Frame-bezel grip anchor right on the RIGHT vertical border of `FRONT` camera (`NDC_X ≈ +0.95`!)
-    const bezelGripPt = new V3(0.458, 1.340, 0.655);
+    // Right vertical border of FRONT camera frustum (`NDC_X ≈ +0.93`, `y = 1.335m > desk.top`, clear behind L-return & right of monitor!)
+    const bezelGripPt = new V3(0.805, 1.335, -0.245);
 
-    if (t < 1.05) {
-      // ---- PHASE 1 (0.0 - 1.05s): Escape Spotted! Crawl Freezes & Sharp Gaze Snap to Viewer List ----
-      P.still = 0.88;
+    if (t < 0.95) {
+      // ---- PHASE 1 (0.00 - 0.95s): Freeze Mid-Demand; Eyes Lead Head by 80ms Toward +X Viewer List ----
+      P.still = 0.90;
       rig.unc.noBreath = true;
-      P.hip.copy(baseCrawlHip);
-      P.lean.set(mix(0.14, 0.44, entrySettle) - 0.12, 0.08 * quintic(clamp(t / 0.25, 0, 1)), 0);
+      rig._ibCameraCreep = mix(startCreep, 0.92, entrySettle);
 
-      const snapK = ease.out(clamp((t - 0.08) / 0.22, 0, 1));
-      P.gaze.copy(cam.clone().lerp(viewerSidebarRight, snapK));
+      P.hip.copy(baseCoilHip);
+      P.hip.z = Math.min(P.hip.z, -0.03);
+      P.lean.set(mix(0.32, 0.54, entrySettle), 0.07 * quintic(clamp((t - 0.14) / 0.26, 0, 1)), 0);
+
+      rig.nb('leftUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0.08, -0.03, -0.05, 'YXZ'));
+      rig.nb('rightUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0.08, 0.03, 0.05, 'YXZ'));
+      rig.nb('leftLowerLeg')?.quaternion.setFromEuler(new THREE.Euler(0.18, 0, 0, 'YXZ'));
+      rig.nb('rightLowerLeg')?.quaternion.setFromEuler(new THREE.Euler(0.18, 0, 0, 'YXZ'));
+
+      // Eyes snap at t=0.06s; head follows 80ms later at t=0.14s!
+      const eyeSnapK = ease.out(clamp((t - 0.06) / 0.14, 0, 1));
+      const headSnapK = quintic(clamp((t - 0.14) / 0.26, 0, 1));
+      rig.eyeOv = cam.clone().lerp(viewerSidebarRight, eyeSnapK);
+      P.gaze.copy(cam.clone().lerp(viewerSidebarRight, headSnapK));
       P.headFollow = 0.92;
-      P.head.y += 0.24 * snapK; // Positive yaw turns face toward +X (screen-right viewer list)!
+      P.head.y += 0.25 * headSnapK;
       P.head.x += 0.04;
-      P.hl.head = 0.032;
+      P.hl.head = 0.034;
 
-      const freezeL = fromL.clone().lerp(new V3(0.185, deskTop + 0.195, deskFront + 0.04), entrySettle);
-      const freezeR = fromR.clone().lerp(new V3(-0.045, deskTop + 0.245, deskFront + 0.14), entrySettle);
-      P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', freezeL, { minChordRatio: 0.565 }));
-      P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', freezeR, { minChordRatio: 0.565 }));
+      const freezeL = fromL.clone().lerp(new V3(0.18, deskTop + 0.036, 0.54), entrySettle);
+      const freezeR = fromR.clone().lerp(new V3(-0.05, 1.14, 0.60), entrySettle);
+      P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', freezeL, { minChordRatio: 0.58, maxChordRatio: 0.92 }));
+      P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', freezeR, { minChordRatio: 0.58, maxChordRatio: 0.93 }));
       P.L.eff = 'wrist';
-      P.L.a1 = 'f'; P.L.d1.copy(fromLD1).lerp(new V3(-0.12, -0.32, 0.94).normalize(), entrySettle).normalize();
-      P.L.a2 = 'p'; P.L.d2.copy(fromLD2).lerp(new V3(-0.16, -0.92, -0.36).normalize(), entrySettle).normalize();
+      P.L.a1 = 'f'; P.L.d1.copy(fromLD1).lerp(new V3(-0.10, -0.26, 0.96).normalize(), entrySettle).normalize();
+      P.L.a2 = 'p'; P.L.d2.copy(fromLD2).lerp(new V3(-0.14, -0.94, -0.31).normalize(), entrySettle).normalize();
       P.L.pole.set(0.42, -0.72, -0.54);
       P.L.grip = 'hook';
       P.L.hl = 0.05;
 
       P.R.eff = 'wrist';
-      P.R.a1 = 'f'; P.R.d1.copy(fromRD1).lerp(new V3(0.05, 0.14, 0.99).normalize(), entrySettle).normalize();
-      P.R.a2 = 'p'; P.R.d2.copy(fromRD2).lerp(new V3(0.06, 0.98, -0.15).normalize(), entrySettle).normalize();
+      P.R.a1 = 'f'; P.R.d1.copy(fromRD1).lerp(new V3(0.05, 0.10, 0.99).normalize(), entrySettle).normalize();
+      P.R.a2 = 'p'; P.R.d2.copy(fromRD2).lerp(new V3(0.12, 0.96, 0.24).normalize(), entrySettle).normalize();
       P.R.pole.set(-0.42, -0.74, -0.52);
       P.R.grip = 'cup';
       P.R.hl = 0.05;
     } else if (t < 2.35) {
-      // ---- PHASE 2 (1.05 - 2.35s): Rising Behind Glass & Gripping Right Livestream Frame Bezel ----
+      // ---- PHASE 2 (0.95 - 2.35s): Left Hand Push-Off Desk & 2 Lateral-Turn Steps Behind Desk ----
+      rig.eyeOv = null;
       rig.unc.noBreath = false;
-      const u = quintic((t - 1.05) / 1.30);
-      P.hip.set(
-        mix(baseCrawlHip.x, 0.22, u),
-        mix(baseCrawlHip.y, 0.165, u),
-        mix(baseCrawlHip.z, 0.44, u),
-      );
-      P.lean.set(mix(0.32, 0.06, u), mix(0.08, 0.26, u), -0.04 * u);
-      P.hl.body = 0.065;
+      const u = (t - 0.95) / 1.40;
+      const uSmooth = quintic(u);
+      rig._ibCameraCreep = mix(0.92, 0.12, uSmooth);
 
-      // Gaze tracks the right frame border & escaping viewer list
+      // Push-off anticipation dip (0.95..1.25s) + 2 distinct weight-shifting lateral-turn steps behind desk!
+      const pushAnt = t < 1.25 ? bell((t - 0.95) / 0.30) : 0;
+      const stepIdx = u < 0.5 ? 0 : 1;
+      const subU = u < 0.5 ? u * 2 : (u - 0.5) * 2;
+      const stepTravel = (stepIdx + quintic(subU)) * 0.5;
+      const stepArc = Math.sin(subU * Math.PI);
+
+      const curHipX = mix(baseCoilHip.x, 0.56, stepTravel); // Stays <= 0.56m (< 0.72m L-return inner edge) while stepping back!
+      const curHipZ = mix(Math.min(baseCoilHip.z, -0.05), -0.52, uSmooth); // Steps cleanly behind z = -0.45m L-return rear edge!
+      const curHipY = mix(0.14, 0.025, uSmooth) - 0.018 * pushAnt + 0.022 * stepArc;
+      P.hip.set(curHipX, curHipY, curHipZ);
+
+      // Torso smoothly uncoils from crawl pitch (0.54 + pushAnt -> 0.08) with natural lateral step sway
+      const swayRoll = (stepIdx === 0 ? -1 : 1) * 0.045 * stepArc;
+      P.lean.set(
+        mix(0.54, 0.08, quintic(clamp((u - 0.08) / 0.85, 0, 1))) + 0.03 * pushAnt,
+        mix(0.07, 0.26, uSmooth),
+        swayRoll,
+      );
+      P.hl.body = 0.058;
+
+      // Natural alternating knee/thigh flexion for the 2 lateral-turn steps (knees stay well behind z <= -0.08m!)
+      const liftL = stepIdx === 0 ? stepArc : 0;
+      const liftR = stepIdx === 1 ? stepArc : 0;
+      rig.nb('leftUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0.04 - 0.14 * liftL, -0.05, -0.05 - 0.08 * liftL, 'YXZ'));
+      rig.nb('rightUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0.04 - 0.14 * liftR, 0.05, 0.05 + 0.08 * liftR, 'YXZ'));
+      rig.nb('leftLowerLeg')?.quaternion.setFromEuler(new THREE.Euler(0.10 + 0.30 * liftL, 0, 0, 'YXZ'));
+      rig.nb('rightLowerLeg')?.quaternion.setFromEuler(new THREE.Euler(0.10 + 0.30 * liftR, 0, 0, 'YXZ'));
+
       P.gaze.copy(viewerSidebarRight);
       P.headFollow = 0.88;
-      P.head.y += mix(0.24, 0.16, u);
+      P.head.y += mix(0.25, 0.18, uSmooth);
 
-      // Outer hand (`L`, on `+X` screen-right!) reaches up to visibly grip the right vertical frame border!
-      const startCrawlL = new V3(0.185, deskTop + 0.195, deskFront + 0.04);
-      const curL = startCrawlL.lerp(bezelGripPt, u);
-      curL.y += 0.025 * bell(u);
-      P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', curL, { minChordRatio: 0.565 }));
+      // Left hand presses desk to push off (u < 0.25), then arcs up toward right frame border!
+      const deskPushPt = new V3(0.20, deskTop + 0.032, 0.44);
+      const approachFramePt = new V3(0.75, 1.28, -0.25);
+      let curL;
+      if (u < 0.24) {
+        curL = new V3(0.18, deskTop + 0.036, 0.52).lerp(deskPushPt, quintic(u / 0.24));
+      } else {
+        const ru = quintic((u - 0.24) / 0.76);
+        curL = deskPushPt.clone().lerp(approachFramePt, ru);
+        curL.y += 0.045 * bell(ru);
+      }
+      P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', curL, { minChordRatio: 0.60, maxChordRatio: 0.86 }));
       P.L.eff = 'wrist';
       P.L.a1 = 'f';
-      const gripLD1 = new V3(0.28, 0.93, 0.22).normalize();  // Angled upward-outward along vertical bezel
-      const gripLD2 = new V3(-0.92, 0.26, 0.28).normalize(); // Palm inward wrapping the vertical frame border!
-      P.L.d1.set(-0.12, -0.32, 0.94).normalize().lerp(gripLD1, u).normalize();
+      P.L.d1.set(-0.10, -0.20, 0.97).normalize().lerp(new V3(0.24, 0.93, 0.26).normalize(), uSmooth).normalize();
       P.L.a2 = 'p';
-      P.L.d2.set(-0.16, -0.92, -0.36).normalize().lerp(gripLD2, u).normalize();
+      P.L.d2.set(0, -1, 0).lerp(new V3(-0.90, 0.24, 0.36).normalize(), uSmooth).normalize();
       P.L.pole.set(0.46, -0.72, -0.50);
-      P.L.grip = u > 0.52 ? 'mug' : 'open_palm';
+      P.L.grip = u < 0.26 ? 'open_palm' : 'relaxed';
       P.L.hl = 0.052;
 
-      // Inner arm (`R`) lowers smoothly to tense predatory readiness beside torso (~125° open interior elbow)
-      const startCrawlR = new V3(-0.045, deskTop + 0.245, deskFront + 0.14);
-      const readyR = new V3(0.04, deskTop + 0.115, 0.72);
-      P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', startCrawlR.lerp(readyR, u), { minChordRatio: 0.58 }));
+      // Right hand withdraws smoothly over desk into natural low side counterbalance behind desk
+      const withdrawMidR = new V3(0.16, deskTop + 0.12, 0.22);
+      const sideReadyR = new V3(0.40, 1.06, -0.44);
+      const curR = u < 0.5
+        ? new V3(-0.05, 1.14, 0.60).lerp(withdrawMidR, quintic(u * 2))
+        : withdrawMidR.lerp(sideReadyR, quintic((u - 0.5) * 2));
+      P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', curR, { minChordRatio: 0.58, maxChordRatio: 0.88 }));
       P.R.eff = 'wrist';
       P.R.a1 = 'f';
-      P.R.d1.set(0.05, 0.14, 0.99).normalize().lerp(new V3(0.08, -0.82, 0.56).normalize(), u).normalize();
+      P.R.d1.set(0.05, 0.10, 0.99).normalize().lerp(new V3(0.12, -0.84, 0.53).normalize(), uSmooth).normalize();
       P.R.a2 = 'p';
-      P.R.d2.set(0.06, 0.98, -0.15).normalize().lerp(new V3(0.94, 0.12, 0.30).normalize(), u).normalize();
-      P.R.pole.set(-0.40, -0.74, -0.54);
+      P.R.d2.set(0.12, 0.96, 0.24).normalize().lerp(new V3(0.92, 0.14, 0.36).normalize(), uSmooth).normalize();
+      P.R.pole.set(-0.42, -0.74, -0.52);
       P.R.grip = 'relaxed';
-      P.R.hl = 0.058;
-    } else if (t < 4.55) {
-      // ---- PHASE 3 (2.35 - 4.55s): 3 Deliberate Weight-Transfer Steps Out Past the Right Screen Edge ----
-      const u = (t - 2.35) / 2.20;
-      // 3 distinct rhythmic step surges (`0..0.33`, `0.33..0.66`, `0.66..1.0`) rather than linear glide!
+      P.R.hl = 0.056;
+    } else if (t < 3.65) {
+      // ---- PHASE 3 (2.35 - 3.65s): Brace the Right Livestream Frame Border (NDC_X ≈ +0.94, 86°-106° Elbow!) ----
+      const u = (t - 2.35) / 1.30;
+      const gripK = quintic(clamp(u / 0.45, 0, 1));
+      const leanIntoFrame = bell(clamp((u - 0.20) / 0.80, 0, 1));
+      rig._ibCameraCreep = mix(0.12, 0.06, quintic(u));
+
+      P.hip.set(
+        mix(0.56, 0.63, quintic(u)),
+        0.025 + 0.008 * leanIntoFrame,
+        -0.52, // Cleanly in open corridor behind both main desk & right L-return (`z = -0.52 < -0.45m`)!
+      );
+      P.lean.set(0.08 + 0.03 * leanIntoFrame, mix(0.26, 0.34, quintic(u)), -0.04 * gripK);
+      P.hl.body = 0.055;
+
+      rig.nb('leftUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0.02, -0.04, -0.05, 'YXZ'));
+      rig.nb('rightUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0.05, 0.04, 0.06, 'YXZ'));
+      rig.nb('leftLowerLeg')?.quaternion.setFromEuler(new THREE.Euler(0.08, 0, 0, 'YXZ'));
+      rig.nb('rightLowerLeg')?.quaternion.setFromEuler(new THREE.Euler(0.12, 0, 0, 'YXZ'));
+
+      P.gaze.copy(viewerSidebarRight);
+      P.headFollow = 0.88;
+      P.head.y += 0.18;
+
+      // Outer LEFT hand (`L`) grips right vertical border of FRONT camera frustum (`NDC_X ≈ +0.94`)
+      // Chord ratio [0.68, 0.79] guarantees interior elbow angle strictly in [86°, 104°] (inside 85°-112°)!
+      const targetGripL = new V3(0.75, 1.28, -0.25).lerp(bezelGripPt, gripK);
+      targetGripL.y -= 0.012 * clamp((u - 0.50) / 0.50, 0, 1); // Subtle tactile downward settle on bezel
+      P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', targetGripL, {
+        minChordRatio: 0.68,
+        maxChordRatio: 0.79,
+      }));
+      P.L.eff = 'wrist';
+      P.L.a1 = 'f'; P.L.d1.set(0.22, 0.94, 0.25).normalize();
+      P.L.a2 = 'p'; P.L.d2.set(-0.92, 0.22, 0.32).normalize();
+      P.L.pole.set(0.50, -0.68, -0.52);
+      P.L.grip = gripK > 0.45 ? 'mug' : 'open_palm';
+      P.L.hl = 0.042;
+
+      const readyR = new V3(0.46, 1.06, -0.44);
+      P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', readyR, { minChordRatio: 0.62, maxChordRatio: 0.85 }));
+      P.R.eff = 'wrist';
+      P.R.a1 = 'f'; P.R.d1.set(0.14, -0.84, 0.52).normalize();
+      P.R.a2 = 'p'; P.R.d2.set(0.92, 0.14, 0.36).normalize();
+      P.R.pole.set(-0.42, -0.74, -0.52);
+      P.R.grip = 'relaxed';
+      P.R.hl = 0.052;
+    } else if (t < 5.10) {
+      // ---- PHASE 4A (3.65 - 5.10s): Cold Backward Glance, Trailing Bezel Release & 3 Fluid Footsteps Off Screen ----
+      const u = (t - 3.65) / 1.45;
+      rig._ibCameraCreep = mix(0.06, 0.0, quintic(u));
+
       const stepIdx = Math.min(2, Math.floor(u * 3));
       const subU = clamp(u * 3 - stepIdx, 0, 1);
       const smoothProgress = (stepIdx + quintic(subU)) / 3;
+      const stepArc = Math.sin(subU * Math.PI);
 
-      const gaitBob = Math.sin(u * Math.PI * 3.0);
-      const verticalBob = 0.022 * Math.abs(gaitBob) - 0.008;
-      const curHipX = mix(0.22, 1.44, smoothProgress);
-      const curHipZ = mix(0.44, 0.86, quintic(clamp(u * 1.15, 0, 1)));
-      P.hip.set(curHipX, 0.165 + verticalBob, curHipZ);
+      const curHipX = mix(0.63, 1.58, smoothProgress);
+      // Walks smoothly behind right L-return wing (`z: -0.52 -> -0.56 < -0.45m`) with ZERO furniture intersection in all views!
+      const curHipZ = mix(-0.52, -0.56, quintic(clamp(u * 1.15, 0, 1)));
+      const verticalBob = 0.025 * stepArc - 0.008;
+      P.hip.set(curHipX, 0.025 + verticalBob, curHipZ);
 
-      // Torso turns +0.52 rad toward +X/+Z exit, with subtle lateral weight shift per step
-      const turnYaw = mix(0.26, 0.55, quintic(clamp(u * 1.25, 0, 1)));
-      const weightRoll = 0.035 * Math.sin(u * Math.PI * 3.0);
+      const turnYaw = mix(0.34, 0.72, quintic(clamp(u * 1.2, 0, 1)));
+      const weightRoll = (stepIdx % 2 === 0 ? 1 : -1) * 0.042 * stepArc;
       P.lean.set(0.08, turnYaw, weightRoll);
-      P.hl.body = 0.055;
+      P.hl.body = 0.052;
 
-      // Subtle walking thigh/knee stride once stepping past desk front (`curHipZ > 0.72`)
-      if (curHipZ > 0.70) {
-        const strideW = clamp((curHipZ - 0.70) / 0.12, 0, 1);
-        const swing = Math.sin(u * Math.PI * 3.0) * 0.28 * strideW;
-        rig.nb('leftUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(-swing, -0.03, -0.05, 'YXZ'));
-        rig.nb('rightUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(swing, 0.03, 0.05, 'YXZ'));
-        rig.nb('leftLowerLeg')?.quaternion.setFromEuler(new THREE.Euler(Math.max(0, swing) * 0.65, 0, 0, 'YXZ'));
-        rig.nb('rightLowerLeg')?.quaternion.setFromEuler(new THREE.Euler(Math.max(0, -swing) * 0.65, 0, 0, 'YXZ'));
-      }
+      // Fluid alternating 3-step thigh, knee & ankle gait
+      const phaseSign = stepIdx % 2 === 0 ? 1 : -1;
+      const swing = phaseSign * stepArc * 0.24;
+      rig.nb('leftUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(-swing, -0.03, -0.05, 'YXZ'));
+      rig.nb('rightUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(swing, 0.03, 0.05, 'YXZ'));
+      rig.nb('leftLowerLeg')?.quaternion.setFromEuler(new THREE.Euler(0.08 + Math.max(0, swing) * 1.1, 0, 0, 'YXZ'));
+      rig.nb('rightLowerLeg')?.quaternion.setFromEuler(new THREE.Euler(0.08 + Math.max(0, -swing) * 1.1, 0, 0, 'YXZ'));
 
-      // Cold backward glance at the player around t = 2.65..3.05s while halfway out of the frame!
-      const glanceBack = c.env4(2.52, 2.72, 2.98, 3.26, quintic, quintic);
+      // One cold backward glance at the camera (`3.66..4.15s`) before turning eyes out past the right edge!
+      const glanceBack = c.env4(3.66, 3.80, 4.02, 4.24, quintic, quintic);
       P.gaze.copy(exitWalkDir.clone().lerp(cam, glanceBack));
-      P.headFollow = 0.88;
-      P.head.y += mix(0.18, -0.22, glanceBack);
+      P.headFollow = 0.90;
+      P.head.y += mix(0.16, -0.34, glanceBack);
 
-      // Left hand stays anchored on the livestream frame border during 2.35..3.30s as a physical pivot,
-      // then releases (`hook -> relaxed`) and trails naturally out of the right edge of the frame!
-      if (t < 3.30) {
-        const pivotSlide = quintic((t - 2.35) / 0.95);
-        const anchorPt = bezelGripPt.clone().add(new V3(0.018 * pivotSlide, -0.015 * pivotSlide, 0.025 * pivotSlide));
-        P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', anchorPt, { minChordRatio: 0.565, maxChordRatio: 0.96 }));
+      // Overlapping action: left hand holds pivot briefly (`3.65..3.92s`), then trails & uncurls fingers smoothly!
+      if (t < 3.92) {
+        const slideK = quintic((t - 3.65) / 0.27);
+        const pivotPt = bezelGripPt.clone().add(new V3(0.015 * slideK, -0.022 * slideK, -0.02 * slideK));
+        P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', pivotPt, { minChordRatio: 0.66, maxChordRatio: 0.88 }));
         P.L.eff = 'wrist';
-        P.L.a1 = 'f'; P.L.d1.set(0.28, 0.93, 0.22).normalize();
-        P.L.a2 = 'p'; P.L.d2.set(-0.92, 0.26, 0.28).normalize();
-        P.L.pole.set(0.46, -0.72, -0.50);
-        P.L.grip = t > 3.12 ? 'hook' : 'mug';
+        P.L.a1 = 'f'; P.L.d1.set(0.22, 0.94, 0.25).normalize();
+        P.L.a2 = 'p'; P.L.d2.set(-0.92, 0.22, 0.32).normalize();
+        P.L.pole.set(0.50, -0.68, -0.52);
+        P.L.grip = slideK > 0.5 ? 'hook' : 'mug';
         P.L.hl = 0.045;
       } else {
-        const relU = quintic((t - 3.30) / (4.55 - 3.30));
-        const releaseFrom = bezelGripPt.clone().add(new V3(0.018, -0.015, 0.025));
-        const trailL = new V3(curHipX + 0.16, 1.05 + verticalBob, curHipZ - 0.02);
-        P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', releaseFrom.lerp(trailL, relU), { minChordRatio: 0.565 }));
+        const relU = quintic((t - 3.92) / (5.10 - 3.92));
+        const lagU = quintic(clamp((t - 3.98) / (5.10 - 3.98), 0, 1)); // Wrist trails body by 60ms!
+        const releaseFrom = bezelGripPt.clone().add(new V3(0.015, -0.022, -0.02));
+        const trailL = new V3(curHipX + 0.14, 1.04 + verticalBob, curHipZ + 0.06 - 0.05 * Math.sin(u * Math.PI * 3));
+        P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', releaseFrom.lerp(trailL, lagU), { minChordRatio: 0.60, maxChordRatio: 0.88 }));
         P.L.eff = 'wrist';
         P.L.a1 = 'f';
-        P.L.d1.set(0.28, 0.93, 0.22).normalize().lerp(new V3(0.14, -0.92, 0.36).normalize(), relU).normalize();
+        P.L.d1.set(0.22, 0.94, 0.25).normalize().lerp(new V3(0.16, -0.90, 0.40).normalize(), relU).normalize();
         P.L.a2 = 'p';
-        P.L.d2.set(-0.92, 0.26, 0.28).normalize().lerp(new V3(-0.94, -0.14, 0.30).normalize(), relU).normalize();
+        P.L.d2.set(-0.92, 0.22, 0.32).normalize().lerp(new V3(-0.92, -0.16, 0.36).normalize(), relU).normalize();
         P.L.pole.set(0.44, -0.74, -0.50);
-        P.L.grip = relU > 0.35 ? 'relaxed' : 'hook';
-        P.L.hl = 0.055;
+        P.L.grip = relU < 0.28 ? 'hook' : (relU < 0.58 ? 'cup' : 'relaxed');
+        P.L.hl = 0.062;
       }
 
-      // Right arm swings naturally with her walking torso out of the screen
-      const walkR = new V3(curHipX - 0.12, 1.06 + verticalBob, curHipZ + 0.10 + 0.04 * Math.sin(u * Math.PI * 3.0));
-      P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', walkR, { minChordRatio: 0.58 }));
+      const walkR = new V3(curHipX - 0.14, 1.05 + verticalBob, curHipZ + 0.08 + 0.06 * Math.sin(u * Math.PI * 3));
+      P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', walkR, { minChordRatio: 0.60, maxChordRatio: 0.88 }));
       P.R.eff = 'wrist';
-      P.R.a1 = 'f'; P.R.d1.set(0.16, -0.86, 0.48).normalize();
-      P.R.a2 = 'p'; P.R.d2.set(0.92, 0.14, 0.35).normalize();
-      P.R.pole.set(-0.40, -0.74, -0.54);
+      P.R.a1 = 'f'; P.R.d1.set(0.18, -0.86, 0.48).normalize();
+      P.R.a2 = 'p'; P.R.d2.set(0.92, 0.14, 0.36).normalize();
+      P.R.pole.set(-0.42, -0.74, -0.52);
       P.R.grip = 'relaxed';
-      P.R.hl = 0.055;
+      P.R.hl = 0.056;
     } else {
-      // ---- PHASE 4 (4.55 - 5.60s): Empty Stage Aftermath (Momo held off-screen at x = +1.46m!) ----
-      P.hip.set(1.46, 0.165, 0.86);
-      P.lean.set(0.06, 0.55, 0);
+      // ---- PHASE 4B (5.10 - 5.60s): Empty Stage Aftermath (Momo held cleanly off-screen at x = +1.56m, z = -0.56m!) ----
+      rig._ibCameraCreep = 0.0;
+      P.hip.set(1.56, 0.025, -0.56);
+      P.lean.set(0.06, 0.72, 0);
       P.gaze.copy(exitWalkDir);
-      P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', new V3(1.62, 1.05, 0.84), { minChordRatio: 0.58 }));
-      P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', new V3(1.34, 1.05, 0.96), { minChordRatio: 0.58 }));
+      P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', new V3(1.70, 1.04, -0.50), { minChordRatio: 0.62 }));
+      P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', new V3(1.42, 1.04, -0.48), { minChordRatio: 0.62 }));
       P.L.eff = 'wrist';
       P.R.eff = 'wrist';
       P.L.grip = 'relaxed';
@@ -1283,10 +1438,10 @@ export const ibSpotEscapeBraceFrameExit = {
       rig.nb('rightLowerLeg')?.quaternion.identity();
     }
 
-    c.emit(0.18, 'motionCue', { phase: 'ib_spot_escape', lookSide: 'screen_right' });
-    c.emit(1.55, 'motionCue', { phase: 'ib_brace_frame', frameSide: 'right', sfx: 'ib_frame_grip_creak' });
-    c.emit(2.45, 'motionCue', { phase: 'ib_walk_out_edge', sfx: 'ib_walkout_pan_steps' });
-    c.emit(4.60, 'motionCue', { phase: 'ib_screen_empty', stayOffscreen: Boolean(opts?.stayOffscreen) });
+    c.emit(0.16, 'motionCue', { phase: 'ib_spot_escape', lookSide: 'screen_right' });
+    c.emit(2.48, 'motionCue', { phase: 'ib_brace_frame', frameSide: 'right', sfx: 'ib_frame_grip_creak' });
+    c.emit(3.75, 'motionCue', { phase: 'ib_walk_out_edge', sfx: 'ib_walkout_pan_steps' });
+    c.emit(5.12, 'motionCue', { phase: 'ib_screen_empty', stayOffscreen: Boolean(opts?.stayOffscreen) });
   },
   end(c) {
     const stay = Boolean(c.opts?.stayOffscreen);
@@ -1296,7 +1451,7 @@ export const ibSpotEscapeBraceFrameExit = {
       c.rig.s.hip.snap(new V3(0, 0, 0));
       c.rig.s.lean.snap(new V3(0.12, 0, 0));
     }
-    clearBranchAndIbState(c.rig, c.env, {
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env), {
       keepIbDarkness: stay,
       stayOffscreen: stay,
     });
@@ -1306,12 +1461,13 @@ export const ibSpotEscapeBraceFrameExit = {
 // =============================================================================
 // D09b: `ib_crawl_lunge_snatch_blackout`
 // Seamless continuation when 0 regulars escape and player refuses to hand over the pen:
-// from the `D09` close-up glass press, she surges the final 18cm straight toward the lens,
-// hand reaching across the lens before cutting hard to black!
+// keeping her lower body (`hips` & `thighs`) physically behind the desk (`z <= -0.025m`,
+// ZERO desk penetration!), she coils and lunges her upper body & snatching right hand
+// straight across the desk into the creeping camera lens before cutting hard to black!
 // =============================================================================
 export const ibCrawlLungeSnatchBlackout = {
   name: 'ib_crawl_lunge_snatch_blackout',
-  zh: '《Ib》黑屏索笔超时：无人掩护且拒不交笔，直接贴脸扑出屏幕抓走旧笔黑屏',
+  zh: '《Ib》黑屏索笔超时：无人掩护且拒不交笔，从桌后猛然俯冲扑向镜头抓走旧笔黑屏',
   group: 'director',
   layer: 'body',
   hands: 'both',
@@ -1319,16 +1475,17 @@ export const ibCrawlLungeSnatchBlackout = {
   interruptible: false,
   dur: () => 2.6,
   init(c) {
-    clearBranchAndIbState(c.rig, c.env, { keepIbDarkness: true });
+    const prevCreep = c.rig._ibCameraCreep;
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env), { keepIbDarkness: true, keepCameraCreep: true });
     c.rig._ibCrawlClipMode = true;
     c.rig._allowFloorWrist = true;
     c.rig._ibBlackoutProgress = Math.max(c.rig._ibBlackoutProgress || 0, 0.94);
-    c.env?.setLampOmen?.('ib_crawl_rim');
+    c.rig._ibCameraCreep = prevCreep != null ? prevCreep : 0.95;
+    (c.env || c.perf?.env)?.setLampOmen?.('ib_crawl_rim');
   },
   run(c) {
     const { P, rig, cfg, t, opts } = c;
     const deskTop = cfg.desk.top;
-    const deskFront = cfg.desk.front;
     c.perf.writeActive = false;
     c.perf.writePause = true;
     P.penHeld = 0;
@@ -1342,57 +1499,72 @@ export const ibCrawlLungeSnatchBlackout = {
     const fromL = c.saved('fromL', () => rig.wristFor('L', P.L));
     const fromR = c.saved('fromR', () => rig.wristFor('R', P.R));
 
-    const entryW = quintic(clamp(t / 0.32, 0, 1));
-    const baseHip = startHip.z > 0.22 ? startHip : startHip.clone().lerp(new V3(0, 0.075, 0.44), entryW);
+    const entryW = quintic(clamp(t / 0.28, 0, 1));
+    const coilDip = t < 0.52 ? bell(t / 0.52) : 0;
+    const surgeK = quintic(clamp((t - 0.50) / 0.84, 0, 1));
+    rig._ibCameraCreep = mix(0.95, 1.42, surgeK);
 
-    // Predatory 0.52s coil -> explosive surge +18cm straight toward camera lens (`hip.z: 0.34 -> 0.52`, `head.z -> 0.86m`)!
-    const surgeK = quintic(clamp((t - 0.52) / 0.86, 0, 1));
     applyDeadpanAnomalyEyes(rig, P, 1.0, { highlightHide: 0.72, wide: 0.22 + 0.24 * surgeK });
     rig.unc.noBreath = true;
 
+    // Lower body stays strictly behind desk rear edge (`z <= -0.025m < 0.03m` — ZERO desk AABB penetration!)
+    const baseY = Math.max(startHip.y, 0.125 * entryW);
     P.hip.set(
-      mix(baseHip.x, -0.01, surgeK),
-      mix(baseHip.y, 0.115, surgeK),
-      mix(baseHip.z, 0.62, surgeK),
+      -0.01 * surgeK,
+      mix(baseY, 0.175, surgeK) - 0.016 * coilDip,
+      Math.min(-0.020, mix(Math.min(startHip.z, -0.03), -0.020, surgeK)),
     );
-    P.lean.set(mix(0.34, 0.50, Math.max(entryW, surgeK)), 0.04 * surgeK, -0.05 * surgeK);
-    P.hl.body = t > 0.50 ? 0.048 : 0.07;
+    rig.nb('leftUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0.10, -0.03, -0.05, 'YXZ'));
+    rig.nb('rightUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0.10, 0.03, 0.05, 'YXZ'));
+    rig.nb('leftLowerLeg')?.quaternion.setFromEuler(new THREE.Euler(0.20, 0, 0, 'YXZ'));
+    rig.nb('rightLowerLeg')?.quaternion.setFromEuler(new THREE.Euler(0.20, 0, 0, 'YXZ'));
+
+    P.lean.set(
+      mix(0.52, 0.72, Math.max(entryW * 0.8, surgeK)) - 0.05 * coilDip,
+      0.08 * surgeK,
+      -0.04 * surgeK,
+    );
+    P.shL.y = 0.16;
+    P.shR.y = 0.18 + 0.11 * surgeK;
+    P.hl.body = t > 0.48 ? 0.046 : 0.068;
 
     const cam = c.look('camera');
     P.gaze.copy(cam);
     P.headFollow = 0.94;
-    P.head.x += -0.06 * surgeK;
+    P.head.x += -0.08 * surgeK;
 
-    // Left hand braces bottom bezel firmly
-    const bezelL = fromL.clone().lerp(new V3(0.185, deskTop + 0.195, deskFront + 0.05), entryW);
-    const surgeL = bezelL.clone().lerp(new V3(0.175, deskTop + 0.215, deskFront + 0.14), surgeK);
-    P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', surgeL, { minChordRatio: 0.568 }));
+    // Left hand braces desk surface firmly to propel the lunge
+    const braceL = fromL.clone().lerp(new V3(0.18, deskTop + 0.036, 0.52), entryW);
+    P.L.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'L', braceL, { minChordRatio: 0.58, maxChordRatio: 0.92 }));
     P.L.eff = 'wrist';
-    P.L.a1 = 'f'; P.L.d1.set(-0.12, -0.28, 0.95).normalize();
-    P.L.a2 = 'p'; P.L.d2.set(-0.14, -0.94, -0.32).normalize();
+    P.L.a1 = 'f'; P.L.d1.set(-0.12, -0.24, 0.96).normalize();
+    P.L.a2 = 'p'; P.L.d2.set(-0.12, -0.95, -0.28).normalize();
     P.L.pole.set(0.42, -0.72, -0.54);
     P.L.grip = 'hook';
     P.L.hl = 0.05;
 
-    // Right hand surges straight across the camera lens (`z -> 1.06`) to snatch the pen!
-    const startDemandR = fromR.clone().lerp(new V3(-0.045, deskTop + 0.245, deskFront + 0.14), entryW);
-    const lensSnatchR = new V3(-0.015, 1.385, 1.06);
-    P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', startDemandR.lerp(lensSnatchR, surgeK), { minChordRatio: 0.568, maxChordRatio: 0.96 }));
+    // Right hand surges straight forward toward the creeping camera lens to snatch the pen!
+    const startDemandR = fromR.clone().lerp(new V3(-0.05, 1.14, 0.60), entryW);
+    const lensSnatchR = new V3(-0.015, 1.29, 0.74);
+    P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', startDemandR.lerp(lensSnatchR, surgeK), {
+      minChordRatio: 0.58,
+      maxChordRatio: 0.962,
+    }));
     P.R.eff = 'wrist';
     P.R.a1 = 'f';
-    P.R.d1.set(0.05, 0.14, 0.99).normalize().lerp(new V3(0.04, 0.34, 0.94).normalize(), surgeK).normalize();
+    P.R.d1.set(0.05, 0.14, 0.99).normalize().lerp(new V3(0.03, 0.28, 0.96).normalize(), surgeK).normalize();
     P.R.a2 = 'p';
-    P.R.d2.set(0.06, 0.98, -0.15).normalize().lerp(new V3(0.12, -0.34, 0.93).normalize(), surgeK).normalize();
+    P.R.d2.set(0.10, 0.96, 0.22).normalize().lerp(new V3(0.10, -0.32, 0.94).normalize(), surgeK).normalize();
     P.R.pole.set(-0.42, -0.72, -0.54);
     P.R.grip = surgeK > 0.78 ? 'pinch' : (surgeK > 0.22 ? 'splay' : 'cup');
-    P.R.hl = 0.045;
+    P.R.hl = 0.044;
 
     if (t >= 1.85) {
       rig._ibHardBlackout = true;
-      c.env?.setBlackout?.(true);
+      (c.env || c.perf?.env)?.setBlackout?.(true);
     }
 
-    c.emit(0.55, 'motionCue', { phase: 'ib_lunge_surge' });
+    c.emit(0.54, 'motionCue', { phase: 'ib_lunge_surge' });
     c.emit(1.85, 'motionCue', { phase: 'ib_lunge_blackout', keepBlackout: Boolean(opts?.keepBlackout) });
   },
   end(c) {
@@ -1401,7 +1573,7 @@ export const ibCrawlLungeSnatchBlackout = {
     c.P.lean.set(0.12, 0, 0);
     c.rig.s.hip.snap(new V3(0, 0, 0));
     c.rig.s.lean.snap(new V3(0.12, 0, 0));
-    clearBranchAndIbState(c.rig, c.env, { keepIbDarkness: keepBlk });
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env), { keepIbDarkness: keepBlk });
   },
 };
 
