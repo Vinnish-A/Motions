@@ -26,6 +26,8 @@ export const MOGENTS_BROWSER_EFFECTORS = Object.freeze([
   'audio_delayed_knock',
   'chat_sync_parrot_retract',
   'input_ghost_echo',
+  'yinqi_page_burn',
+  'yinqi_talisman_copy',
 ]);
 
 const DANMAKU_MOOD_TO_TONE = {
@@ -67,6 +69,8 @@ const CLIP_ALIAS_MAP = {
   ib_crawl_demand_pen: 'ib_blackout_crawl_demand_pen',
   ib_crawl_lunge_snatch: 'ib_crawl_lunge_snatch_blackout',
   ib_brace_frame_exit: 'ib_spot_escape_brace_frame_exit',
+  wraith_stalk: 'horror_wraith_stalk',
+  w01_horror_wraith_stalk_4beat: 'horror_wraith_stalk',
 };
 
 const CURTAIN_LAYER_MAP = {
