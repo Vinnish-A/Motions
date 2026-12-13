@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import {
   anticipationDriveSettle,
   bell,
+  bodyDirToWorld,
   bodyLocalToWorld,
   clamp,
   enforceTwoHandSeparation,
@@ -471,28 +472,28 @@ export function registerStreetDanceSkills(registry) {
             legIk.unlockFoot('R');
 
             if (state.phase === 'B1_indian_toprock') {
-              // Two crisp Indian-step Toprock cross-outs (L cross -> open -> R cross -> open) with chest open-arms!
+              // Two big Indian-step Toprock cross-outs (L cross -> wide open -> R cross -> wide open) with wide chest spread!
               const cyc = u < 0.5 ? u * 2 : (u - 0.5) * 2;
               const sideSgn = u < 0.5 ? 1 : -1;
-              const crossW = bell(cyc, 0.8);
-              const hipPt = yawFloorWorld(state.baseRoot, state.baseYaw, -0.05 * sideSgn * crossW, 0, 0.04 * crossW);
+              const crossW = bell(cyc, 0.76);
+              const hipPt = yawFloorWorld(state.baseRoot, state.baseYaw, -0.11 * sideSgn * crossW, 0, 0.07 * crossW);
               legIk.rootPos.set(hipPt.x, 0, hipPt.z);
-              legIk.rootYaw = state.baseYaw - 0.20 * sideSgn * crossW;
-              legIk.pelvisHeight = state.standY - 0.065 * crossW;
-              P.lean.set(-0.08 * crossW, 0.14 * sideSgn * crossW, 0);
+              legIk.rootYaw = state.baseYaw - 0.26 * sideSgn * crossW;
+              legIk.pelvisHeight = state.standY - 0.095 * crossW;
+              P.lean.set(-0.12 * crossW, 0.18 * sideSgn * crossW, 0);
 
               if (sideSgn > 0) {
-                legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.13, -0.05, crossW), 0.06 * crossW, 0.16 * crossW, new V3()));
-                legIk.feet.R.solePos.copy(legIk.localToWorld(-0.13, 0, 0, new V3()));
+                legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.16, -0.09, crossW), 0.10 * crossW, 0.22 * crossW, new V3()));
+                legIk.feet.R.solePos.copy(legIk.localToWorld(-0.16, 0, -0.03 * crossW, new V3()));
               } else {
-                legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.13, 0.05, crossW), 0.06 * crossW, 0.16 * crossW, new V3()));
-                legIk.feet.L.solePos.copy(legIk.localToWorld(0.13, 0, 0, new V3()));
+                legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.16, 0.09, crossW), 0.10 * crossW, 0.22 * crossW, new V3()));
+                legIk.feet.L.solePos.copy(legIk.localToWorld(0.16, 0, -0.03 * crossW, new V3()));
               }
-              setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, mix(0.08, 0.30, crossW), 0.34, 0.22), {
-                preset: 'open_palm', elbowSpread: 0.78, hl: 0.025,
+              setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, mix(0.06, 0.36, crossW), mix(0.24, 0.44, crossW), 0.24), {
+                preset: 'open_palm', elbowSpread: 0.82, hl: 0.022,
               });
-              setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, mix(-0.08, -0.30, crossW), 0.34, 0.22), {
-                preset: 'open_palm', elbowSpread: 0.78, hl: 0.025,
+              setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, mix(-0.06, -0.36, crossW), mix(0.24, 0.44, crossW), 0.24), {
+                preset: 'open_palm', elbowSpread: 0.82, hl: 0.022,
               });
             } else if (state.phase === 'B2_floor_six_step') {
               if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowFloorWrist: true };
@@ -564,16 +565,21 @@ export function registerStreetDanceSkills(registry) {
   });
 
   // ===========================================================================
-  // M109: `ape_scratch_head_groove` ("猩猩挠头" — 314 Luxury Safe Room Opening Groove)
-  // Full-body bouncy knee-bend ape groove (`leaveChair: true`), playful asymmetric monkey posture:
-  // one hand curves lightly over crown/occiput (`minHeadDist >= 0.135m >= 0.115m`,
-  // `minHairpinDist >= 60mm >= 25mm`, interior elbow `>= 60° >= 56°`) scratching in rhythm while
-  // the other hand scratches side ribcage/underarm with groovy hip sway & deadpan-cute expression!
+  // M109: `ape_scratch_head_groove` ("猩猩挠头" — High-Excursion Deep Horse-Stance Monkey Groove!)
+  //   - Wide Deep Horse-Stance Squat Bounce: feet planted wide (±0.22m = 44cm, toes turned out 0.24 rad)
+  //     with alternating unweighted foot stomps, deep rhythmic knee bend (`standY - 0.12m - 0.055m * bounce`),
+  //     big ±0.14m lateral pelvis pump & 1.8x counter-tilting ribcage, deadpan soul-stare!
+  //   - Arms: one arm arches HIGH and WIDE over the crown in a rounded monkey O-arc (hovering 3.5-4.5cm
+  //     above top of skull/hairpin: `minHeadDist >= 0.14m >= 0.118m`, `minHairpinDist >= 0.04m >= 0.028m`)
+  //     performing vigorous 3.5Hz raking scratch strokes across the crown (`±5.5cm` arc + claw curl
+  //     oscillation + head tilting into the scratching paw!), while the other curved claw actively
+  //     scratches her lower side-ribs / under-armpit (`±5.2cm` vertical/fore-aft strokes), then cleanly
+  //     swaps arms in Phase 2 (`B2`) so both sides scratch!
   // ===========================================================================
   registry.register({
     id: 'ape_scratch_head_groove',
     category: 'street_popular_dance',
-    zh: 'M109 猩猩挠头律动（全身体屈膝弹跳摆胯 + 一手挠头顶一手挠肋侧搞怪猴子律动）',
+    zh: 'M109 猩猩挠头搞怪律动（44cm宽马步深蹲弹跳大幅顶胯 + 高拱圆弧手过顶3.5Hz挠头顶另一爪挠肋下 + 换手对称狂挠）',
     capabilities: [
       'locomotionAndRoot',
       'lowerLimbsAndFeet',
@@ -600,161 +606,235 @@ export function registerStreetDanceSkills(registry) {
       'hand.R',
     ],
     cancelPolicy: 'immediate_safe',
-    timeout: 7.5,
+    timeout: 8.0,
     onEntry({ world, legIk, args, state }) {
       state.baseRoot = legIk.rootPos.clone();
       state.baseYaw = 0.0; // Face front camera dead-on (+Z)
       state.standY = world.bodyProfile?.dimensions?.standingHipY ?? 0.890;
+      state.prevRootHl = legIk.rootHl;
+      legIk.rootHl = 0.024; // Crisp beat-accurate pelvis pump!
       state.variant = args?.variant || 'normal';
       state.grooved = false;
     },
     breakdowns: [
       {
         id: 'B1_ape_groove_left_crown',
-        label: '中割1：宽马步屈膝弹跳摆胯 + 左爪挠头顶右爪挠肋侧搞怪律动',
-        nominalDur: 1.28,
-        minDur: 1.05,
+        label: '中割1：44cm深马步大幅摆胯弹跳 + 左臂高拱圆弧过顶高频挠头、右爪狂挠右侧肋下',
+        nominalDur: 1.38,
+        minDur: 1.15,
         drive(ctx, u) {
           const { world, rig, legIk, P, perf, state } = ctx;
-          const kIn = u < 0.18 ? quintic(u / 0.18) : 1.0;
-          if (u > 0.55) state.grooved = true;
+          const kIn = u < 0.16 ? quintic(u / 0.16) : 1.0;
+          if (u > 0.50) state.grooved = true;
           legIk.unlockFoot('L');
           legIk.unlockFoot('R');
 
           const ph = u * Math.PI * 4.0;
-          const sway = Math.sin(ph * 0.5);
-          const bounce = Math.abs(Math.sin(ph));
-          const scratch = Math.sin(u * Math.PI * 10.0);
+          const sway = Math.sin(ph);
+          const beatBounce = Math.pow(Math.sin(ph), 2);
+          // 3.5 Hz vigorous raking scratch frequency (~5 full cycles over 1.38s)!
+          const scratchPh = u * Math.PI * 2 * 5.0;
+          const rakeS = Math.sin(scratchPh);
+          const rakeC = Math.cos(scratchPh);
 
-          legIk.rootPos.set(state.baseRoot.x + 0.068 * sway * kIn, 0, state.baseRoot.z);
-          legIk.rootYaw = state.baseYaw + 0.08 * sway * kIn;
-          legIk.pelvisHeight = mix(state.standY, state.standY - 0.088 + 0.032 * bounce, kIn);
-          legIk.feet.L.solePos.copy(legIk.localToWorld(0.175, Math.max(0, -sway) * 0.024 * kIn, 0, new V3()));
-          legIk.feet.R.solePos.copy(legIk.localToWorld(-0.175, Math.max(0, sway) * 0.024 * kIn, 0, new V3()));
+          // Wide ±0.22m (44cm) horse-stance with toes turned out 0.24 rad, deep squat (-0.12 - 0.055*bounce), ±0.14m pelvis pump!
+          legIk.rootPos.set(state.baseRoot.x + 0.140 * sway * kIn, 0, state.baseRoot.z + 0.035 * beatBounce * kIn);
+          legIk.rootYaw = state.baseYaw - 0.12 * sway * kIn;
+          legIk.pelvisHeight = mix(state.standY, state.standY - 0.120 - 0.055 * beatBounce, kIn);
 
-          P.lean.set(0.11 * kIn + 0.03 * bounce, 0.07 * sway, -0.14 * sway * kIn);
-          P.shL.x += 0.052 * kIn;
-          P.shR.x += 0.035 * bounce * kIn;
+          const stompL = Math.max(0, -sway) * 0.052 * kIn;
+          const stompR = Math.max(0, sway) * 0.052 * kIn;
+          legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.10, 0.22, kIn), stompL, 0.02 * stompL, new V3()));
+          legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.10, -0.22, kIn), stompR, 0.02 * stompR, new V3()));
+          legIk.feet.L.yaw = legIk.rootYaw + 0.24 * kIn;
+          legIk.feet.R.yaw = legIk.rootYaw - 0.24 * kIn;
 
-          const headPos = rig.nb('head')?.getWorldPosition(new V3()) || new V3(legIk.rootPos.x, 1.32, legIk.rootPos.z);
-          // Left hand curves lightly over upper-left crown (>= 15.8cm from head bone, far from right-temple pearl hairpin!)
-          const crownL = headPos.clone().add(new V3(0.118, 0.112 + 0.016 * scratch, 0.018 + 0.012 * scratch));
-          const standL = bodyLocalToWorld(world, rig, 0.20, -0.02, 0.06);
+          // Boosted 1.8x counter-tilting ribcage + monkey forward crouch
+          P.lean.set(0.12 * kIn + 0.045 * beatBounce, 0.12 * sway * kIn, -0.30 * sway * kIn);
+          P.shL.x += 0.062 * kIn;
+          P.shR.x += 0.045 * beatBounce * kIn;
+
+          const headPos = rig.nb('head')?.getWorldPosition(new V3()) || new V3(legIk.rootPos.x, 1.28, legIk.rootPos.z);
+          // Left arm arches HIGH and WIDE over top-front crown in rounded frontal-plane monkey O-arc!
+          const crownL = headPos.clone().add(new V3(
+            0.048 + 0.058 * rakeS,
+            0.228 + 0.022 * Math.abs(rakeC),
+            0.038 + 0.024 * rakeC,
+          ));
+          const standL = bodyLocalToWorld(world, rig, 0.23, -0.02, 0.05);
           setSafeHandTarget(world, rig, P, 'L', standL.lerp(crownL, kIn), {
-            d1: [-0.62, -0.52, 0.58],
-            d2: [-0.45, -0.78, -0.42],
+            d1: [-0.78, -0.46 + 0.16 * rakeC, 0.22],
+            d2: [-0.34, -0.88, -0.24],
             preset: 'cat_paw',
-            elbowSpread: 0.86,
-            elbowDown: 0.05,
-            minChordRatio: 0.52,
-            hl: 0.022,
+            elbowSpread: 1.15,
+            elbowDown: 0.24,
+            minChordRatio: 0.55,
+            hl: 0.016,
           });
+          bodyDirToWorld(world, 0.96, 0.22, 0.12, P.L.pole);
+          const clawL = 0.28 * rakeS;
+          P.L.fingers = [0.46, 0.88 + clawL, 0.94 + clawL, 0.96 + clawL, 0.90 + clawL];
 
-          // Right hand scratches right side ribcage / underarm in counter-rhythm!
-          const ribR = bodyLocalToWorld(world, rig, -0.195, 0.195 + 0.026 * scratch, 0.148);
-          const standR = bodyLocalToWorld(world, rig, -0.20, -0.02, 0.06);
+          // Right curved claw actively scratches outer right side-ribs / flank with bowed lateral monkey elbow!
+          const ribR = bodyLocalToWorld(
+            world,
+            rig,
+            -0.246,
+            0.105 + 0.056 * rakeC,
+            0.042 + 0.036 * rakeS,
+          );
+          const standR = bodyLocalToWorld(world, rig, -0.23, -0.02, 0.05);
           setSafeHandTarget(world, rig, P, 'R', standR.lerp(ribR, kIn), {
-            d1: [0.42, 0.78, 0.45],
-            d2: [0.88, -0.35, -0.30],
+            d1: [0.52, 0.58, 0.54],
+            d2: [0.84, -0.38, -0.26],
             preset: 'cat_paw',
-            elbowSpread: 0.74,
-            minChordRatio: 0.50,
-            hl: 0.022,
+            elbowSpread: 1.08,
+            elbowDown: -0.12,
+            minChordRatio: 0.52,
+            hl: 0.016,
           });
+          bodyDirToWorld(world, -0.96, -0.10, 0.08, P.R.pole);
+          const clawR = -0.28 * rakeC;
+          P.R.fingers = [0.46, 0.88 + clawR, 0.94 + clawR, 0.96 + clawR, 0.90 + clawR];
 
+          // Deadpan soul-stare locked on camera while head tilts rhythmically INTO the scratching left paw!
           const cam = perf?.env?.camPos?.() || new V3(legIk.rootPos.x, 1.12, legIk.rootPos.z + 2.18);
           P.gaze.copy(cam);
-          P.headFollow = 0.82;
-          P.head.z += (0.15 + 0.04 * sway) * kIn;
-          P.head.x -= 0.04 * kIn;
+          P.fixate = 'lock';
+          P.blink = false;
+          P.headFollow = 0.88;
+          P.head.z += (0.18 + 0.045 * rakeS) * kIn;
+          P.head.x -= 0.03 * kIn;
           if (state.variant !== 'anomaly') {
-            rig.mouthShapes = { ou: 0.34 * kIn, aa: 0 };
-            rig.setMorph('Fcl_BRW_Fun', 0.38 * kIn);
-            rig.setMorph('Momo_EYELID_Aloof_L', 0.18 * kIn);
-            rig.setMorph('Momo_EYELID_Aloof_R', 0.18 * kIn);
+            rig.mouthShapes = { ou: 0.36 * kIn, aa: 0 };
+            rig.setMorph('Momo_EYELID_Aloof_L', 0.24 * kIn);
+            rig.setMorph('Momo_EYELID_Aloof_R', 0.24 * kIn);
           }
         },
       },
       {
-        id: 'B2_ape_groove_swap_bounce',
-        label: '中割2：换边屈膝晃胯 + 右手绕后脑勺挠头左爪挠左肋搞怪呆萌定格',
-        nominalDur: 1.18,
-        minDur: 0.98,
+        id: 'B2_ape_groove_swap_right_crown',
+        label: '中割2：换手对称狂挠！右臂高拱过顶3.5Hz挠头顶、左爪狂挠左侧肋下+深马步大幅顶胯',
+        nominalDur: 1.36,
+        minDur: 1.12,
         drive(ctx, u) {
           const { world, rig, legIk, P, perf, state } = ctx;
-          const k = quintic(Math.min(1, u * 2.2));
+          const swapK = quintic(Math.min(1, u * 3.2));
           const ph = u * Math.PI * 4.0;
-          const sway = -Math.sin(ph * 0.5);
-          const bounce = Math.abs(Math.sin(ph));
-          const scratch = Math.sin(u * Math.PI * 10.0);
+          const sway = -Math.sin(ph);
+          const beatBounce = Math.pow(Math.sin(ph), 2);
+          const scratchPh = u * Math.PI * 2 * 5.0;
+          const rakeS = Math.sin(scratchPh);
+          const rakeC = Math.cos(scratchPh);
 
-          legIk.rootPos.set(state.baseRoot.x + 0.068 * sway, 0, state.baseRoot.z);
-          legIk.rootYaw = state.baseYaw + 0.08 * sway;
-          legIk.pelvisHeight = state.standY - 0.088 + 0.032 * bounce;
-          legIk.feet.L.solePos.copy(legIk.localToWorld(0.175, Math.max(0, -sway) * 0.024, 0, new V3()));
-          legIk.feet.R.solePos.copy(legIk.localToWorld(-0.175, Math.max(0, sway) * 0.024, 0, new V3()));
+          legIk.rootPos.set(state.baseRoot.x + 0.140 * sway, 0, state.baseRoot.z + 0.035 * beatBounce);
+          legIk.rootYaw = state.baseYaw - 0.12 * sway;
+          legIk.pelvisHeight = state.standY - 0.120 - 0.055 * beatBounce;
 
-          P.lean.set(0.11 + 0.03 * bounce, 0.07 * sway, -0.14 * sway);
-          P.shR.x += 0.052;
-          P.shL.x += 0.035 * bounce;
+          const stompL = Math.max(0, -sway) * 0.052;
+          const stompR = Math.max(0, sway) * 0.052;
+          legIk.feet.L.solePos.copy(legIk.localToWorld(0.22, stompL, 0.02 * stompL, new V3()));
+          legIk.feet.R.solePos.copy(legIk.localToWorld(-0.22, stompR, 0.02 * stompR, new V3()));
+          legIk.feet.L.yaw = legIk.rootYaw + 0.24;
+          legIk.feet.R.yaw = legIk.rootYaw - 0.24;
 
-          const headPos = rig.nb('head')?.getWorldPosition(new V3()) || new V3(legIk.rootPos.x, 1.32, legIk.rootPos.z);
-          // Left hand drops to scratch left ribcage
-          const ribL = bodyLocalToWorld(world, rig, 0.195, 0.195 + 0.026 * scratch, 0.148);
-          setSafeHandTarget(world, rig, P, 'L', P.L.pos.clone().lerp(ribL, k), {
-            d1: [-0.42, 0.78, 0.45],
-            d2: [-0.88, -0.35, -0.30],
+          P.lean.set(0.12 + 0.045 * beatBounce, 0.12 * sway, -0.30 * sway);
+          P.shR.x += 0.062;
+          P.shL.x += 0.045 * beatBounce;
+
+          const headPos = rig.nb('head')?.getWorldPosition(new V3()) || new V3(legIk.rootPos.x, 1.28, legIk.rootPos.z);
+
+          // Left curved claw drops in a wide outer arc to actively scratch left outer lower side-ribs / flank!
+          const ribL = bodyLocalToWorld(
+            world,
+            rig,
+            0.246,
+            0.105 + 0.056 * rakeC,
+            0.042 + 0.036 * rakeS,
+          );
+          const prevCrownL = headPos.clone().add(new V3(0.08, 0.228, 0.04));
+          const curL = prevCrownL.lerp(ribL, swapK);
+          curL.x += 0.10 * Math.sin(Math.PI * swapK);
+          setSafeHandTarget(world, rig, P, 'L', curL, {
+            d1: [-0.52, 0.58, 0.54],
+            d2: [-0.84, -0.38, -0.26],
             preset: 'cat_paw',
-            elbowSpread: 0.74,
-            minChordRatio: 0.50,
-            hl: 0.024,
-          });
-
-          // Right hand curves high behind posterior occiput (z = -0.045 -> >= 85mm behind right-temple pearl hairpin!)
-          const occiputR = headPos.clone().add(new V3(-0.128, 0.132 + 0.015 * scratch, -0.045));
-          setSafeHandTarget(world, rig, P, 'R', P.R.pos.clone().lerp(occiputR, k), {
-            d1: [0.42, -0.32, -0.85],
-            d2: [0.48, -0.76, 0.42],
-            preset: 'cat_paw',
-            elbowSpread: 0.84,
-            elbowDown: 0.04,
+            elbowSpread: 1.08,
+            elbowDown: -0.12,
             minChordRatio: 0.52,
-            hl: 0.024,
+            hl: 0.016,
           });
+          bodyDirToWorld(world, 0.96, -0.10, 0.08, P.L.pole);
+          const clawL = -0.28 * rakeC;
+          P.L.fingers = [0.46, 0.88 + clawL, 0.94 + clawL, 0.96 + clawL, 0.90 + clawL];
 
+          // Right arm arches HIGH and WIDE over top-front crown in rounded frontal-plane monkey O-arc!
+          const crownR = headPos.clone().add(new V3(
+            -0.048 + 0.058 * rakeS,
+            0.228 + 0.022 * Math.abs(rakeC),
+            0.038 + 0.024 * rakeC,
+          ));
+          const prevRibR = bodyLocalToWorld(world, rig, -0.246, 0.105, 0.042);
+          const curR = prevRibR.lerp(crownR, swapK);
+          curR.x -= 0.11 * Math.sin(Math.PI * swapK);
+          setSafeHandTarget(world, rig, P, 'R', curR, {
+            d1: [0.78, -0.46 + 0.16 * rakeC, 0.22],
+            d2: [0.34, -0.88, -0.24],
+            preset: 'cat_paw',
+            elbowSpread: 1.15,
+            elbowDown: 0.24,
+            minChordRatio: 0.55,
+            hl: 0.016,
+          });
+          bodyDirToWorld(world, -0.96, 0.22, 0.12, P.R.pole);
+          const clawR = 0.28 * rakeS;
+          P.R.fingers = [0.46, 0.88 + clawR, 0.94 + clawR, 0.96 + clawR, 0.90 + clawR];
+
+          // Head tilts INTO the scratching right paw while locking deadpan soul-stare on camera!
           const cam = perf?.env?.camPos?.() || new V3(legIk.rootPos.x, 1.12, legIk.rootPos.z + 2.18);
           P.gaze.copy(cam);
-          P.headFollow = 0.82;
-          P.head.z += -0.15 + 0.04 * sway;
-          P.head.x -= 0.04;
+          P.fixate = 'lock';
+          P.blink = false;
+          P.headFollow = 0.88;
+          P.head.z += -0.18 + 0.045 * rakeS;
+          P.head.x -= 0.03;
           if (state.variant !== 'anomaly') {
-            rig.mouthShapes = { ou: 0.32, aa: 0 };
-            rig.setMorph('Fcl_BRW_Fun', 0.40);
+            rig.mouthShapes = { ou: 0.36, aa: 0 };
+            rig.setMorph('Momo_EYELID_Aloof_L', 0.24);
+            rig.setMorph('Momo_EYELID_Aloof_R', 0.24);
           }
         },
       },
       {
         id: 'B3_ape_settle_stand',
-        label: '中割3：收爪立正平顺归位',
-        nominalDur: 0.44,
-        minDur: 0.36,
+        label: '中割3：收爪并步立正平顺归位',
+        nominalDur: 0.46,
+        minDur: 0.38,
         drive(ctx, u) {
           const { world, rig, legIk, P, state } = ctx;
           const k = quintic(u);
+          legIk.rootHl = mix(0.024, state.prevRootHl || 0.06, k);
           legIk.rootPos.lerp(state.baseRoot, k);
           legIk.rootYaw = mix(legIk.rootYaw, state.baseYaw, k);
           legIk.pelvisHeight = mix(legIk.pelvisHeight, state.standY, k);
           legIk.feet.L.solePos.lerp(legIk.localToWorld(0.085, 0, 0, new V3()), k);
           legIk.feet.R.solePos.lerp(legIk.localToWorld(-0.085, 0, 0, new V3()), k);
-          P.lean.set(mix(0.11, 0.03, k), 0, 0);
-          setSafeHandTarget(world, rig, P, 'L', P.L.pos.clone().lerp(bodyLocalToWorld(world, rig, 0.195, -0.02, 0.06), k), { preset: 'relaxed', hl: 0.045 });
-          setSafeHandTarget(world, rig, P, 'R', P.R.pos.clone().lerp(bodyLocalToWorld(world, rig, -0.195, -0.02, 0.06), k), { preset: 'relaxed', hl: 0.045 });
+          legIk.feet.L.yaw = mix(legIk.feet.L.yaw, state.baseYaw, k);
+          legIk.feet.R.yaw = mix(legIk.feet.R.yaw, state.baseYaw, k);
+          P.lean.set(mix(0.12, 0.03, k), 0, 0);
+          P.L.fingers = null;
+          P.R.fingers = null;
+          setSafeHandTarget(world, rig, P, 'L', P.L.pos.clone().lerp(bodyLocalToWorld(world, rig, 0.195, -0.02, 0.06), k), { preset: 'relaxed', hl: 0.042 });
+          setSafeHandTarget(world, rig, P, 'R', P.R.pos.clone().lerp(bodyLocalToWorld(world, rig, -0.195, -0.02, 0.06), k), { preset: 'relaxed', hl: 0.042 });
+          P.blink = true;
+          P.fixate = 'auto';
           rig.mouthShapes = null;
           rig.setMorph('Fcl_BRW_Fun', 0);
           rig.setMorph('Momo_EYELID_Aloof_L', 0);
           rig.setMorph('Momo_EYELID_Aloof_R', 0);
         },
         onExit({ world, legIk, state }) {
+          legIk.rootHl = state.prevRootHl || 0.06;
           resetFloorworkToStanding(world, legIk, state.baseRoot, state.baseYaw, state.standY);
         },
       },
@@ -767,7 +847,14 @@ export function registerStreetDanceSkills(registry) {
         emitFact('ape_scratch_head_groove_completed');
       },
     },
-    cleanup({ world, rig, legIk, state }) {
+    cleanup({ world, rig, legIk, P, state }) {
+      if (legIk && state.prevRootHl) legIk.rootHl = state.prevRootHl;
+      if (P) {
+        P.L.fingers = null;
+        P.R.fingers = null;
+        P.blink = true;
+        P.fixate = 'auto';
+      }
       rig.mouthShapes = null;
       rig.setMorph('Fcl_BRW_Fun', 0);
       rig.setMorph('Momo_EYELID_Aloof_L', 0);

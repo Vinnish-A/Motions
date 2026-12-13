@@ -344,8 +344,8 @@ export const tapFingersDesk2Tier = {
     const distFromStrike = Math.abs(cyc - 0.50);
     const inContactZone = t >= 0.38 && t <= dur - 0.32 && distFromStrike <= 0.085;
     const liftHeight = inContactZone
-      ? 0.0004
-      : 0.0004 + 0.022 * Math.pow(Math.sin(Math.PI * clamp((distFromStrike - 0.085) / 0.415, 0, 1)), 0.85);
+      ? -0.0014
+      : -0.0014 + 0.0235 * Math.pow(Math.sin(Math.PI * clamp((distFromStrike - 0.085) / 0.415, 0, 1)), 0.85);
 
     const tapTarget = new V3(woodTapX, deskTop + liftHeight, woodTapZ);
     const fromL = c.saved('fromL', () => P.L.pos.clone());
@@ -974,8 +974,9 @@ export const fourthWallLeanCloseWhisper = {
     c.perf.writePause = true;
 
     const leanW = c.env4(0.0, 0.95, dur - 0.85, dur, quintic, quintic);
-    P.lean.x += 0.24 * leanW;
-    P.hip.z += 0.035 * leanW;
+    P.lean.x += 0.33 * leanW;
+    P.hip.y += 0.024 * leanW;
+    P.hip.z -= 0.010 * leanW;
     P.blink = false;
     P.fixate = 'lock';
     P.gaze.copy(c.look('camera'));

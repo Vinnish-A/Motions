@@ -249,6 +249,12 @@ export class WorldState {
       }
       this.rig.fix = { p: new V3(0, 1.0, 0.34), t: 0, next: 0.3, pending: -1, micro: new V3() };
       this.rig.vrm.springBoneManager?.reset();
+      this.rig._overrideStandingPosture = false;
+      this.rig._ibCrawlClipMode = false;
+      this.rig._ibCameraCreep = null;
+      this.rig._ibBlackoutProgress = 0;
+      this.rig._ibHardBlackout = false;
+      this.rig._allowWideSeatedArm = false;
       this.perf.rng = makeRng(this.seed + 101);
       if (this.perf.writer) {
         this.perf.writer.rng = makeRng(this.seed + 202);
@@ -330,8 +336,11 @@ export class WorldState {
       this.actor.activityPaused = false;
       this.actor.supports = new Set(['chair_desk']);
       this.actor.held = { L: null, R: this.perf.penInHand ? 'pen_01' : null };
+      this.legacyRoomGroup.userData?.resetDeskShake?.();
+      this.legacyRoomGroup.userData?.resetChairOffset?.();
       if (this.rig._sharedPenHolderProp) {
         this.rig._sharedPenHolderProp.root.visible = true;
+        this.rig._sharedPenHolderProp.resetDeskShake?.();
         this.rig._sharedPenHolderProp.syncCfg(this.perf.env.cfg);
       }
       this.perf.recover();

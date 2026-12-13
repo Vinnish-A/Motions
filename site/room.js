@@ -1006,13 +1006,17 @@ export function buildRoom(desk) {
   room.add(chairGroup);
 
   // ==================== 6. WALNUT DESK & SEAMLESS L-RETURN WING ====================
+  const deskShakeGroup = new THREE.Group();
+  deskShakeGroup.name = 'desk_shake_group';
+  room.add(deskShakeGroup);
+
   const deskMat = new THREE.MeshStandardMaterial({ map: deskWoodTex, roughness: 0.64, metalness: 0.03 });
   const deskEdgeMat = new THREE.MeshStandardMaterial({ map: darkWoodTex, roughness: 0.60 });
   const rear = desk.front - desk.depth;
 
-  box(desk.width, 0.054, desk.depth, desk.x, desk.top - 0.027, desk.front - desk.depth / 2, deskMat);
-  box(desk.width + 0.008, 0.018, 0.014, desk.x, desk.top - 0.012, desk.front + 0.003, deskEdgeMat);
-  box(0.48, 0.054, 0.48, 0.96, desk.top - 0.027, rear - 0.24, deskMat);
+  box(desk.width, 0.054, desk.depth, desk.x, desk.top - 0.027, desk.front - desk.depth / 2, deskMat, 0, deskShakeGroup);
+  box(desk.width + 0.008, 0.018, 0.014, desk.x, desk.top - 0.012, desk.front + 0.003, deskEdgeMat, 0, deskShakeGroup);
+  box(0.48, 0.054, 0.48, 0.96, desk.top - 0.027, rear - 0.24, deskMat, 0, deskShakeGroup);
 
   const legMat = stdMat(0x3a3534, 0.55, 0.35);
   for (const [lx, lz] of [
@@ -1022,10 +1026,10 @@ export function buildRoom(desk) {
     [1.11, rear - 0.39],
     [0.77, rear - 0.02],
   ]) {
-    box(0.055, desk.top - 0.054, 0.055, lx, (desk.top - 0.054) / 2, lz, legMat);
+    box(0.055, desk.top - 0.054, 0.055, lx, (desk.top - 0.054) / 2, lz, legMat, 0, deskShakeGroup);
   }
-  box(2.16, 0.04, 0.03, 0, desk.top - 0.074, rear + 0.07, legMat);
-  addMesh(new THREE.CylinderGeometry(0.024, 0.024, 0.003, 18), stdMat(0x2a2d33, 0.5), 0.67, desk.top + 0.001, 0.08);
+  box(2.16, 0.04, 0.03, 0, desk.top - 0.074, rear + 0.07, legMat, 0, deskShakeGroup);
+  addMesh(new THREE.CylinderGeometry(0.024, 0.024, 0.003, 18), stdMat(0x2a2d33, 0.5), 0.67, desk.top + 0.001, 0.08, 0, 0, 0, deskShakeGroup);
 
   // ==================== 7. SECONDARY MONITOR (FACING MOMO!) ====================
   const monGroup = new THREE.Group();
@@ -1085,7 +1089,7 @@ export function buildRoom(desk) {
   box(0.165, 0.009, 0.125, 0, 0.0045, -0.048, standMetalMat, 0, monGroup);
   addMesh(new THREE.CylinderGeometry(0.003, 0.003, 0.16, 8), stdMat(0x181a1f, 0.7), 0.012, 0.085, -0.052, 0.12, 0, 0, monGroup);
 
-  room.add(monGroup);
+  deskShakeGroup.add(monGroup);
 
   // ==================== 8. ARTICULATED BRASS & CHARCOAL STUDY LAMP ====================
   const lampGroup = new THREE.Group();
@@ -1108,7 +1112,7 @@ export function buildRoom(desk) {
   const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe6ba });
   addMesh(new THREE.SphereGeometry(0.019, 12, 10), bulbMat, 0, -0.030, 0, 0, 0, 0, shadeHead);
   lampGroup.add(shadeHead);
-  room.add(lampGroup);
+  deskShakeGroup.add(lampGroup);
 
   // Subtle webcam/ring-light tripod silhouette facing Momo at `z = 1.48` (visible in `host_pov`!)
   const camTripod = new THREE.Group();
@@ -1126,8 +1130,8 @@ export function buildRoom(desk) {
   const coasterRimMat = stdMat(0x3d434d, 0.65);
   const coasterCorkMat = stdMat(0xa5815c, 0.88);
   for (const [cx, cz] of [[-0.36, 0.36], [0.30, 0.22]]) {
-    addMesh(new THREE.CylinderGeometry(0.049, 0.050, 0.0012, 24), coasterRimMat, cx, desk.top + 0.0006, cz);
-    addMesh(new THREE.CylinderGeometry(0.044, 0.044, 0.0014, 24), coasterCorkMat, cx, desk.top + 0.0007, cz);
+    addMesh(new THREE.CylinderGeometry(0.049, 0.050, 0.0012, 24), coasterRimMat, cx, desk.top + 0.0006, cz, 0, 0, 0, deskShakeGroup);
+    addMesh(new THREE.CylinderGeometry(0.044, 0.044, 0.0014, 24), coasterCorkMat, cx, desk.top + 0.0007, cz, 0, 0, 0, deskShakeGroup);
   }
   registerSlot('deskmate_coaster', 0.30, desk.top + 0.0014, 0.22, 0, {
     label: '桌面“同桌”空位与第二只热可可杯垫',
@@ -1135,8 +1139,8 @@ export function buildRoom(desk) {
   });
 
   const stickyMat = new THREE.MeshStandardMaterial({ map: stickyTex, roughness: 0.85, side: THREE.DoubleSide });
-  addMesh(new THREE.PlaneGeometry(0.058, 0.058), stickyMat, 0.272, desk.top + 0.0007, 0.422, -Math.PI / 2, 0, -0.06);
-  addMesh(new THREE.PlaneGeometry(0.046, 0.022), stdMat(0xb9cad8, 0.85), 0.268, desk.top + 0.0005, 0.462, -Math.PI / 2, 0, 0.08);
+  addMesh(new THREE.PlaneGeometry(0.058, 0.058), stickyMat, 0.272, desk.top + 0.0007, 0.422, -Math.PI / 2, 0, -0.06, deskShakeGroup);
+  addMesh(new THREE.PlaneGeometry(0.046, 0.022), stdMat(0xb9cad8, 0.85), 0.268, desk.top + 0.0005, 0.462, -Math.PI / 2, 0, 0.08, deskShakeGroup);
 
   const timerGroup = new THREE.Group();
   timerGroup.position.set(-0.214, desk.top, 0.418);
@@ -1144,7 +1148,7 @@ export function buildRoom(desk) {
   addMesh(new THREE.CylinderGeometry(0.021, 0.024, 0.015, 20), stdMat(0xe6dfd3, 0.55), 0, 0.0075, 0, 0, 0, 0, timerGroup);
   addMesh(new THREE.CylinderGeometry(0.015, 0.015, 0.003, 18), brassMat, 0, 0.016, 0, 0, 0, 0, timerGroup);
   box(0.022, 0.008, 0.003, 0, 0.008, -0.0215, stdMat(0x202833, 0.3), 0, timerGroup);
-  room.add(timerGroup);
+  deskShakeGroup.add(timerGroup);
 
   const mouseGroup = new THREE.Group();
   mouseGroup.position.set(-0.232, desk.top, 0.305);
@@ -1153,7 +1157,7 @@ export function buildRoom(desk) {
   mouseGeo.scale(0.95, 0.46, 1.55);
   addMesh(mouseGeo, stdMat(0xdcd6ca, 0.48), 0, 0.007, 0, 0, 0, 0, mouseGroup);
   box(0.004, 0.006, 0.014, 0, 0.018, -0.014, stdMat(0x4a505c, 0.5), 0, mouseGroup);
-  room.add(mouseGroup);
+  deskShakeGroup.add(mouseGroup);
 
   const kbGroup = new THREE.Group();
   kbGroup.position.set(0.478, desk.top, 0.195);
@@ -1166,7 +1170,7 @@ export function buildRoom(desk) {
       box(0.015, 0.0045, 0.014, -0.096 + col * 0.0174, 0.014, -0.025 + row * 0.017, stdMat(kCol, 0.6), 0, kbGroup);
     }
   }
-  room.add(kbGroup);
+  deskShakeGroup.add(kbGroup);
 
   function addDetailedBook(bx, by, bz, bw, bh, bd, coverColor, yaw, flags = []) {
     const bg = new THREE.Group();
@@ -1182,7 +1186,7 @@ export function buildRoom(desk) {
     flags.forEach(([fz, fcol], idx) => {
       box(0.016, 0.0012, 0.012, bw / 2 + 0.003, bh * (0.35 + idx * 0.22), fz, stdMat(fcol, 0.7), 0, bg);
     });
-    room.add(bg);
+    deskShakeGroup.add(bg);
   }
   addDetailedBook(-0.56, desk.top, 0.13, 0.23, 0.046, 0.29, 0x3f5870, 0.18, [
     [-0.06, 0xd88c7a],
@@ -1201,7 +1205,7 @@ export function buildRoom(desk) {
   addMesh(pouchGeo, stdMat(0x6d8278, 0.86), 0, 0.017, 0, 0, 0, 0, pouchGroup);
   box(0.186, 0.003, 0.004, 0, 0.033, 0, brassMat, 0, pouchGroup);
   box(0.19, 0.003, 0.026, 0.01, 0.0015, 0.045, stdMat(0xc8a97e, 0.7), -0.06, pouchGroup);
-  room.add(pouchGroup);
+  deskShakeGroup.add(pouchGroup);
 
   const micGroup = new THREE.Group();
   micGroup.position.set(-0.82, desk.top, 0.14);
@@ -1220,7 +1224,7 @@ export function buildRoom(desk) {
   const micRingMat = new THREE.MeshBasicMaterial({ color: 0x3b665d });
   const micRingMesh = addMesh(new THREE.TorusGeometry(0.0206, 0.0016, 8, 20), micRingMat, 0, 0.015, 0, Math.PI / 2, 0, 0, micBody);
   micGroup.add(micBody);
-  room.add(micGroup);
+  deskShakeGroup.add(micGroup);
 
   // Subtle 3D hot-cocoa steam wisps rising above Momo's left-side mug (-0.36, desk.top + 0.10, 0.36)
   const cocoaSteamGroup = new THREE.Group();
@@ -1248,7 +1252,7 @@ export function buildRoom(desk) {
     );
     steamWisps.push({ mesh: sPlane, mat: sMat, baseY: 0.018 + sIdx * 0.022, baseOp: 0.14 - sIdx * 0.03, seed: sIdx * 2.1 });
   }
-  room.add(cocoaSteamGroup);
+  deskShakeGroup.add(cocoaSteamGroup);
 
   const cabGroup = new THREE.Group();
   cabGroup.position.set(0.98, desk.top, -0.26);
@@ -1259,15 +1263,82 @@ export function buildRoom(desk) {
     box(0.036, 0.014, 0.010, 0, dy, 0.100, brassMat, 0, cabGroup);
   }
   addMesh(new THREE.CylinderGeometry(0.004, 0.004, 0.003, 10), brassMat, 0.075, 0.036, 0.100, Math.PI / 2, 0, 0, cabGroup);
-  room.add(cabGroup);
+  deskShakeGroup.add(cabGroup);
 
   registerSlot('side_desk_stage', 0.94, desk.top, -0.04, -0.45, {
     label: '右侧 L 型副桌扩展设备/剧情道具预留台面',
     sizeM: [0.34, 0.35, 0.28],
   });
 
+  const deskShakeState = {
+    active: false,
+    elapsed: 0,
+    intensity: 1.0,
+    dz: 0,
+    pitch: 0,
+    peakDz: 0,
+  };
+  const deskPivotZ = desk.front - desk.depth * 0.5;
+  function applyDeskShakeTransform(dz, pitch) {
+    deskShakeState.dz = dz;
+    deskShakeState.pitch = pitch;
+    deskShakeState.peakDz = Math.max(deskShakeState.peakDz, Math.abs(dz));
+    if (Math.abs(dz) < 1e-6 && Math.abs(pitch) < 1e-6) {
+      deskShakeGroup.position.set(0, 0, 0);
+      deskShakeGroup.rotation.set(0, 0, 0);
+      return;
+    }
+    const c = Math.cos(pitch);
+    const s = Math.sin(pitch);
+    deskShakeGroup.rotation.set(pitch, 0, 0);
+    deskShakeGroup.position.set(
+      0,
+      desk.top - (desk.top * c - deskPivotZ * s),
+      dz + deskPivotZ - (desk.top * s + deskPivotZ * c),
+    );
+  }
+  function triggerDeskBump(intensity = 1.0) {
+    deskShakeState.active = true;
+    deskShakeState.elapsed = 0;
+    deskShakeState.intensity = Math.max(0.1, Math.min(2.5, Number(intensity) || 1.0));
+    return deskShakeState;
+  }
+  function updateDeskShake(dt) {
+    if (!deskShakeState.active) return deskShakeState;
+    deskShakeState.elapsed += dt;
+    const t = deskShakeState.elapsed;
+    if (t > 0.95) {
+      deskShakeState.active = false;
+      applyDeskShakeTransform(0, 0);
+    } else {
+      const wave = Math.exp(-7.0 * t) * Math.sin(t * 88.0) * deskShakeState.intensity;
+      applyDeskShakeTransform(0.012 * wave, 0.008 * wave);
+    }
+    return deskShakeState;
+  }
+  function resetDeskShake() {
+    deskShakeState.active = false;
+    deskShakeState.elapsed = 0;
+    deskShakeState.peakDz = 0;
+    applyDeskShakeTransform(0, 0);
+  }
+
   room.userData.storySlots = storySlots;
   room.userData.monitorGroup = monGroup;
+  room.userData.chairGroup = chairGroup;
+  room.userData.deskShakeGroup = deskShakeGroup;
+  room.userData.triggerDeskBump = triggerDeskBump;
+  room.userData.updateDeskShake = updateDeskShake;
+  room.userData.resetDeskShake = resetDeskShake;
+  room.userData.getDeskShakeState = () => ({ ...deskShakeState });
+  room.userData.setChairOffset = (dx = 0, dy = 0, dz = 0, yaw = 0) => {
+    chairGroup.position.set(dx, dy, dz);
+    chairGroup.rotation.set(0, yaw, 0);
+  };
+  room.userData.resetChairOffset = () => {
+    chairGroup.position.set(0, 0, 0);
+    chairGroup.rotation.set(0, 0, 0);
+  };
   room.userData.camTripod = camTripod;
   room.userData.setCurtainHorror = updateCurtainGeometry;
   room.userData.tickCurtainHorror = (dt) => {
@@ -1467,6 +1538,7 @@ export function buildRoom(desk) {
   };
 
   room.userData.tickRoomOmens = (dt) => {
+    updateDeskShake(dt);
     if (roomOmenState.cocoaSteamActive) {
       roomOmenState.steamPhase += dt;
       const t = roomOmenState.steamPhase;
