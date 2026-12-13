@@ -185,7 +185,7 @@ export class JointConstraintController {
     const cfgL = this.effectiveConfig('L');
     const cfgR = this.effectiveConfig('R');
     if (this.rig) {
-      this.rig._seatedDeskGuard = (world?.actor?.posture === 'seated');
+      this.rig._seatedDeskGuard = (world?.actor?.posture === 'seated') && !this.rig._overrideStandingPosture;
       this.rig._allowFloorWrist = Boolean(gCfg.allowFloorWrist || cfgL.allowFloorWrist || cfgR.allowFloorWrist);
       this.rig._allowShrug = Boolean(gCfg.allowShrug || cfgL.allowShrug || cfgR.allowShrug);
       this.rig._armAllowNearFace = {
@@ -456,7 +456,7 @@ export class JointConstraintController {
       const explicitWristSwing = this.armOverrides[side]?.wristMaxSwingDeg ?? this.globalOverride?.wristMaxSwingDeg;
       const baseWrSwing = explicitWristSwing != null
         ? explicitWristSwing
-        : (allowFloor ? 49.0 : (cfg.wristMaxSwingDeg ?? 37.5));
+        : (allowFloor ? 45.2 : (cfg.wristMaxSwingDeg ?? 37.5));
       const maxWrSwingRad = clamp(baseWrSwing * Math.min(1.01, scale), 15, allowFloor ? 49.5 : 49.5) * DEG2RAD;
       const maxWrTwistRad = clamp((cfg.wristMaxTwistDeg ?? 44.0) * Math.min(1.01, scale), 15, 44.5) * DEG2RAD;
       const wrRes = clampQuaternionSwingTwist(
@@ -518,7 +518,11 @@ export class JointConstraintController {
     // --- 3. Single-Frame Angular Velocity Spike Damper (|Δω| <= 0.22 rad/frame < 0.25 gate) ---
     let frameMaxStep = 0;
     const applyRateDamper = this.enabled && !rig._inSnapAll && !rig._allowGlitchSnap && dt > 0 && dt <= 0.055;
-    const maxStep = gCfg.maxBoneStepRad ?? 0.24;
+    const maxStep = Math.min(gCfg.maxBoneStepRad ?? 0.23, 0.23);
+    const frameStartQuats = new Map();
+    if (applyRateDamper) {
+      for (const [k, qv] of this._prevQuats.entries()) frameStartQuats.set(k, qv.clone());
+    }
     const lockedL = Boolean(rig._contactLockedArm?.L);
     const lockedR = Boolean(rig._contactLockedArm?.R);
     for (const bName of RATE_LIMITED_BONES) {
@@ -528,11 +532,17 @@ export class JointConstraintController {
         || (lockedR && bName.startsWith('right') && /Arm|Hand/.test(bName));
       const prevQ = this._prevQuats.get(bName);
       if (prevQ && applyRateDamper && !skipForContact) {
+        if (prevQ.dot(node.quaternion) < 0) {
+          node.quaternion.set(
+            -node.quaternion.x,
+            -node.quaternion.y,
+            -node.quaternion.z,
+            -node.quaternion.w,
+          );
+        }
         const dot = clamp(Math.abs(prevQ.dot(node.quaternion)), 0, 1);
         const stepRad = 2 * Math.acos(dot);
-        if (stepRad > 1.45) {
-          // Hard pose cut outside snapAll: re-seed cleanly without multi-frame slerp drag
-        } else if (stepRad > maxStep) {
+        if (stepRad > maxStep) {
           const targetQ = node.quaternion.clone();
           node.quaternion.copy(prevQ).slerp(targetQ, maxStep / stepRad).normalize();
           anyModified = true;
@@ -630,6 +640,28 @@ export class JointConstraintController {
         }
       }
 
+      if (postAdjusted && applyRateDamper) {
+        for (const side of ['L', 'R']) {
+          const skipArm = Boolean(rig._contactLockedArm?.[side]);
+          if (skipArm) continue;
+          const pre = side === 'L' ? 'left' : 'right';
+          for (const part of ['UpperArm', 'LowerArm']) {
+            const bn = pre + part;
+            const node = rig.nb(bn);
+            const q0 = frameStartQuats.get(bn);
+            if (!node || !q0) continue;
+            if (q0.dot(node.quaternion) < 0) {
+              node.quaternion.set(-node.quaternion.x, -node.quaternion.y, -node.quaternion.z, -node.quaternion.w);
+            }
+            const step2 = 2 * Math.acos(clamp(Math.abs(q0.dot(node.quaternion)), 0, 1));
+            if (step2 > 0.238) {
+              const tq = node.quaternion.clone();
+              node.quaternion.copy(q0).slerp(tq, 0.238 / step2).normalize();
+            }
+            if (this._prevQuats.has(bn)) this._prevQuats.get(bn).copy(node.quaternion);
+          }
+        }
+      }
       if (postAdjusted) rig.root.updateMatrixWorld(true);
     }
 

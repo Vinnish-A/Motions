@@ -1,7 +1,7 @@
 import { moduleActions } from './motions/index.js';
 import { compilePlanInput, MotionDSLBuilder } from './orchestration/dsl.js';
 import { loadBuiltinPlans } from './plans/index.js';
-import { ALL_EXTENDED_ACTION_SPECS, CUTE_DAILY_ACTION_SPECS, HORROR_STORYLINE_ACTION_SPECS, PEN_HOLDER_ACTION_SPECS, REQUESTED_ACTION_SPECS } from './plans/requested-actions-catalog.js';
+import { ALL_EXTENDED_ACTION_SPECS, BRANCH_AND_IB_ACTION_SPECS, CUTE_DAILY_ACTION_SPECS, HORROR_STORYLINE_ACTION_SPECS, PEN_HOLDER_ACTION_SPECS, REQUESTED_ACTION_SPECS } from './plans/requested-actions-catalog.js';
 import { createPlayer } from './player.js';
 import { createPreview, MODEL_VARIANTS } from './scene.js';
 import { ACTIONS, CLIPS } from './stage/actions.js';
@@ -904,9 +904,11 @@ try {
     },
     catalogs: {
       m01_m108: REQUESTED_ACTION_SPECS,
+      m01_m109: REQUESTED_ACTION_SPECS,
       pen_holder: PEN_HOLDER_ACTION_SPECS,
       cute_daily: CUTE_DAILY_ACTION_SPECS,
       horror_storyline: HORROR_STORYLINE_ACTION_SPECS,
+      branch_and_ib: BRANCH_AND_IB_ACTION_SPECS,
       all: ALL_EXTENDED_ACTION_SPECS,
     },
     penHolderState: () => preview.rig?._sharedPenHolderProp?.snapshot() || null,

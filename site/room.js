@@ -1405,6 +1405,11 @@ export function buildRoom(desk) {
       winGlassMat.emissiveIntensity = 0.42;
       monScreenMat.emissiveIntensity = 0.58;
       bulbMat.color.setHex(0xd42c24);
+    } else if (roomOmenState.lampMode === 'ib_crawl_rim') {
+      winGlassMat.emissive.setHex(0x050912);
+      winGlassMat.emissiveIntensity = 0.08;
+      monScreenMat.emissiveIntensity = 0.06;
+      bulbMat.color.setHex(0x0c111b);
     } else {
       winGlassMat.emissive.setHex(isBlack ? 0x070b14 : isRain ? 0x2f4d7a : 0x233654);
       winGlassMat.emissiveIntensity = isBlack ? 0.12 : isRain ? 0.85 : 0.52;
@@ -1419,7 +1424,7 @@ export function buildRoom(desk) {
   };
 
   room.userData.setLampOmen = (mode = 'normal') => {
-    roomOmenState.lampMode = ['normal', 'cold_out', 'tungsten_red'].includes(mode) ? mode : 'normal';
+    roomOmenState.lampMode = ['normal', 'cold_out', 'tungsten_red', 'ib_crawl_rim'].includes(mode) ? mode : 'normal';
     applyRoomLampVisuals();
     return roomOmenState.lampMode;
   };

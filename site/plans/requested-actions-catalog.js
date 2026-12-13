@@ -59,8 +59,8 @@ export const REQUESTED_ACTION_SPECS = [
   { code: 'M41', id: 'm41_cross_arms_akimbo', skillId: 'cross_arms_akimbo', zh: 'M41 胸前错层抱臂', category: 'emote_playful', leaveChair: false, putPenDown: true, learnFirst: false },
   { code: 'M42', id: 'm42_shy_cover_face_peek', skillId: 'shy_cover_face_peek', zh: 'M42 捂脸害羞指缝偷看', category: 'emote_playful', leaveChair: false, putPenDown: true, learnFirst: false },
   { code: 'M43', id: 'm43_cover_ears', skillId: 'cover_ears', zh: 'M43 捂耳朵摇头不听', category: 'emote_playful', leaveChair: false, putPenDown: true, learnFirst: false },
-  { code: 'M44', id: 'm44_frantic_nod_rattle_shake', skillId: 'frantic_nod_rattle_shake', zh: 'M44 疯狂点头与拨浪鼓摇头', category: 'emote_playful', leaveChair: false, putPenDown: false, learnFirst: false },
-  { code: 'M45', id: 'm45_silly_grimace_eyeroll', skillId: 'silly_grimace_eyeroll', zh: 'M45 做鬼脸歪嘴翻白眼', category: 'emote_playful', leaveChair: false, putPenDown: false, learnFirst: false },
+  { code: 'M44', id: 'm44_frantic_nod_rattle_shake', skillId: 'frantic_nod_rattle_shake', zh: 'M44 疯狂点头与拨浪鼓摇头', category: 'emote_playful', leaveChair: false, putPenDown: true, learnFirst: false },
+  { code: 'M45', id: 'm45_silly_grimace_eyeroll', skillId: 'silly_grimace_eyeroll', zh: 'M45 做鬼脸歪嘴翻白眼', category: 'emote_playful', leaveChair: false, putPenDown: true, learnFirst: false },
   { code: 'M46', id: 'm46_knock_screen_glass', skillId: 'knock_screen_glass', zh: 'M46 凑近叩击屏幕玻璃', category: 'emote_playful', leaveChair: false, putPenDown: false, learnFirst: false },
   { code: 'M47', id: 'm47_desk_slump_play_dead', skillId: 'desk_slump_play_dead', zh: 'M47 趴桌摆烂侧脸偷瞄', category: 'emote_playful', leaveChair: false, putPenDown: true, learnFirst: false },
 
@@ -192,8 +192,8 @@ export const REQUESTED_ACTION_SPECS = [
     learnFirst: true,
     learnTopic: '街舞交叉步与Dab斜射定格',
     parallelBreakdowns: [
-      { id: 'B1_toprock_prep', label: '① 街舞交叉踏步摇摆蓄势', duration: 0.68, channels: { lower_body: 'cross_toprock', torso_core: 'upright_groove', arm_left: 'twirl_roll', arm_right: 'twirl_roll', head_gaze: 'joy_groove_nod' } },
-      { id: 'B2_dab_hit', label: '② 深弓步沉身+斜射苍穹经典Dab定格', duration: 1.15, channels: { lower_body: 'deep_dab_lunge', torso_core: 'dab_lean', arm_left: 'dab_sky_shoot', arm_right: 'dab_brow_guard', head_gaze: 'dab_tuck_look' } },
+      { id: 'B1_toprock_prep', label: '① 街舞交叉踏步摇摆蓄势', duration: 0.45, channels: { lower_body: 'cross_toprock', torso_core: 'upright_groove', arm_left: 'twirl_roll', arm_right: 'twirl_roll', head_gaze: 'joy_groove_nod' } },
+      { id: 'B2_dab_hit', label: '② 深弓步沉身+斜射苍穹经典Dab定格', duration: 1.38, channels: { lower_body: 'deep_dab_lunge', torso_core: 'dab_lean', arm_left: 'dab_sky_shoot', arm_right: 'dab_brow_guard', head_gaze: 'dab_tuck_look' } },
     ],
   },
   {
@@ -274,8 +274,8 @@ export const REQUESTED_ACTION_SPECS = [
     learnStyle: 'finger',
     learnTopic: '敦煌三道弯与反弹琵琶兰花指',
     parallelBreakdowns: [
-      { id: 'B1_flower_mudra_entry', label: '① 双手兰花指胸前旋腕起势', duration: 0.78, channels: { lower_body: 'demi_pointe_bourree', torso_core: 'swan_poise', arm_left: 'flower_spin', arm_right: 'flower_spin', head_gaze: 'swan_grace_tilt' } },
-      { id: 'B2_tribhanga_pipa', label: '② 单腿后勾三道弯S曲线+肩后反弹琵琶', duration: 1.42, channels: { lower_body: 'tribhanga_dunhuang_stand', torso_core: 'dunhuang_s_curve', arm_left: 'dunhuang_pipa_back', arm_right: 'dunhuang_pipa_pluck', head_gaze: 'swan_grace_tilt' } },
+      { id: 'B1_flower_mudra_entry', label: '① 双手兰花指胸前旋腕起势', duration: 0.45, channels: { lower_body: 'demi_pointe_bourree', torso_core: 'swan_poise', arm_left: 'flower_spin', arm_right: 'flower_spin', head_gaze: 'swan_grace_tilt' } },
+      { id: 'B2_tribhanga_pipa', label: '② 单腿后勾三道弯S曲线+肩后反弹琵琶', duration: 1.75, channels: { lower_body: 'tribhanga_dunhuang_stand', torso_core: 'dunhuang_s_curve', arm_left: 'dunhuang_pipa_back', arm_right: 'dunhuang_pipa_pluck', head_gaze: 'swan_grace_tilt' } },
     ],
   },
   {
@@ -642,7 +642,7 @@ export const REQUESTED_ACTION_SPECS = [
     learnFirst: false,
     parallelBreakdowns: [
       { id: 'B1_point_donkey_laugh', label: '① 大幅后仰捧肚+右手指着对面无情仰头狂笑', duration: 1.28, channels: { lower_body: { move: 'bounce_groove', cycles: 3 }, torso_core: 'fn_laugh_throw_back', arm_left: 'fn_laugh_belly_hold', arm_right: 'fn_laugh_point_mock', head_gaze: 'fn_donkey_laugh_head' } },
-      { id: 'B2_wheeze_slap_knee', label: '② 笑到弯腰跺脚+双手捧腹拍腿喘气', duration: 1.15, channels: { lower_body: { move: 'fn_jubilation_tippy_taps', cycles: 2 }, torso_core: { move: 'dorm_forward_groove', cycles: 3 }, arm_left: 'fn_laugh_belly_hold', arm_right: 'fn_laugh_belly_hold', head_gaze: 'fn_donkey_laugh_head' } },
+      { id: 'B2_wheeze_slap_knee', label: '② 笑到弯腰跺脚+左手捧腹右手抹笑泪喘气', duration: 1.15, channels: { lower_body: { move: 'fn_jubilation_tippy_taps', cycles: 2 }, torso_core: { move: 'dorm_forward_groove', cycles: 3 }, arm_left: 'fn_laugh_belly_hold', arm_right: 'fn_waterworks_wipe_tears', head_gaze: 'fn_donkey_laugh_head' } },
     ],
   },
   {
@@ -673,7 +673,7 @@ export const REQUESTED_ACTION_SPECS = [
     learnTopic: 'InfiniteDab左右高速连环Dab',
     parallelBreakdowns: [
       { id: 'B1_dab_left_shoot', label: '① 深沉胯右臂掩额+左臂斜射苍穹高速Dab', duration: 0.76, channels: { lower_body: 'deep_dab_lunge', torso_core: 'dab_lean', arm_left: 'dab_sky_shoot', arm_right: 'dab_brow_guard', head_gaze: 'dab_tuck_look' } },
-      { id: 'B2_dab_right_shoot', label: '② 弹起换边左臂掩额+右臂反向斜射苍穹Dab', duration: 0.76, channels: { lower_body: 'tango_corte_lunge', torso_core: 'tango_arch', arm_left: 'dab_brow_guard', arm_right: 'dab_sky_shoot', head_gaze: 'tango_head_snap' } },
+      { id: 'B2_dab_right_shoot', label: '② 弹起换边左臂掩额+右臂反向斜射苍穹Dab', duration: 0.76, channels: { lower_body: 'deep_dab_lunge', torso_core: 'dab_lean_R', arm_left: 'dab_brow_guard', arm_right: 'dab_sky_shoot', head_gaze: 'dab_tuck_look_L' } },
       { id: 'B3_dab_final_lock', label: '③ 三连极速换边终极深弓步Dab定格', duration: 0.88, channels: { lower_body: 'deep_dab_lunge', torso_core: 'dab_lean', arm_left: 'dab_sky_shoot', arm_right: 'dab_brow_guard', head_gaze: 'dab_tuck_look' } },
     ],
   },
@@ -722,6 +722,23 @@ export const REQUESTED_ACTION_SPECS = [
       { id: 'B2_jubilation_celebrate', label: '② 狂喜Jubilation：瞬间抬头灿笑+双拳冲天高频碎步欢呼', duration: 1.38, channels: { lower_body: 'fn_jubilation_tippy_taps', torso_core: { move: 'upright_groove', cycles: 3 }, arm_left: 'fn_jubilation_sky_fists', arm_right: 'fn_jubilation_sky_fists', head_gaze: 'dorm_snap_camera_big_grin' } },
     ],
   },
+  {
+    code: 'M109',
+    id: 'm109_ape_scratch_head_groove',
+    skillId: 'ape_scratch_head_groove',
+    zh: 'M109 猩猩挠头搞怪律动（宽马步屈膝弹跳摆胯 + 左爪挠头顶右爪挠肋侧 + 换边后脑勺挠头）',
+    category: 'street_popular_dance',
+    leaveChair: true,
+    stageTarget: 'stage_center',
+    stageFacing: 'camera',
+    learnFirst: true,
+    learnTopic: '猩猩挠头屈膝摆胯律动',
+    breakdownSteps: [
+      '① 宽马步屈膝弹跳摆胯+左爪挠头顶右爪挠肋侧',
+      '② 换边晃胯+右手绕后脑勺挠头左爪挠左肋',
+      '③ 收爪立正平顺归位',
+    ],
+  },
 ];
 
 export const PEN_HOLDER_ACTION_SPECS = [
@@ -767,11 +784,26 @@ export const HORROR_STORYLINE_ACTION_SPECS = [
   { code: 'C14', id: 'c14_fourth_wall_lean_close_whisper', clipName: 'fourth_wall_lean_close_whisper', skillId: 'play_clip', zh: 'C14 俯身撑桌打破第四面墙贴近镜头无声低语', category: 'horror_storyline', leaveChair: false, putPenDown: false },
 ];
 
+export const BRANCH_AND_IB_ACTION_SPECS = [
+  { code: 'D01', id: 'd01_taunt_lonely_chuckle', clipName: 'taunt_lonely_chuckle', skillId: 'play_clip', zh: 'D01 孤立嘲讽轻笑：公屏空喊救我无人响应时，托腮微偏头半垂眼睑冷笑轻点笔杆（没人理你呀）', category: 'branch_and_ib', leaveChair: false, putPenDown: false },
+  { code: 'D02', id: 'd02_smirk_freeze_iris_lock', clipName: 'smirk_freeze_iris_lock', skillId: 'play_clip', zh: 'D02 冷笑骤敛锁死：挑逗碰笔后见公屏跳出真暗号，笑意3帧归零双瞳死锁镜头', category: 'branch_and_ib', leaveChair: false, putPenDown: false },
+  { code: 'D03', id: 'd03_patronizing_retrieve_pen', clipName: 'patronizing_retrieve_pen', skillId: 'play_clip', zh: 'D03 反悔还笔轻蔑安抚：活人灭灯后玩家反悔递回旧笔，从容拈笔朝镜头虚点安抚（乖）再插回笔筒', category: 'branch_and_ib', leaveChair: false, putPenDown: true },
+  { code: 'D04', id: 'd04_qbox_casual_brush_off', clipName: 'qbox_casual_brush_off', skillId: 'play_clip', zh: 'D04 提问箱画外随手岔开：低头写题眼皮不抬，左手随手拨页右手轻摆敷衍（外面的事我哪知道）', category: 'branch_and_ib', leaveChair: false, putPenDown: false },
+  { code: 'D05', id: 'd05_qbox_boundary_lean_bite', clipName: 'qbox_boundary_lean_bite', skillId: 'play_clip', zh: 'D05 提问箱结界弹回与反咬：硬问一楼门禁或后期越界时停笔撑桌前倾冷审（纸上没有的写不出来）', category: 'branch_and_ib', leaveChair: false, putPenDown: false },
+  { code: 'D06', id: 'd06_vod_dm_intercept_erase', clipName: 'vod_dm_intercept_erase', skillId: 'play_clip', zh: 'D06 回放私聊死人暗渠抓包抹除：偷聊满4.5秒瞬间停笔猛偏头盯镜头，左手在桌沿干脆横抹删消息', category: 'branch_and_ib', leaveChair: false, putPenDown: false },
+  { code: 'D07', id: 'd07_soft_call_out_regular', clipName: 'soft_call_out_regular', skillId: 'play_clip', zh: 'D07 公屏借刀温柔点名：视线斜飘向右侧在线列表停顿半秒，再回眸弯眼轻笑顺水推舟', category: 'branch_and_ib', leaveChair: false, putPenDown: false },
+  { code: 'D08', id: 'd08_tablemate_evasion_3tier', clipName: 'tablemate_evasion_3tier', skillId: 'play_clip', zh: 'D08 同桌装傻三轮步步紧逼：歪头凝视 -> 双手交叠撑桌压近呼吸 -> 伸指替你按下发送键', category: 'branch_and_ib', leaveChair: false, putPenDown: true },
+  { code: 'D09', id: 'd09_ib_blackout_crawl_demand_pen', clipName: 'ib_blackout_crawl_demand_pen', skillId: 'play_clip', zh: 'D09 《Ib》黑屏破框迫近：灯光骤沉深黑，从屏幕深处手撑桌面一点点爬近玻璃伸手索笔', category: 'branch_and_ib', leaveChair: false, putPenDown: true },
+  { code: 'D09b', id: 'd09b_ib_crawl_lunge_snatch_blackout', clipName: 'ib_crawl_lunge_snatch_blackout', skillId: 'play_clip', zh: 'D09b 《Ib》黑屏索笔超时：无人掩护且拒不交笔，直接贴脸扑出屏幕抓走旧笔黑屏', category: 'branch_and_ib', leaveChair: false, putPenDown: true },
+  { code: 'D10', id: 'd10_ib_spot_escape_brace_frame_exit', clipName: 'ib_spot_escape_brace_frame_exit', skillId: 'play_clip', zh: 'D10 察觉有人逃跑：爬出屏幕索笔中途猛盯在线列表，单手扶住直播间画框边缘缓步跨出屏幕追杀', category: 'branch_and_ib', leaveChair: false, putPenDown: true },
+];
+
 export const ALL_EXTENDED_ACTION_SPECS = [
   ...REQUESTED_ACTION_SPECS,
   ...PEN_HOLDER_ACTION_SPECS,
   ...CUTE_DAILY_ACTION_SPECS,
   ...HORROR_STORYLINE_ACTION_SPECS,
+  ...BRANCH_AND_IB_ACTION_SPECS,
 ];
 
 export const DEFAULT_FALLBACK_ACTION_ID = 'm65_nailoong_belly_laugh';

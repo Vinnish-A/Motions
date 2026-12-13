@@ -23,6 +23,7 @@ export default {
   dur: () => duration,
   run(c) {
     const { P, rig } = c;
+    rig._allowWideSeatedArm = true;
     const t = c.u * duration;
     const fade = (start, end) => ease.sine((t - start) / (end - start));
     const sit = fade(lift + 0.77, duration);

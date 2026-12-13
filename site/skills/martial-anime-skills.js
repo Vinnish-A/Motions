@@ -16,6 +16,7 @@ import {
   applyStandingGroove,
   bell,
   bodyLocalToWorld,
+  getBodyLandmarks,
   clamp,
   clearPerformanceMood,
   enforceTwoHandSeparation,
@@ -750,54 +751,62 @@ export function registerMartialAnimeSkills(registry) {
       {
         id: 'B1_wide_gather_arc',
         label: '中割1：双掌手刀向两侧大弧度展开蓄能',
-        nominalDur: 0.56,
-        minDur: 0.46,
+        nominalDur: 0.36,
+        minDur: 0.30,
         drive(ctx, u) {
           const { world, rig, P, state } = ctx;
+          rig._allowWideSeatedArm = true;
           const k = quintic(u);
           P.lean.x = state.startLean.x - 0.05 * k;
           setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(bodyLocalToWorld(world, rig, 0.32, 0.36, 0.19), k), {
-            d1: [0.35, 0.90, 0.2], d2: [-1, 0, 0.2], preset: 'martial_palm', elbowSpread: 0.78, deskClearance: 0.10, hl: 0.04,
+            d1: [0.35, 0.90, 0.2], d2: [-1, 0, 0.2], preset: 'martial_palm', elbowSpread: 0.72, deskClearance: 0.10, hl: 0.036,
           });
           setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(bodyLocalToWorld(world, rig, -0.32, 0.36, 0.19), k), {
-            d1: [-0.35, 0.90, 0.2], d2: [1, 0, 0.2], preset: 'martial_palm', elbowSpread: 0.78, deskClearance: 0.10, hl: 0.04,
+            d1: [-0.35, 0.90, 0.2], d2: [1, 0, 0.2], preset: 'martial_palm', elbowSpread: 0.72, deskClearance: 0.10, hl: 0.036,
           });
           applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.12 });
         },
       },
       {
         id: 'B2_spacium_cross_hold',
-        label: '中割2：右臂竖直手刀 + 左臂水平横搭成标准斯派修姆十字定格',
-        nominalDur: 1.05,
-        minDur: 0.88,
+        label: '中割2：右臂竖直手刀 + 左臂水平横搭右小臂成标准斯派修姆「+」十字定格',
+        nominalDur: 1.25,
+        minDur: 1.05,
         drive(ctx, u) {
           const { world, rig, P, state } = ctx;
-          const k = quintic(Math.min(1, u * 2.5));
+          rig._allowWideSeatedArm = true;
+          const { chestPos } = getBodyLandmarks(world, rig);
+          const k = quintic(Math.min(1, u * 3.2));
           if (k > 0.82) state.crossFormed = true;
           P.lean.x = state.startLean.x - 0.03;
 
-          // Right wrist vertical at (-0.055, +0.34, +0.285); Left wrist horizontal right behind it at (-0.015, +0.275, +0.240)!
-          // 4.5cm Z separation + 6.5cm Y offset = zero mesh collision while forming a crisp visual '+' cross!
-          const pR = bodyLocalToWorld(world, rig, mix(-0.32, -0.055, k), mix(0.36, 0.35, k), mix(0.19, 0.285, k));
-          const pL = bodyLocalToWorld(world, rig, mix(0.32, -0.015, k), mix(0.36, 0.275, k), mix(0.19, 0.240, k));
+          // True Ultraman '+' Spacium Cross anchored to chestPos:
+          // Right forearm vertical (elbow down-inward -> wrist at chestY + 0.07, fingers straight UP [0, 1, 0])
+          // Left forearm horizontal (left elbow raised level with chestY - 0.02 -> left wrist across midline touching right inner wrist, fingers pointing RIGHT [-1, 0, 0])!
+          const gatherR = bodyLocalToWorld(world, rig, -0.32, 0.36, 0.19);
+          const gatherL = bodyLocalToWorld(world, rig, 0.32, 0.36, 0.19);
+          const crossR = chestPos.clone().add(new V3(-0.055, 0.065, 0.225));
+          const crossL = chestPos.clone().add(new V3(-0.015, -0.022, 0.205));
 
-          setSafeHandTarget(world, rig, P, 'R', pR, {
-            d1: [0, 1, 0.05],     // Fingers straight UP
-            d2: [1, 0, 0.15],     // Knife-edge facing camera (+Z)
+          setSafeHandTarget(world, rig, P, 'R', gatherR.lerp(crossR, k), {
+            d1: [0, 1, 0],
+            d2: [1, 0, 0],
             preset: 'martial_palm',
-            elbowSpread: 0.52,
+            elbowSpread: 0.18,
+            elbowDown: -0.92,
             deskClearance: 0.10,
-            hl: 0.028,
+            hl: 0.022,
           });
-          setSafeHandTarget(world, rig, P, 'L', pL, {
-            d1: [-0.98, 0.05, 0.12], // Fingers pointing RIGHT horizontally across right forearm!
-            d2: [0, -1, 0.15],       // Knife-edge facing camera (+Z)
+          setSafeHandTarget(world, rig, P, 'L', gatherL.lerp(crossL, k), {
+            d1: [-1, 0, 0],
+            d2: [0, -1, 0],
             preset: 'martial_palm',
-            elbowSpread: 0.58,
+            elbowSpread: 0.95,
+            elbowDown: -0.04,
             deskClearance: 0.09,
-            hl: 0.028,
+            hl: 0.022,
           });
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.14 });
+          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.10 });
         },
       },
       {

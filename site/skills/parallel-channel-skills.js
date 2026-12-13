@@ -119,6 +119,7 @@ export const PARALLEL_CHANNEL_VOCAB = {
     'body_wave_s',
     'waack_twist',
     'dab_lean',
+    'dab_lean_R',
     'swan_poise',
     'tango_arch',
     'level_shoulders_iso',
@@ -206,6 +207,7 @@ export const PARALLEL_CHANNEL_VOCAB = {
     'neck_slide_iso',
     'tango_head_snap',
     'dab_tuck_look',
+    'dab_tuck_look_L',
     'fierce_vogue_chin',
     'swan_grace_tilt',
     'zombie_head_jerk',
@@ -234,8 +236,9 @@ function registerSingleArmChannel(registry, side) {
     resources: [`arm.${side}`, `hand.${side}`],
     cancelPolicy: 'immediate_safe',
     timeout: 8.0,
-    onEntry({ P, args, state }) {
-      state.startPos = P[side].pos.clone();
+    onEntry({ rig, P, args, state }) {
+      const handNode = rig?.nb?.(side === 'L' ? 'leftHand' : 'rightHand');
+      state.startPos = handNode ? handNode.getWorldPosition(new V3()) : P[side].pos.clone();
       state.move = args?.move || 'relaxed';
       state.dur = clamp(Number(args?.duration) || 0.85, 0.22, 4.5);
       state.cycles = Math.max(1, Number(args?.cycles) || 2);
@@ -326,15 +329,33 @@ function registerSingleArmChannel(registry, side) {
                 break;
               }
               case 'dab_brow_guard': {
-                // Angled Dab forearm across front of brow at safe 21.5cm forward depth (zero skull clipping!)
-                target = bodyLocalToWorld(world, rig, -0.045 * sgn, 0.435, 0.225);
-                opts = { d1: [-0.92 * sgn, 0.28, 0.22], d2: [0, -0.20, -0.96], preset: 'martial_palm', elbowSpread: 0.88, deskClearance: deskClr, hl: 0.025 };
+                // True unmistakable Dab: bent front forearm sweeping horizontally across brow/upper chest (`interior elbow >= 66°`)!
+                target = bodyLocalToWorld(world, rig, -0.055 * sgn, 0.465, 0.215);
+                opts = {
+                  d1: [-0.96 * sgn, 0.16, 0.14],
+                  d2: [0, -0.16, -0.98],
+                  preset: 'martial_palm',
+                  elbowSpread: 0.94,
+                  elbowDown: 0.08,
+                  minChordRatio: 0.56,
+                  deskClearance: deskClr,
+                  hl: 0.022,
+                };
                 break;
               }
               case 'dab_sky_shoot': {
-                // Straight diagonal skyward Dab extension arm!
-                target = bodyLocalToWorld(world, rig, 0.355 * sgn, 0.505, 0.155);
-                opts = { d1: [0.76 * sgn, 0.58, 0.24], d2: [0, -0.35, 0.92], preset: 'martial_palm', elbowSpread: 0.85, deskClearance: deskClr, hl: 0.024 };
+                // True unmistakable Dab: OTHER arm shooting ruler-straight diagonally up-outward (`minChordRatio: 0.93`)!
+                target = bodyLocalToWorld(world, rig, 0.445 * sgn, 0.655, -0.035);
+                opts = {
+                  d1: [0.84 * sgn, 0.54, -0.06],
+                  d2: [0, -0.54, 0.84],
+                  preset: 'martial_palm',
+                  elbowSpread: 0.76,
+                  minChordRatio: 0.93,
+                  maxChordRatio: 0.980,
+                  deskClearance: deskClr,
+                  hl: 0.020,
+                };
                 break;
               }
               case 'body_wave_trace': {
@@ -382,16 +403,32 @@ function registerSingleArmChannel(registry, side) {
                 break;
               }
               case 'dunhuang_pipa_back': {
-                // Dunhuang 反弹琵琶 high diagonal pipa-neck hand behind/above shoulder with 兰花指 (`ok_sign`)
-                target = bodyLocalToWorld(world, rig, 0.285 * sgn, 0.555, 0.145);
-                opts = { d1: [0.35 * sgn, 0.90, -0.22], d2: [-0.65 * sgn, 0.20, 0.72], preset: 'ok_sign', elbowSpread: 0.88, deskClearance: deskClr, hl: 0.032 };
+                // True Dunhuang Reverse Pipa (`反弹琵琶`): BOTH hands raised to LEFT-HIGH (+X) diagonal behind/beside neck & left shoulder!
+                target = bodyLocalToWorld(world, rig, 0.265, 0.505, -0.015);
+                opts = {
+                  d1: [0.36, 0.90, -0.22],
+                  d2: [-0.65, 0.20, 0.72],
+                  preset: 'ok_sign',
+                  elbowSpread: 0.86,
+                  minChordRatio: 0.55,
+                  deskClearance: deskClr,
+                  hl: 0.028,
+                };
                 break;
               }
               case 'dunhuang_pipa_pluck': {
-                // Dunhuang 反弹琵琶 plucking 兰花指 across high upper-chest/shoulder
-                const pluck = Math.sin(u * Math.PI * 6) * 0.024;
-                target = bodyLocalToWorld(world, rig, 0.175 * sgn + pluck, 0.385 + pluck * 0.6, 0.255);
-                opts = { d1: [0.45 * sgn, 0.82, 0.30], d2: [0, 0.25, 0.95], preset: 'ok_sign', elbowSpread: 0.78, deskClearance: deskClr, hl: 0.025 };
+                // True Dunhuang Reverse Pipa (`反弹琵琶`): right hand crosses UP-LEFT (+X) beside upper shoulder plucking pipa strings!
+                const pluck = Math.sin(u * Math.PI * 6) * 0.020;
+                target = bodyLocalToWorld(world, rig, 0.125 + pluck, 0.405 + pluck * 0.5, 0.165);
+                opts = {
+                  d1: [0.62, 0.72, 0.28],
+                  d2: [0.16, 0.24, 0.96],
+                  preset: 'ok_sign',
+                  elbowSpread: 0.76,
+                  minChordRatio: 0.53,
+                  deskClearance: deskClr,
+                  hl: 0.025,
+                };
                 break;
               }
               case 'laser_rain_pendulum': {
@@ -737,17 +774,17 @@ function registerSingleArmChannel(registry, side) {
                 break;
               }
               case 'fn_take_l_forehead': {
-                // Fortnite Take the L: crisp 'L' hand (`l_loser`) held proudly right above forehead center while hopping!
+                // Fortnite Take the L: right-hand 'L' thumb-index gesture held DIRECTLY in front of the center of her forehead!
                 const bob = Math.sin(u * Math.PI * 4 * state.cycles);
-                target = bodyLocalToWorld(world, rig, 0.035 * sgn, 0.625 + 0.018 * bob, 0.185);
+                target = rig.headWorld(new V3(-0.015, 0.022 + 0.008 * bob, 0.138));
                 opts = {
-                  d1: [0.0, 0.96, 0.22],
-                  d2: [0.0, -0.22, 0.97],
+                  d1: [0.0, 0.98, 0.14],
+                  d2: [0.0, -0.14, 0.99],
                   preset: 'l_loser',
-                  elbowSpread: 0.86,
-                  minChordRatio: 0.46,
+                  elbowSpread: 0.72,
+                  minChordRatio: 0.48,
                   deskClearance: deskClr,
-                  hl: 0.022,
+                  hl: 0.018,
                 };
                 break;
               }
@@ -781,11 +818,18 @@ function registerSingleArmChannel(registry, side) {
                 break;
               }
               case 'fn_best_mates_rainbow': {
-                // Fortnite Best Mates: joyous parallel double-arm windshield-wiper rainbow arc Left <-> Right!
+                // Fortnite Best Mates: rhythmic side-to-side parallel arm swings across torso/hip height (y ≈ chest - 0.08), NOT stuck overhead!
                 const sw = Math.sin(u * Math.PI * 2 * state.cycles);
-                const arch = Math.cos(u * Math.PI * 2 * state.cycles);
-                target = bodyLocalToWorld(world, rig, 0.155 * sgn + 0.215 * sw, 0.445 + 0.155 * Math.abs(arch), 0.235);
-                opts = { d1: [0.48 * sw, 0.82, 0.30], d2: [0, -0.25, 0.96], preset: 'open_palm', elbowSpread: 0.66, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.020 };
+                target = bodyLocalToWorld(world, rig, 0.095 * sgn + 0.24 * sw, 0.215 + 0.055 * Math.abs(sw), 0.245);
+                opts = {
+                  d1: [0.68 * sw, -0.38, 0.62],
+                  d2: [0, -0.62, -0.78],
+                  preset: 'soft_fist',
+                  elbowSpread: 0.52,
+                  minChordRatio: 0.50,
+                  deskClearance: deskClr,
+                  hl: 0.020,
+                };
                 break;
               }
               case 'fn_carlton_swing': {
@@ -823,23 +867,52 @@ function registerSingleArmChannel(registry, side) {
                 break;
               }
               case 'fn_laugh_point_mock': {
-                // Fortnite Laugh It Up: pointing straight at opponent while shaking with mocking laughter!
+                // Fortnite Laugh It Up: lean forward pointing right index finger STRAIGHT at the camera while shaking!
                 const shake = Math.sin(u * Math.PI * 8);
-                target = bodyLocalToWorld(world, rig, 0.115 * sgn, 0.385 + 0.032 * shake, 0.355);
-                opts = { d1: [0, 0.12, 0.99], d2: [-0.85 * sgn, -0.45, 0], preset: 'num_1', elbowSpread: 0.55, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.020 };
+                target = bodyLocalToWorld(world, rig, -0.06, 0.275 + 0.026 * shake, 0.365);
+                opts = {
+                  d1: [0, 0.02, 1.0],
+                  d2: [-0.85 * sgn, -0.52, 0],
+                  preset: 'num_1',
+                  elbowSpread: 0.48,
+                  minChordRatio: 0.54,
+                  deskClearance: deskClr,
+                  hl: 0.018,
+                };
                 break;
               }
               case 'fn_laugh_belly_hold': {
-                // Fortnite Laugh It Up: clutching belly / slapping thigh while wheezing!
+                // Fortnite Laugh It Up: left hand clutching belly while shoulders shake with mocking laughter!
                 const shake = Math.abs(Math.sin(u * Math.PI * 6));
-                target = bodyLocalToWorld(world, rig, 0.105 * sgn, 0.145 + 0.035 * shake, 0.215);
-                opts = { d1: [-0.65 * sgn, -0.15, 0.74], d2: [0, 0.25, -0.96], preset: 'open_palm', elbowSpread: 0.65, minChordRatio: 0.45, deskClearance: deskClr, hl: 0.022 };
+                target = bodyLocalToWorld(world, rig, 0.095 * sgn, 0.145 + 0.028 * shake, 0.215);
+                opts = {
+                  d1: [-0.68 * sgn, -0.15, 0.72],
+                  d2: [0, 0.22, -0.97],
+                  preset: 'open_palm',
+                  elbowSpread: 0.58,
+                  minChordRatio: 0.48,
+                  deskClearance: deskClr,
+                  hl: 0.022,
+                };
                 break;
               }
               case 'fn_tpose_horizontal_arm': {
-                // Fortnite T-Pose: ruler-straight 180-deg horizontal wingspan at exact shoulder level (`dyFromHip = 0.465m`)!
-                target = bodyLocalToWorld(world, rig, 0.535 * sgn, 0.465, 0.015);
-                opts = { d1: [1.0 * sgn, 0.0, 0.02], d2: [0, -1, 0], preset: 'open_palm', elbowSpread: 0.35, elbowDown: -0.10, minChordRatio: 0.95, maxChordRatio: 0.985, deskClearance: deskClr, hl: 0.016 };
+                // Crisp, iconic 180° Horizontal Straight-Arm T-Pose anchored directly at true shoulder world height!
+                const shNode = rig.nb(side === 'L' ? 'leftUpperArm' : 'rightUpperArm');
+                const shW = shNode ? shNode.getWorldPosition(new V3()) : bodyLocalToWorld(world, rig, 0.11 * sgn, 0.45, 0.0);
+                const armSpan = ((rig.lenU || 0.2199) + (rig.lenL || 0.2147)) * 0.985;
+                target = shW.clone().add(bodyDirToWorld(world, 1.0 * sgn, -0.008, 0.025).multiplyScalar(armSpan));
+                opts = {
+                  d1: [1.0 * sgn, 0.0, 0.02],
+                  d2: [0, -1, 0],
+                  preset: 'open_palm',
+                  elbowSpread: 0.22,
+                  elbowDown: -0.04,
+                  minChordRatio: 0.980,
+                  maxChordRatio: 0.992,
+                  deskClearance: deskClr,
+                  hl: 0.014,
+                };
                 break;
               }
               case 'fn_make_rain_stack': {
@@ -1350,18 +1423,18 @@ export function registerParallelChannelSkills(registry) {
                 break;
               }
               case 'fn_best_mates_kick_step': {
-                // Fortnite Best Mates: joyful side-to-side kick step synced with rainbow arms!
+                // Fortnite Best Mates: energetic high-knee march synced with torso-height side-to-side arm swings!
                 legIk.unlockFoot('L');
                 legIk.unlockFoot('R');
                 const sw = Math.sin(u * Math.PI * 2 * state.cycles);
                 const liftL = Math.max(0, -sw);
                 const liftR = Math.max(0, sw);
                 setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
-                  swayX: 0.082 * sw,
-                  bobY: -0.048 - 0.038 * Math.abs(sw),
+                  swayX: 0.078 * sw,
+                  bobY: -0.045 - 0.035 * Math.abs(sw),
                 });
-                legIk.feet.L.solePos.copy(legIk.localToWorld(0.125 + 0.08 * liftL, 0.115 * liftL, 0.10 * liftL, new V3()));
-                legIk.feet.R.solePos.copy(legIk.localToWorld(-0.125 - 0.08 * liftR, 0.115 * liftR, 0.10 * liftR, new V3()));
+                legIk.feet.L.solePos.copy(legIk.localToWorld(0.115 + 0.05 * liftL, 0.165 * liftL, 0.145 * liftL, new V3()));
+                legIk.feet.R.solePos.copy(legIk.localToWorld(-0.115 - 0.05 * liftR, 0.165 * liftR, 0.145 * liftR, new V3()));
                 break;
               }
               case 'fn_carlton_step_sway': {
@@ -1542,8 +1615,13 @@ export function registerParallelChannelSkills(registry) {
                 break;
               }
               case 'dab_lean': {
-                const snap = clamp(anticipationDriveSettle(Math.min(1, u * 1.55), { ant: 0.08, over: 0.07 }), 0, 1.07);
-                P.lean.set(0.15 * snap, 0.12 * snap, -0.14 * snap);
+                const snap = clamp(anticipationDriveSettle(Math.min(1, u * 1.65), { ant: 0.08, over: 0.06 }), 0, 1.06);
+                P.lean.set(0.22 * snap, -0.14 * snap, -0.16 * snap);
+                break;
+              }
+              case 'dab_lean_R': {
+                const snap = clamp(anticipationDriveSettle(Math.min(1, u * 1.65), { ant: 0.08, over: 0.06 }), 0, 1.06);
+                P.lean.set(0.22 * snap, 0.14 * snap, 0.16 * snap);
                 break;
               }
               case 'swan_poise': {
@@ -1627,10 +1705,11 @@ export function registerParallelChannelSkills(registry) {
                 break;
               }
               case 'fn_laugh_throw_back': {
-                const rock = Math.sin(u * Math.PI * 4);
-                P.lean.set(-0.17 * kIn + 0.07 * rock, 0, 0.06 * rock);
-                P.shL.x += 0.09 * Math.abs(rock);
-                P.shR.x += 0.09 * Math.abs(rock);
+                // Mocking taunt forward lean + rhythmic shoulder shake (<= 7.4° clavicle gate!)
+                const rock = Math.sin(u * Math.PI * 6);
+                P.lean.set(0.18 * kIn + 0.05 * Math.abs(rock), -0.04 * kIn, 0.05 * rock);
+                P.shL.x += 0.062 * Math.abs(rock);
+                P.shR.x += 0.062 * Math.abs(rock);
                 break;
               }
               case 'fn_tpose_statue_spine': {
@@ -1732,10 +1811,21 @@ export function registerParallelChannelSkills(registry) {
                 break;
               }
               case 'dab_tuck_look': {
-                const snap = quintic(Math.min(1, u * 1.6));
-                P.head.x += 0.14 * snap;
-                P.head.y += -0.18 * snap;
-                applyPerformanceMood(ctx, u, { variant: 'normal', normalSmile: 0.28 });
+                // Bow head & pitch nose (+24°) into bent front right arm (-28° yaw)!
+                const snap = quintic(Math.min(1, u * 1.75));
+                P.headFollow = 0.25;
+                P.head.x += 0.42 * snap;
+                P.head.y += -0.48 * snap;
+                applyPerformanceMood(ctx, u, { variant: 'normal', normalSmile: 0.24 });
+                break;
+              }
+              case 'dab_tuck_look_L': {
+                // Bow head & pitch nose (+24°) into bent front left arm (+28° yaw)!
+                const snap = quintic(Math.min(1, u * 1.75));
+                P.headFollow = 0.25;
+                P.head.x += 0.42 * snap;
+                P.head.y += 0.48 * snap;
+                applyPerformanceMood(ctx, u, { variant: 'normal', normalSmile: 0.24 });
                 break;
               }
               case 'fierce_vogue_chin': {
@@ -1830,11 +1920,11 @@ export function registerParallelChannelSkills(registry) {
                 break;
               }
               case 'fn_donkey_laugh_head': {
-                const shake = Math.sin(u * Math.PI * 6);
+                const shake = Math.sin(u * Math.PI * 8);
                 P.gaze.copy(cam);
-                P.headFollow = 0.75;
-                P.head.x -= 0.16 - 0.05 * Math.abs(shake);
-                P.head.z += 0.08 * shake;
+                P.headFollow = 0.82;
+                P.head.x += 0.04 + 0.05 * Math.abs(shake);
+                P.head.z += 0.09 * shake;
                 rig.setMorph('Fcl_MTH_Joy', 0.88);
                 rig.setMorph('Fcl_MTH_A', 0.42);
                 rig.setMorph('Fcl_EYE_Joy', 0.82);

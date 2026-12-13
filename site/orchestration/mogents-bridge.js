@@ -56,6 +56,17 @@ const CLIP_ALIAS_MAP = {
   tap_fingers_2tier: 'tap_fingers_desk_2tier',
   push_cup2: 'tablemate_closeup_push_cup2',
   day1031_freeze: 'day1031_hard_freeze_12s_stare',
+  taunt_chuckle: 'taunt_lonely_chuckle',
+  smirk_iris_lock: 'smirk_freeze_iris_lock',
+  patronizing_pen: 'patronizing_retrieve_pen',
+  qbox_brush_off: 'qbox_casual_brush_off',
+  qbox_lean_bite: 'qbox_boundary_lean_bite',
+  vod_dm_erase: 'vod_dm_intercept_erase',
+  call_out_regular: 'soft_call_out_regular',
+  tablemate_evasion: 'tablemate_evasion_3tier',
+  ib_crawl_demand_pen: 'ib_blackout_crawl_demand_pen',
+  ib_crawl_lunge_snatch: 'ib_crawl_lunge_snatch_blackout',
+  ib_brace_frame_exit: 'ib_spot_escape_brace_frame_exit',
 };
 
 const CURTAIN_LAYER_MAP = {

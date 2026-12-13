@@ -160,7 +160,7 @@ export class WorldState {
     rig.poseHook = (dt, pose) => {
       prevHook?.(dt, pose);
       this.legIk.isSeatedPosture = (this.actor?.posture === 'seated');
-      this.rig._seatedDeskGuard = (this.actor?.posture === 'seated');
+      this.rig._seatedDeskGuard = (this.actor?.posture === 'seated') && !this.rig._overrideStandingPosture;
       const cKeys = this.contacts?.active ? [...this.contacts.active.keys()] : [];
       this.rig._contactLockedArm = {
         L: cKeys.some((k) => k.startsWith('L:')) || Boolean(this.actor?.supports?.has?.('desk_brace_L')) || Boolean(this.actor?.held?.L && this.actor.held.L !== 'pen_01'),
@@ -951,7 +951,15 @@ export class WorldState {
       return new V3(spec.x, spec.y ?? 0, spec.z ?? 0);
     }
     if (typeof spec === 'string') {
-      if (spec === 'camera') return this.perf.env.camPos();
+      if (spec === 'camera') {
+        if (this.fixtureId === 'study_room' && this.actor?.posture === 'standing') {
+          const vw = this.perf?.env?.getView?.() || 'front';
+          if (vw === 'front' || vw === 'three_quarter' || vw === 'top_desk') {
+            return new V3(this.actor.rootPos.x, 1.12, this.actor.rootPos.z + 2.18);
+          }
+        }
+        return this.perf.env.camPos();
+      }
       if (spec === 'window') {
         const w = this.objects.get('window_01');
         return w ? w.getAffordanceWorld('handle').pos : this.perf.env.points.window.clone();
