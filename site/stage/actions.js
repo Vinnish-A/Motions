@@ -291,9 +291,9 @@ class Ctx {
 // standard hand set-ups
 function makeHand(side) { const s = side === 'L' ? 1 : -1; return { pos: new V3(0.1 * s, 1.03, 0.3), eff: 'wrist', a1: 'f', d1: new V3(0, 0, 1), a2: 'p', d2: new V3(0, -1, 0), pole: new V3(0.55 * s, -0.55, -0.6), grip: 'relaxed', grip2: null, gmix: 0, fingers: null, hl: 0 }; }
 function copyHand(a, b) { a.pos.copy(b.pos); a.eff = b.eff; a.a1 = b.a1; a.d1.copy(b.d1); a.a2 = b.a2; a.d2.copy(b.d2); a.pole.copy(b.pole); a.grip = b.grip; a.grip2 = b.grip2; a.gmix = b.gmix; a.fingers = b.fingers ? b.fingers.slice() : null; a.hl = b.hl; }
-export function handPen(h, pos) { h.pos.copy(pos); h.eff = 'pen'; h.a1 = 'pen'; h.d1.set(0.28, -0.74, 0.56); h.a2 = 'p'; h.d2.set(0.62, -0.72, -0.1); h.pole.set(-0.72, -0.45, -0.45); h.grip = 'pen'; }
-export function handFlat(h, pos, side, fx = -0.25) { h.pos.copy(pos); h.eff = 'palm'; h.a1 = 'f'; h.d1.set(side === 'L' ? fx : -fx, -0.05, 1); h.a2 = 'p'; h.d2.set(0, -1, 0); h.pole.set(side === 'L' ? 0.7 : -0.7, -0.4, -0.55); h.grip = 'flat'; }
-export function handType(h, pos, side) { h.pos.copy(pos); h.eff = 'palm'; h.a1 = 'f'; h.d1.set(side === 'L' ? -0.18 : 0.12, -0.3, 1); h.a2 = 'p'; h.d2.set(side === 'L' ? -0.1 : 0.1, -1, 0.15); h.pole.set(side === 'L' ? 0.75 : -0.75, -0.45, -0.45); h.grip = 'type'; }
+export function handPen(h, pos) { h.pos.copy(pos); h.eff = 'pen'; h.a1 = 'pen'; h.d1.set(0.28, -0.74, 0.56); h.a2 = 'p'; h.d2.set(0.62, -0.72, -0.1); h.pole.set(-0.46, -0.70, -0.54); h.grip = 'pen'; }
+export function handFlat(h, pos, side, fx = -0.25) { h.pos.copy(pos); h.eff = 'palm'; h.a1 = 'f'; h.d1.set(side === 'L' ? fx : -fx, -0.05, 1); h.a2 = 'p'; h.d2.set(0, -1, 0); h.pole.set(side === 'L' ? 0.46 : -0.46, -0.70, -0.54); h.grip = 'flat'; }
+export function handType(h, pos, side) { h.pos.copy(pos); h.eff = 'palm'; h.a1 = 'f'; h.d1.set(side === 'L' ? -0.18 : 0.12, -0.3, 1); h.a2 = 'p'; h.d2.set(side === 'L' ? -0.1 : 0.1, -1, 0.15); h.pole.set(side === 'L' ? 0.46 : -0.46, -0.70, -0.54); h.grip = 'type'; }
 export function handHang(h, side, pos) { h.pos.copy(pos); h.eff = 'wrist'; h.a1 = 'f'; h.d1.set(side === 'L' ? 0.05 : -0.05, -1, 0.15); h.a2 = 'p'; h.d2.set(side === 'L' ? -1 : 1, 0, 0); h.pole.set(side === 'L' ? 0.25 : -0.25, 0.1, -1); h.grip = 'loose'; }
 function handGesture(h, pos, side, f, p, grip, pole) { h.pos.copy(pos); h.eff = 'wrist'; h.a1 = 'f'; h.d1.copy(f).normalize(); h.a2 = 'p'; h.d2.copy(p).normalize(); h.grip = grip; h.pole.copy(pole || new V3(side === 'L' ? 0.8 : -0.8, -0.6, -0.1)); }
 // blend a hand towards a gesture pose by k (position and orientation)
@@ -1026,11 +1026,12 @@ def('hands_together', { pen: 'free', dur: (r) => r.range(2.1, 2.7), run(c) {
   P.gaze.copy(c.look(c.opts.look || 'camera')); P.headFollow = 0.75;
 } });
 def('shrug', { dur: (r) => r.range(1.4, 1.8), run(c) {
+  c.rig._allowShrug = true;
   const P = c.P, k = c.env4(0, 0.35, c.dur - 0.7, c.dur, ease.out, ease.io);
   P.shL.x += 0.13 * k; P.shR.x += 0.13 * k; P.head.z += 0.08 * k; P.head.x -= 0.03 * k;
   P.L.d2.lerp(new V3(-0.6, 0.3, 0.2), k * 0.6).normalize(); P.L.pos.y += 0.02 * k; P.R.pos.y += 0.008 * k;
   P.expr.relaxed = 0.15 * k;
-} });
+}, end(c) { c.rig._allowShrug = false; } });
 def('jolt', { dur: (r) => r.range(1.4, 1.8), run(c) {
   const P = c.P, t = c.t; const small = c.opts.small ? 0.55 : 1;
   const s = (t < 0.07 ? ease.out(t / 0.07) : t > 0.25 ? 1 - ease.sine((t - 0.25) / (c.dur - 0.25)) : 1) * small;
@@ -1591,7 +1592,7 @@ export class Performer {
       const layer = def.meta.layer === 'head' ? 'head' : 'body';
       const cur = this.layers[layer];
       if (META[name]) this.brain.note(name);
-      if (layer === 'head' || opts.now || !cur || (cur.fromIdle && (cur.def.meta.interruptible !== false))) {
+      if (layer === 'head' || opts.now || !cur || cur.def?.alwaysInterruptible || (cur.fromIdle && (cur.def.meta.interruptible !== false))) {
         if (cur) this._stop(layer, false);
         this._start(layer, item);
       } else { this.queue.push(item); this.queue.sort((a, b) => b.prio - a.prio); }
@@ -1612,7 +1613,7 @@ export class Performer {
     this.layers[layer] = null;
     inst.ctx.completed = completed;
     try { inst.def.end?.(inst.ctx); } catch (e) { console.error(e); }
-    if (!completed) { this.softUntil = this.time + 0.7; if (inst.then) inst.then.resolve?.({ name: inst.then.name, done: false }); }
+    if (!completed) { this.softUntil = this.time + (inst.def?.alwaysInterruptible ? 0.09 : 0.7); if (inst.then) inst.then.resolve?.({ name: inst.then.name, done: false }); }
     if (inst.resolve) inst.resolve({ name: inst.name, done: completed });
     this.env.onClip?.(inst.name, false);
   }

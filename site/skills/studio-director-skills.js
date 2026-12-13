@@ -58,14 +58,49 @@ export function registerStudioDirectorSkills(registry) {
         rig: ctx.rig,
         perf: ctx.perf,
         env: ctx.perf.env,
+        cfg: ctx.perf.env.cfg,
+        W: ctx.perf.writer,
         rng: ctx.perf.rng,
         opts: ctx.args,
         completed: false,
-        inst: { mem: {} },
+        inst: { mem: {}, params: {}, fired: new Set() },
         saved(key, init) {
-          const m = this.inst.mem;
+          const m = this.inst.params;
           if (!(key in m)) m[key] = init();
           return m[key];
+        },
+        w(t0, t1, e = ease.sine) {
+          return e(clamp((this.t - t0) / Math.max(1e-4, t1 - t0), 0, 1));
+        },
+        env4(t0, t1, t2, t3, eIn = ease.sine, eOut = ease.sine) {
+          const t = this.t;
+          if (t <= t0 || t >= t3) return 0;
+          if (t < t1) return eIn((t - t0) / (t1 - t0));
+          if (t <= t2) return 1;
+          return 1 - eOut((t - t2) / (t3 - t2));
+        },
+        at(t, fn) {
+          const f = this.inst.fired;
+          const k = 'at' + t;
+          if (this.t >= t && !f.has(k)) { f.add(k); fn(); }
+        },
+        emit(t, evt, payload = {}) {
+          this.at(t, () => this.perf.emit(evt, payload));
+        },
+        head(x, y, z, out = new V3()) {
+          return this.rig.headWorld(new V3(x, y, z), out);
+        },
+        nbPt(lx, lz, h = 0, out = new V3()) {
+          const nb = this.cfg.notebook;
+          const c = Math.cos(nb.rotY), s = Math.sin(nb.rotY);
+          return out.set(nb.x + lx * c + lz * s, nb.top + h, nb.z - lx * s + lz * c);
+        },
+        look(kind) {
+          return kind === 'camera'
+            ? this.env.camPos()
+            : kind === 'window'
+              ? this.env.points.window
+              : this.env.points.monitor;
         },
       };
       ctx.state.def.init?.(ctx.state.clipCtx);

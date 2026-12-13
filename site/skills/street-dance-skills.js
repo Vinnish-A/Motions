@@ -73,15 +73,16 @@ function resetFloorworkToStanding(world, legIk, baseRoot, baseYaw, standY) {
 // Shared kinematic drivers for M71 Thomas Flare phases B1 / B2 / B3
 function driveThomasFlareB1(ctx, u, baseRoot, baseYaw, standY) {
   const { world, rig, legIk, P } = ctx;
+  if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowFloorWrist: true };
   const k = quintic(u);
   legIk.unlockFoot('L');
   legIk.unlockFoot('R');
 
-  // Wind-up Toprock twist -> lower CoM smoothly toward left-hand floor plant (`pelvisHeight: 0.89 -> 0.43m`)
+  // Wind-up Toprock twist -> lower CoM smoothly toward left-hand floor plant (`pelvisHeight: 0.89 -> 0.49m`)
   const hipPt = yawFloorWorld(baseRoot, baseYaw, 0.04 * k, 0, 0);
   legIk.rootPos.set(hipPt.x, 0, hipPt.z);
   legIk.rootYaw = baseYaw + 0.26 * bell(u * 0.8);
-  legIk.pelvisHeight = mix(standY, 0.43, k);
+  legIk.pelvisHeight = mix(standY, 0.49, k);
   P.lean.set(0.24 * k, -0.18 * k, -0.16 * k);
 
   // Left leg bends as entry support while right leg kicks wide out to initiate the V-straddle orbit!
@@ -103,6 +104,7 @@ function driveThomasFlareB1(ctx, u, baseRoot, baseYaw, standY) {
 
 function driveThomasFlareB2(ctx, u, baseRoot, baseYaw) {
   const { world, rig, legIk, P, state } = ctx;
+  if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowFloorWrist: true };
   // 2 full 360° high-momentum Thomas Flare revolutions (`theta: 0 -> 4π`) with eased start/finish acceleration!
   const orbitU = u < 0.12 ? 0.5 * (u / 0.12) * u : u > 0.88 ? 1 - 0.5 * ((1 - u) / 0.12) * (1 - u) : u;
   const theta = orbitU * Math.PI * 4.0;
@@ -116,7 +118,7 @@ function driveThomasFlareB2(ctx, u, baseRoot, baseYaw) {
   const hipWorld = yawFloorWorld(baseRoot, baseYaw, hLx, 0, hLz);
   legIk.rootPos.set(hipWorld.x, 0, hipWorld.z);
   legIk.rootYaw = baseYaw + 0.18 * Math.sin(theta);
-  legIk.pelvisHeight = 0.405 + 0.032 * Math.sin(theta * 2.0);
+  legIk.pelvisHeight = 0.485 + 0.025 * Math.sin(theta * 2.0);
 
   // Torso tilts dynamically around the flare cone so shoulders stay directly over the planting palms!
   P.lean.set(
@@ -177,7 +179,8 @@ function driveThomasFlareB3(ctx, u, baseRoot, baseYaw, standY) {
   // Push off floor -> tuck feet onto `[±0.11, 0, 0]` -> spring upright into crisp B-girl cross-arm stance -> neutral!
   legIk.rootPos.lerpVectors(new V3(baseRoot.x, 0, baseRoot.z), baseRoot, k);
   legIk.rootYaw = mix(legIk.rootYaw, baseYaw, k);
-  legIk.pelvisHeight = mix(0.42, standY, k) - 0.03 * poseW;
+  if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowFloorWrist: true };
+  legIk.pelvisHeight = mix(0.49, standY, k) - 0.03 * poseW;
   P.lean.set(mix(0.22, 0.03 - 0.06 * poseW, k), 0, 0);
 
   legIk.feet.L.solePos.lerp(legIk.localToWorld(mix(0.14, 0.085, k), 0, 0, new V3()), Math.min(1, k * 1.35));
@@ -347,14 +350,15 @@ export function registerStreetDanceSkills(registry) {
             legIk.unlockFoot('L');
             legIk.unlockFoot('R');
 
+            if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowFloorWrist: true };
             if (state.phase === 'B1_windmill_helical_sweep') {
-              // Drop into low helical scissoring Windmill sweep (`pelvisHeight: 0.89 -> 0.38m`)
+              // Drop into low helical scissoring Windmill sweep (`pelvisHeight: 0.89 -> 0.48m`)
               const dropK = u < 0.32 ? quintic(u / 0.32) : 1;
               const om = u * Math.PI * 2.2;
               const hipPt = yawFloorWorld(state.baseRoot, state.baseYaw, 0.05 * Math.sin(om), 0, 0);
               legIk.rootPos.set(hipPt.x, 0, hipPt.z);
               legIk.rootYaw = state.baseYaw + om * 0.82;
-              legIk.pelvisHeight = mix(state.standY, 0.38, dropK);
+              legIk.pelvisHeight = mix(state.standY, 0.48, dropK);
               P.lean.set(-0.22 * dropK, 0.20 * Math.cos(om), 0.25 * Math.sin(om));
 
               legIk.feet.L.solePos.copy(
@@ -375,13 +379,13 @@ export function registerStreetDanceSkills(registry) {
               const hipPt = yawFloorWorld(state.baseRoot, state.baseYaw, -0.04, 0, 0.02);
               legIk.rootPos.set(hipPt.x, 0, hipPt.z);
               legIk.rootYaw = state.baseYaw + 0.10;
-              legIk.pelvisHeight = 0.425;
+              legIk.pelvisHeight = 0.495;
               P.lean.set(0.10, -0.14 * snap, 0.28 * snap);
 
-              // High diagonal left leg kick (`y = 0.62m`) + stylish tucked right leg (`y = 0.29m`)!
+              // High diagonal left leg kick (`y = 0.62m`) + stylish cocked right leg (`y = 0.22m`, knee interior >= 56°)!
               legIk.feet.L.solePos.copy(yawFloorWorld(state.baseRoot, state.baseYaw, 0.44 * snap, 0.54 * snap + 0.08, 0.08));
               legIk.feet.L.pitch = -0.30;
-              legIk.feet.R.solePos.copy(yawFloorWorld(state.baseRoot, state.baseYaw, -0.24, 0.29, 0.24));
+              legIk.feet.R.solePos.copy(yawFloorWorld(state.baseRoot, state.baseYaw, -0.30, 0.22, 0.28));
               legIk.feet.R.pitch = -0.22;
 
               // Right palm planted solidly on floor (`y = 0.045m`), left hand raised high in crisp V-peace salute!
@@ -396,7 +400,7 @@ export function registerStreetDanceSkills(registry) {
               const k = quintic(u);
               legIk.rootPos.lerp(state.baseRoot, k);
               legIk.rootYaw = mix(legIk.rootYaw, state.baseYaw, k);
-              legIk.pelvisHeight = mix(0.425, state.standY, k);
+              legIk.pelvisHeight = mix(0.495, state.standY, k);
               P.lean.set(mix(0.10, 0.03, k), 0, mix(0.26, 0, k));
               legIk.feet.L.solePos.lerp(legIk.localToWorld(0.085, 0, 0, new V3()), Math.min(1, k * 1.3));
               legIk.feet.R.solePos.lerp(legIk.localToWorld(-0.085, 0, 0, new V3()), Math.min(1, k * 1.3));
@@ -491,13 +495,14 @@ export function registerStreetDanceSkills(registry) {
                 preset: 'open_palm', elbowSpread: 0.78, hl: 0.025,
               });
             } else if (state.phase === 'B2_floor_six_step') {
-              // Crouched 6-Step floor footwork (`pelvisHeight = 0.455m`, alternating floor hand taps & circular hook-step!)
+              if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowFloorWrist: true };
+              // Crouched 6-Step floor footwork (`pelvisHeight = 0.52m`, knee interior >= 58°!)
               const om = u * Math.PI * 2.0;
               const dropK = u < 0.18 ? quintic(u / 0.18) : 1;
               const hipPt = yawFloorWorld(state.baseRoot, state.baseYaw, 0.06 * Math.cos(om), 0, 0.04 * Math.sin(om));
               legIk.rootPos.set(hipPt.x, 0, hipPt.z);
               legIk.rootYaw = state.baseYaw + 0.20 * Math.sin(om);
-              legIk.pelvisHeight = mix(state.standY - 0.05, 0.455, dropK);
+              legIk.pelvisHeight = mix(state.standY - 0.05, 0.52, dropK);
               P.lean.set(0.25 * dropK, -0.15 * Math.sin(om), -0.16 * Math.cos(om));
 
               legIk.feet.L.solePos.copy(
@@ -520,7 +525,7 @@ export function registerStreetDanceSkills(registry) {
               const pointW = u < 0.68 ? bell(u / 0.68, 0.75) : 0;
               legIk.rootPos.lerp(state.baseRoot, k);
               legIk.rootYaw = mix(legIk.rootYaw, state.baseYaw, k);
-              legIk.pelvisHeight = mix(0.455, state.standY, Math.min(1, k * 1.4));
+              legIk.pelvisHeight = mix(0.52, state.standY, Math.min(1, k * 1.4));
               P.lean.set(mix(0.22, 0.03, k), 0, 0);
               legIk.feet.L.solePos.lerp(legIk.localToWorld(0.085, 0, 0, new V3()), k);
               legIk.feet.R.solePos.lerp(legIk.localToWorld(-0.085, 0, 0, new V3()), k);

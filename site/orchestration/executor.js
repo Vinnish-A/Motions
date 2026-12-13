@@ -2,6 +2,7 @@
 // Executes structured JSON plans over segmented skills (Entry -> Breakdowns -> Terminal),
 // enforces resource locks, supports BML-style `startWhen` co-articulation triggers,
 // handles safe-point / recovery cancellations, and records full inspectable traces.
+import { applyTwistedPerfunctoryModifier, clearTwistedPerfunctoryModifier } from '../motions/horror-storyline-suite.js';
 import { compilePlanInput } from './dsl.js';
 import { evaluatePredicate } from './predicates.js';
 import { validatePlan } from './schema.js';
@@ -73,6 +74,7 @@ export class PlanExecutor {
       result: resultPromise,
       finalReport: null,
       plan,
+      twistedPerfunctory: Boolean(plan?.twistedPerfunctory || plan?.variant === 'anomaly' || opts?.variant === 'anomaly'),
       rootRuntime: null,
     };
 
@@ -142,7 +144,7 @@ export class PlanExecutor {
   }
 
   // Phase 1 of frame: advance plan tree and let active skills output desired targets / constraints.
-  stepPreRig(dt) {
+  stepPreRig(dt, poseArg = null) {
     const run = this.currentRun;
     if (!run || run.settled) return;
 
@@ -172,6 +174,11 @@ export class PlanExecutor {
     }
 
     this._tickNodePre(run.rootRuntime, dt, run, null);
+    const poseObj = poseArg || this.world?.perf?.P;
+    if (run.twistedPerfunctory && poseObj) {
+      const activeSkillIds = [...run.activeSkills].map((sk) => sk.skill?.id || sk.spec?.id).filter(Boolean);
+      applyTwistedPerfunctoryModifier(this.world, poseObj, { activeSkillIds });
+    }
   }
 
   // Phase 2 of frame: called AFTER rig.update() and world matrix refresh to measure true facts & advance phases/nodes!
@@ -832,6 +839,9 @@ export class PlanExecutor {
     for (const sk of [...run.activeSkills]) {
       sk.abortCleanly(status);
       run.activeSkills.delete(sk);
+    }
+    if (run.twistedPerfunctory) {
+      clearTwistedPerfunctoryModifier(this.world);
     }
     const leaked = this.world.resources.releaseAll();
 

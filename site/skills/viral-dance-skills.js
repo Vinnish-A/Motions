@@ -298,8 +298,8 @@ export function registerViralDanceSkills(registry) {
           // Right foot draws back and lifts cleanly (chord ~0.58m -> natural 75° knee bend)
           legIk.feet.R.solePos.copy(legIk.localToWorld(-0.11, 0.20 * k, -0.30 * k, new V3()));
           legIk.feet.R.pitch = -0.32 * k;
-          // Left arm reaches across body, right arm opens back
-          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, mix(0.24, -0.04, k), mix(0.14, 0.28, k), mix(0.14, 0.28, k)), {
+          // Left arm sweeps across front of chest with healthy elbow chord, right arm opens back
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, mix(0.24, -0.02, k), mix(0.14, 0.26, k), mix(0.18, 0.32, k) + 0.08 * Math.sin(Math.PI * k)), {
             preset: 'open_palm', elbowSpread: 0.58, hl: 0.04,
           });
           setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, mix(-0.24, -0.28, k), mix(0.12, 0.22, k), mix(0.10, -0.10, k)), {

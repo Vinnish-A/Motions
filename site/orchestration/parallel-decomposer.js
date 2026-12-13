@@ -244,6 +244,8 @@ export function compileParallelBreakdownPlan(decompSpec, {
     id,
     title,
     version: 2,
+    variant,
+    twistedPerfunctory: variant === 'anomaly',
     fixture: 'study_room',
     root: {
       type: 'sequence',

@@ -383,7 +383,8 @@ export function registerNailoongSkills(registry) {
             d2: [0.35, 0, -0.92],
             preset: wipeW > 0.22 ? 'knuckle_knock' : 'relaxed',
             elbowSpread: 0.82,
-            allowFaceSurface: wipeW > 0.15,
+            allowFaceSurface: false,
+            minChordRatio: 0.495,
             hl: 0.036,
           });
           const lBelly = bodyLocalToWorld(world, rig, 0.145, 0.20, 0.215);
@@ -730,7 +731,8 @@ export function registerNailoongSkills(registry) {
     resources: ['torso', 'head', 'gaze', 'arm.L', 'arm.R', 'hand.L', 'hand.R'],
     cancelPolicy: 'immediate_safe',
     timeout: 5.0,
-    onEntry({ P, args, state }) {
+    onEntry({ world, P, args, state }) {
+      if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowShrug: true, allowNearFaceFlex: true };
       state.startL = P.L.pos.clone();
       state.startR = P.R.pos.clone();
       state.startLean = P.lean.clone();
@@ -1045,7 +1047,7 @@ export function registerNailoongSkills(registry) {
           P.shR.x += 0.11 * hicPop;
           P.head.x -= 0.08 * hicPop;
 
-          const lipCover = rig.headWorld(new V3(-0.022, -0.036, 0.152));
+          const lipCover = rig.headWorld(new V3(-0.030, -0.055, 0.205));
           const tummyR = bodyLocalToWorld(world, rig, -0.118, 0.245, 0.242);
           const curR = tummyR.lerp(lipCover, coverW).lerp(state.startR, retK);
 
