@@ -946,6 +946,9 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     mogentsState() {
       return mogentsBridge.snapshot();
     },
+    mogentsProprioception() {
+      return mogentsBridge.proprioception();
+    },
     setOrchestrationLoopActive,
     update,
     render,

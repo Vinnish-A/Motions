@@ -800,12 +800,17 @@ export const BRANCH_AND_IB_ACTION_SPECS = [
   { code: 'D10', id: 'd10_ib_spot_escape_brace_frame_exit', clipName: 'ib_spot_escape_brace_frame_exit', skillId: 'play_clip', zh: 'D10 《Ib》救我黑屏闪切扶框离场：仅眼珠猛瞥右侧列表 → 黑屏闪切至右框边单手扶框回眸死盯定格 → 再黑屏闪切彻底走出空无一人', category: 'branch_and_ib', leaveChair: false, putPenDown: true },
 ];
 
+export const WRAITH_ACTION_SPECS = [
+  { code: 'W01', id: 'w01_horror_wraith_stalk_4beat', clipName: 'horror_wraith_stalk', skillId: 'play_clip', zh: 'W01 中式白衣女鬼四拍步态：非对称拖行 × 抽帧碎念 × 借黑瞬移扑抓', category: 'wraith_climax', leaveChair: true, stageTarget: 'stage_center', stageFacing: 'camera', putPenDown: true },
+];
+
 export const ALL_EXTENDED_ACTION_SPECS = [
   ...REQUESTED_ACTION_SPECS,
   ...PEN_HOLDER_ACTION_SPECS,
   ...CUTE_DAILY_ACTION_SPECS,
   ...HORROR_STORYLINE_ACTION_SPECS,
   ...BRANCH_AND_IB_ACTION_SPECS,
+  ...WRAITH_ACTION_SPECS,
 ];
 
 export const DEFAULT_FALLBACK_ACTION_ID = 'm65_nailoong_belly_laugh';
@@ -826,7 +831,8 @@ export function getActionBreakdownSteps(spec) {
   ];
 }
 
-export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs = {} } = {}) {
+export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs = {}, skipLearn = false } = {}) {
+  const effectiveLearnFirst = Boolean(spec.learnFirst) && !skipLearn;
   const breakdownSteps = getActionBreakdownSteps(spec);
   const isClipBacked = spec.skillId === 'play_clip' && spec.clipName;
   const skillArgs = isClipBacked
@@ -852,7 +858,7 @@ export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs =
         leaveChair: Boolean(spec.leaveChair),
         putPenDown: Boolean(spec.putPenDown ?? true),
         stageTarget: spec.stageTarget || 'stage_center',
-        learnFirst: Boolean(spec.learnFirst),
+        learnFirst: effectiveLearnFirst,
         learnTopic: spec.learnTopic || spec.zh,
         learnStyle: spec.learnStyle || 'rhythm',
         breakdowns: spec.parallelBreakdowns,
@@ -869,7 +875,7 @@ export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs =
       skillArgs,
       stageTarget: spec.stageTarget || 'stage_center',
       stageFacing: spec.stageFacing,
-      learnFirst: Boolean(spec.learnFirst),
+      learnFirst: effectiveLearnFirst,
       learnTopic: spec.learnTopic || spec.zh,
       learnStyle: spec.learnStyle || 'rhythm',
     }));
@@ -880,7 +886,7 @@ export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs =
     skillId: spec.skillId,
     skillArgs,
     fixture: 'study_room',
-    learnFirst: Boolean(spec.learnFirst),
+    learnFirst: effectiveLearnFirst,
     learnTopic: spec.learnTopic || spec.zh,
     learnStyle: spec.learnStyle || 'rhythm',
     putPenDown: Boolean(spec.putPenDown),
