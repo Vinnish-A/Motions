@@ -134,6 +134,24 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
   const scene = new THREE.Scene();
   scene.background = new THREE.Color(0x283644);
   const camera = new THREE.PerspectiveCamera(30, 16 / 9, 0.02, 25);
+  scene.add(camera);
+  const ibCutQuad = new THREE.Mesh(
+    new THREE.PlaneGeometry(0.4, 0.4),
+    new THREE.MeshBasicMaterial({
+      color: 0x010205,
+      transparent: true,
+      opacity: 1.0,
+      depthTest: false,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+  );
+  ibCutQuad.name = 'ib_blackout_cut_quad';
+  ibCutQuad.position.set(0, 0, -0.05);
+  ibCutQuad.renderOrder = 99999;
+  ibCutQuad.frustumCulled = false;
+  ibCutQuad.visible = false;
+  camera.add(ibCutQuad);
   const streamCamera = camera.clone();
   streamCamera.position.set(...cfg.camera.pos);
   streamCamera.lookAt(...cfg.camera.look);
@@ -245,6 +263,14 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
       legacyPaperGroup.rotation.set(0, nb.rotY, 0);
     },
     resetHorror: () => {
+      if (rig) {
+        rig._ibBlackoutCut = 0;
+        rig._ibBlackoutProgress = 0;
+        rig._ibCameraDeltaZ = null;
+        rig._ibCameraCreep = null;
+        rig._ibCrawlClipMode = false;
+      }
+      ibCutQuad.visible = false;
       legacyRoomGroup.userData?.setCurtainHorror?.('none', 0.9);
       horrorController?.reset();
     },
@@ -407,24 +433,31 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
   function syncIbBlackoutAndClipPlane() {
     const inRoomFixture = Boolean(world && world.fixtureId !== 'desk_stream');
 
-    // Subtle haunting front-camera Z dolly creep (up to -0.22m synced with Ib crawl/blackout progress,
-    // restoring 100% cleanly to cfg.camera.pos when D09/D10 ends!)
+    // Front-camera Z dolly for 《Ib》 static tableaux (`rig._ibCameraDeltaZ` e.g. -0.16m, -0.28m, or `_ibCameraCreep`),
+    // restoring 100% cleanly to cfg.camera.pos when D09/D10 ends!
     if (!inRoomFixture && currentView === 'front') {
       if (rig?._ibCrawlClipMode) {
-        const creepRaw = rig._ibCameraCreep != null
-          ? Number(rig._ibCameraCreep)
-          : Number(rig._ibBlackoutProgress || 0);
-        const creep = Math.max(0, Math.min(1.45, creepRaw));
+        let deltaZ;
+        if (typeof rig._ibCameraDeltaZ === 'number') {
+          deltaZ = Math.max(-0.36, Math.min(0.05, rig._ibCameraDeltaZ));
+        } else {
+          const creepRaw = rig._ibCameraCreep != null
+            ? Number(rig._ibCameraCreep)
+            : Number(rig._ibBlackoutProgress || 0);
+          const creep = Math.max(0, Math.min(1.45, creepRaw));
+          deltaZ = -0.22 * creep;
+        }
+        const creepFrac = Math.min(1.25, Math.max(0, -deltaZ / 0.22));
         camera.fov = streamCamera.fov;
         camera.position.set(
           cfg.camera.pos[0],
-          cfg.camera.pos[1] - 0.048 * Math.min(1, creep),
-          cfg.camera.pos[2] - 0.22 * creep,
+          cfg.camera.pos[1] - 0.042 * Math.min(1, creepFrac),
+          cfg.camera.pos[2] + deltaZ,
         );
         camera.lookAt(
           cfg.camera.look[0],
-          cfg.camera.look[1] - 0.025 * Math.min(1, creep),
-          cfg.camera.look[2] + 0.08 * Math.min(1, creep),
+          cfg.camera.look[1] - 0.022 * Math.min(1, creepFrac),
+          cfg.camera.look[2] + 0.08 * Math.min(1, creepFrac),
         );
         camera.updateProjectionMatrix();
         ibCameraDollyApplied = true;
@@ -442,7 +475,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     if (!inRoomFixture && currentView !== 'full_body' && currentView !== 'host_pov') {
       if (rig?._ibCrawlClipMode) {
         if (rig._overrideStandingPosture) {
-          // Full-body standing locomotion behind the desk in D10: solid 3D walnut desk handles occlusion naturally!
+          // Full-body standing behind the desk: solid 3D walnut desk handles occlusion naturally!
           deskEdge.normal.set(0, 1, 0);
           deskEdge.constant = 2.0;
         } else {
@@ -454,6 +487,25 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
         if (deskEdge.distanceToPoint(aboveDesk) < 0) deskEdge.negate();
       }
     }
+
+    // Real 《Ib 恐怖美术馆》 Strobe-Blackout Cut (`rig._ibBlackoutCut > 0.5`):
+    // Plunges scene lights, background clearColor, and full-camera blackout shutter to pitch-black `#010205`,
+    // restoring immediately on the exact frame `_ibBlackoutCut <= 0.5`!
+    const isCutBlack = Number(rig?._ibBlackoutCut || 0) > 0.5;
+    if (isCutBlack) {
+      ibLightingApplied = true;
+      ibCutQuad.visible = true;
+      scene.background.setHex(0x010205);
+      hemi.intensity = 0.0;
+      key.intensity = 0.0;
+      rim.intensity = 0.0;
+      lamp.intensity = 0.0;
+      monitorLight.intensity = 0.0;
+      ibRimLight.intensity = 0.0;
+      ibBackRim.intensity = 0.0;
+      return;
+    }
+    ibCutQuad.visible = false;
 
     const rawProg = Math.max(
       Number(rig?._ibBlackoutProgress || 0),
