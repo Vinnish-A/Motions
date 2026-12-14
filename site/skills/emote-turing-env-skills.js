@@ -1485,15 +1485,15 @@ export function registerEmoteTuringEnvSkills(registry) {
     },
   });
 
-  // M60: `env_pen_holder_book` (100% True Physical 1-by-1 Pen Holder Uprighting, 1-by-1 Scattered Pen Pickup & Notebook Page Smoothing!)
+  // M60: `env_pen_holder_book` (Relaxed Single-Arm 46°-Angled Pinch & 9.8 m/s² Gravity-Drop Pen Tidying!)
   registry.register({
     id: 'env_pen_holder_book',
     category: 'environment',
-    zh: 'M60 扶正笔筒逐支拾笔归位与抚平书页（若笔筒倾倒则左手扶正、右手逐一捏起四支散落彩笔抬过筒口垂直插回 → 轻拍笔尾 → 双手抹平习题册）',
+    zh: 'M60 扶正笔筒单手斜捏重力落笔归位（若笔筒倾倒则左手扶正挪近后立刻松手歇在桌边，右手以46度自然斜角逐一捏起散落笔在筒口松手顺重力滑入，再轻推笔筒归位）',
     capabilities: ['armsAndWrists', 'handsAndFingers', 'headAndNeck', 'gazeAndEyes'],
     resources: ['torso', 'head', 'gaze', 'arm.L', 'arm.R', 'hand.L', 'hand.R'],
     cancelPolicy: 'immediate_safe',
-    timeout: 12.5,
+    timeout: 11.0,
     onEntry({ world, rig, args, state }) {
       const cfg = world.perf.env.cfg;
       const prop = ensurePenHolderProp(rig, cfg);
@@ -1503,7 +1503,7 @@ export function registerEmoteTuringEnvSkills(registry) {
       }
       state.wasTipped = prop.state === 'tipped_scattered';
       state.hadHeroInHand = Boolean(prop.heroCaughtInHand);
-      state.dur = state.wasTipped ? 8.4 : 3.2;
+      state.dur = state.wasTipped ? 6.8 : 3.2;
       state.pickupMem = {};
       state.firedCues = new Set();
       state.insertedCount = 0;
@@ -1514,7 +1514,7 @@ export function registerEmoteTuringEnvSkills(registry) {
         {
           id: state.wasTipped ? 'B1_upright_holder_and_pick_pens_1by1' : 'B1_adjust_holder_tap_tops_and_smooth_book',
           label: state.wasTipped
-            ? '中割1：左手扶正笔筒轻扶筒壁，右手逐一捏起散落笔抬过筒口垂直插回后双手抹平书页'
+            ? '中割1：左手扶正笔筒挪近立刻松手歇桌边，右手46度斜捏散落笔移至筒口松手顺重力滑入后推回笔筒'
             : '中割1：左手微调笔筒1.5cm、右手逐一点顺笔尾后双手向两侧抹平书页',
           nominalDur: state.dur,
           minDur: state.dur * 0.92,

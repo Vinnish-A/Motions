@@ -1407,7 +1407,7 @@ export class Rig {
         const humSwivel = clamp(twistRadInit * 0.45, -0.42, 0.42);
         if (Math.abs(humSwivel) > 1e-4) {
           const nCand = n.clone().applyAxisAngle(dir, humSwivel).normalize();
-          let deskClearOk = true;
+          let swivelW = 1.0;
           if (this._seatedDeskGuard && this.cfg?.desk) {
             const dsk = this.cfg.desk;
             const eCand = S.clone().add(
@@ -1416,13 +1416,14 @@ export class Rig {
             if (
               Math.abs(eCand.x - dsk.x) < 0.56 &&
               eCand.z > (dsk.front - dsk.depth) + 0.02 &&
-              eCand.z < dsk.front &&
-              eCand.y < dsk.top + 0.015
+              eCand.z < dsk.front
             ) {
-              deskClearOk = false;
+              swivelW = clamp((eCand.y - (dsk.top + 0.004)) / 0.032, 0, 1);
             }
           }
-          if (deskClearOk) n.copy(nCand);
+          if (swivelW > 1e-4) {
+            n.applyAxisAngle(dir, humSwivel * swivelW).normalize();
+          }
         }
       }
     }
@@ -1522,7 +1523,7 @@ export class Rig {
       this._armRateState.R = null;
       this._armRateState.epoch = snapEpoch;
     }
-    const dampQuat = (prevQ, nextQ, maxStep = 0.236) => {
+    const dampQuat = (prevQ, nextQ, maxStep = (this._ibBlackoutCut > 0.5 ? 0.125 : 0.236)) => {
       if (!prevQ || this._inSnapAll || this._allowGlitchSnap || this._contactLockedArm?.[side]) return nextQ;
       if (prevQ.dot(nextQ) < 0) nextQ.set(-nextQ.x, -nextQ.y, -nextQ.z, -nextQ.w);
       const ang = 2 * Math.acos(clamp(Math.abs(prevQ.dot(nextQ)), 0, 1));

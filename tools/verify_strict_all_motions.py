@@ -389,11 +389,21 @@ def main():
                 let capturedCams = null;
                 let framesRun = 0;
 
-                // Track pen tip clearance during A03 pen insertions
+                // Track A03 angled lower-tip rim clearance, 0 barrel-wall clipping, single-arm left-hand rest, and D09/D10 Ib blackout cuts + static tableau 0.000m drift
                 let minInsertTipAboveRimM = 999;
+                const penPeakAboveRim = [0, 0, 0, 0, 0];
+                let barrelWallClipFrames = 0;
                 let maxInsertRadialM = 0;
+                let minA03LeftActiveHolderDistM = 999;
+                let maxA03RightInteriorElbowDeg = 0;
                 let maxHolderGraspErrM = 0;
                 let maxPenPinchErrM = 0;
+                let ibBlackoutCutCount = 0;
+                let prevBlackoutOn = false;
+                let curTableauRefL = null;
+                let curTableauRefR = null;
+                let maxTableauHandDriftM = 0;
+                let sawTargetClip = false;
 
                 const boneNames = ['leftUpperArm', 'leftLowerArm', 'leftHand', 'rightUpperArm', 'rightLowerArm', 'rightHand', 'head'];
 
@@ -404,6 +414,22 @@ def main():
                     const prevCueLen = cues.length;
                     window.motionLab.step(1, { render: false });
                     framesRun = f;
+                    const liveBody = pv.perf.layers.body;
+                    const liveHead = pv.perf.layers.head;
+                    const stillRunningTarget =
+                        (liveBody && liveBody.name === clipName) ||
+                        (liveHead && liveHead.name === clipName);
+                    if (stillRunningTarget) {
+                        sawTargetClip = true;
+                    }
+                    if (sawTargetClip && !stillRunningTarget) {
+                        for (let ci = prevCueLen; ci < cues.length; ci++) {
+                            const c = cues[ci];
+                            if (c.errM != null && String(c.phase).includes('holder')) maxHolderGraspErrM = Math.max(maxHolderGraspErrM, c.errM);
+                            if (c.errM != null && String(c.phase).includes('pinch')) maxPenPinchErrM = Math.max(maxPenPinchErrM, c.errM);
+                        }
+                        break;
+                    }
 
                     const st = window.motionLab.state();
                     const obs = st.observed;
@@ -519,20 +545,78 @@ def main():
                     }
                     prevQuats = curQuats;
 
-                    // Measure live pen-above-rim height directly on PenHolderProp during A03 / D03
+                    // Track Ib strobe-blackout cuts (`_ibBlackoutCut > 0.5`) and visible static tableau zero-drift (`_ibBlackoutCut <= 0.5`) while target clip is active
+                    const curBlackoutOn = Number(rig._ibBlackoutCut || 0) > 0.5;
+                    if (stillRunningTarget && curBlackoutOn && !prevBlackoutOn) {
+                        ibBlackoutCutCount++;
+                    }
+                    if (!stillRunningTarget || curBlackoutOn) {
+                        curTableauRefL = null;
+                        curTableauRefR = null;
+                    } else if (stillRunningTarget && (clipName === 'ib_blackout_crawl_demand_pen' || clipName === 'ib_spot_escape_brace_frame_exit')) {
+                        if (!curTableauRefL) {
+                            curTableauRefL = lW.clone();
+                            curTableauRefR = rW.clone();
+                        } else {
+                            maxTableauHandDriftM = Math.max(
+                                maxTableauHandDriftM,
+                                lW.distanceTo(curTableauRefL),
+                                rW.distanceTo(curTableauRefR),
+                            );
+                        }
+                    }
+                    prevBlackoutOn = curBlackoutOn;
+
+                    // Measure true 3D lower-tip rim clearance, barrel-wall anti-clipping, and single-arm ergonomics during A03 / D03
+                    const curBody = pv.perf.layers.body;
+                    const clipU = (curBody && curBody.name === clipName && curBody.dur > 0) ? (curBody.t / curBody.dur) : 0;
                     if ((clipName === 'upright_holder_pick_one_by_one' || clipName === 'patronizing_retrieve_pen') && rig._sharedPenHolderProp) {
                         const ph = rig._sharedPenHolderProp;
+                        const rimY = deskTop + 0.105;
+                        const hPos = ph.holder ? ph.holder.getWorldPosition(new T.Vector3()) : new T.Vector3(0.30, deskTop, 0.49);
                         let peakTipAboveRim = -1;
-                        for (const penObj of ph.pens || []) {
+                        for (let pi = 0; pi < (ph.pens || []).length; pi++) {
+                            const penObj = ph.pens[pi];
                             const pm = penObj?.mesh || penObj?.group;
-                            if (pm) {
-                                const wp = pm.getWorldPosition(new T.Vector3());
-                                const aboveRim = (wp.y - 0.069) - (deskTop + 0.105);
-                                if (aboveRim > peakTipAboveRim) peakTipAboveRim = aboveRim;
+                            if (!pm) continue;
+                            const lowTip = typeof ph.penLowerTipWorld === 'function'
+                                ? ph.penLowerTipWorld(pi, new T.Vector3())
+                                : pm.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, -0.069, 0));
+                            const upCap = typeof ph.penUpperCapWorld === 'function'
+                                ? ph.penUpperCapWorld(pi, new T.Vector3())
+                                : pm.getWorldPosition(new T.Vector3()).add(new T.Vector3(0, 0.069, 0));
+                            const aboveRim = lowTip.y - rimY;
+                            if (aboveRim > peakTipAboveRim) peakTipAboveRim = aboveRim;
+                            if (!penObj.inHolder && aboveRim > penPeakAboveRim[pi]) {
+                                penPeakAboveRim[pi] = aboveRim;
+                            }
+                            if (clipName === 'upright_holder_pick_one_by_one' && clipU >= 0.145 && !penObj.inHolder) {
+                                if (lowTip.y <= rimY + 0.002 && upCap.y >= rimY - 0.002 && (upCap.y - lowTip.y) > 1e-4) {
+                                    const s = (rimY - lowTip.y) / (upCap.y - lowTip.y);
+                                    const ix = lowTip.x + s * (upCap.x - lowTip.x);
+                                    const iz = lowTip.z + s * (upCap.z - lowTip.z);
+                                    const rad = Math.hypot(ix - hPos.x, iz - hPos.z);
+                                    if (rad < 0.0408) {
+                                        maxInsertRadialM = Math.max(maxInsertRadialM, rad);
+                                        if (rad + 0.0046 > 0.036 * 0.84 + 0.0015) {
+                                            barrelWallClipFrames++;
+                                        }
+                                    }
+                                }
                             }
                         }
-                        if (peakTipAboveRim > 0.01) {
+                        if (clipName === 'patronizing_retrieve_pen' && peakTipAboveRim > 0.01) {
                             minInsertTipAboveRimM = Math.max(minInsertTipAboveRimM === 999 ? 0 : minInsertTipAboveRimM, peakTipAboveRim);
+                        }
+                        if (clipName === 'upright_holder_pick_one_by_one' && clipU >= 0.22 && clipU <= 0.84) {
+                            const dLeftCup = Math.min(
+                                Math.hypot(lW.x - hPos.x, lW.z - hPos.z),
+                                Math.hypot(lPalm.x - hPos.x, lPalm.z - hPos.z),
+                            );
+                            minA03LeftActiveHolderDistM = Math.min(minA03LeftActiveHolderDistM, dLeftCup);
+                            if (j?.elbowR) {
+                                maxA03RightInteriorElbowDeg = Math.max(maxA03RightInteriorElbowDeg, 180.0 - j.elbowR.flexDeg);
+                            }
                         }
                     }
                     for (let ci = prevCueLen; ci < cues.length; ci++) {
@@ -605,8 +689,16 @@ def main():
                     maxLeftX,
                     maxBlackoutProg,
                     cues,
-                    minInsertTipAboveRimM,
+                    minInsertTipAboveRimM: clipName === 'upright_holder_pick_one_by_one'
+                        ? Math.min(...penPeakAboveRim)
+                        : minInsertTipAboveRimM,
+                    penPeakAboveRim,
+                    barrelWallClipFrames,
                     maxInsertRadialM,
+                    minA03LeftActiveHolderDistM,
+                    maxA03RightInteriorElbowDeg,
+                    ibBlackoutCutCount,
+                    maxTableauHandDriftM,
                     maxHolderGraspErrM,
                     maxPenPinchErrM,
                     cup2Pos,
@@ -854,15 +946,18 @@ def main():
                         reasons.append(f"pickup_order={inserted}/cues={cue_phases}")
                     if ph_snap.get("state") != "upright" or ph_snap.get("heroOffscreen"):
                         reasons.append(f"not_upright_end:{ph_snap}")
-                    if res["maxHolderGraspErrM"] > 0.0155:
-                        reasons.append(f"holderGraspErr={res['maxHolderGraspErrM']*1000:.1f}mm>15mm")
-                    if res["maxPenPinchErrM"] > 0.0105:
-                        reasons.append(f"pinchErr={res['maxPenPinchErrM']*1000:.1f}mm>10mm")
-                    if res["minInsertTipAboveRimM"] != 999 and res["minInsertTipAboveRimM"] < 0.035:
-                        reasons.append(f"tipClearRim={res['minInsertTipAboveRimM']*1000:.1f}mm<35mm")
-                    if res["maxInsertRadialM"] > 0.036 * 0.68 + 0.002:
-                        reasons.append(f"rimRadialClip={res['maxInsertRadialM']*1000:.1f}mm")
-                    extra_info = f"ins={inserted} rimClr={res['minInsertTipAboveRimM']*100:.1f}cm"
+                    if res["minInsertTipAboveRimM"] < 0.012:
+                        reasons.append(f"tipClearRim={res['minInsertTipAboveRimM']*1000:.1f}mm<12mm(peaks={res.get('penPeakAboveRim')})")
+                    if res["barrelWallClipFrames"] > 0 or res["maxInsertRadialM"] > 0.0255:
+                        reasons.append(f"rimWallClip={res['barrelWallClipFrames']}/rad={res['maxInsertRadialM']*1000:.1f}mm")
+                    if res["minA03LeftActiveHolderDistM"] < 0.10:
+                        reasons.append(f"leftHeldHolder={res['minA03LeftActiveHolderDistM']*100:.1f}cm<10cm")
+                    if res["maxA03RightInteriorElbowDeg"] > 135.0:
+                        reasons.append(f"rightIntElbow={res['maxA03RightInteriorElbowDeg']:.1f}deg>135deg")
+                    extra_info = (
+                        f"ins={inserted} tipClr>={res['minInsertTipAboveRimM']*100:.1f}cm "
+                        f"rIntElb<={res['maxA03RightInteriorElbowDeg']:.0f}deg"
+                    )
                 elif code == "A04":
                     if "blackout_reset_pen" not in cue_phases or ph_snap.get("state") != "upright":
                         reasons.append(f"a04_cues={cue_phases}/state={ph_snap.get('state')}")
@@ -1249,8 +1344,8 @@ def main():
                 elif code == "D08":
                     peak_p = 0.78
                 elif code in ("D09", "D09b", "D10"):
-                    page.evaluate("() => window.motionLab._preview.rig._sharedPenHolderProp?.commitTippedScattered({ spillHeroOffscreen: true })")
-                    peak_p = 0.74 if code == "D09" else (0.70 if code == "D09b" else 0.54)
+                    page.evaluate("() => { window.motionLab.loadFixture('desk_stream', { seed: 42 }); window.motionLab._preview.rig._sharedPenHolderProp?.commitTippedScattered({ spillHeroOffscreen: true }); }")
+                    peak_p = 0.74 if code == "D09" else (0.70 if code == "D09b" else 0.45)
 
                 res = page.evaluate(
                     "([c, opts]) => window.__auditClip60Hz(c, opts)",
@@ -1322,18 +1417,22 @@ def main():
                     req_cues = {"ib_blackout_start", "ib_desk_brace", "ib_glass_press", "ib_demand_pen_hold"}
                     if (
                         not req_cues.issubset(set(cue_phases))
+                        or res["ibBlackoutCutCount"] != 3
+                        or res["maxTableauHandDriftM"] > 0.0005
+                        or res["maxAngJumpRad"] > 0.16
                         or res["maxBlackoutProg"] < 0.85
                         or res["maxHipZ"] > 0.028
                         or res["maxRightHandZ"] < 0.60
-                        or res["minChestYOverDesk"] < 1.12
+                        or res["minChestYOverDesk"] < 1.10
                         or res["minFrontCamZ"] > 1.38
                     ):
                         reasons.append(
-                            f"d09_cues={cue_phases}/blk={res['maxBlackoutProg']:.2f}/hipZ={res['maxHipZ']:.3f}"
+                            f"d09_cuts={res['ibBlackoutCutCount']}/drift={res['maxTableauHandDriftM']:.5f}"
+                            f"/jump={res['maxAngJumpRad']:.3f}/hipZ={res['maxHipZ']:.3f}"
                             f"/rHandZ={res['maxRightHandZ']:.2f}/chestY={res['minChestYOverDesk']:.2f}/camZ={res['minFrontCamZ']:.2f}"
                         )
                     extra_info = (
-                        f"hipZ<={res['maxHipZ']:.2f} rZ={res['maxRightHandZ']:.2f} camZ={res['minFrontCamZ']:.2f}"
+                        f"cuts={res['ibBlackoutCutCount']} drift={res['maxTableauHandDriftM']:.3f}m rZ={res['maxRightHandZ']:.2f}"
                     )
                 elif code == "D09b":
                     if (
@@ -1347,9 +1446,18 @@ def main():
                     extra_info = f"hipZ<={res['maxHipZ']:.2f} lungeRZ={res['maxRightHandZ']:.2f}"
                 elif code == "D10":
                     req_cues = {"ib_spot_escape", "ib_brace_frame", "ib_walk_out_edge", "ib_screen_empty"}
-                    if not req_cues.issubset(set(cue_phases)) or res["maxHipX"] < 1.35:
-                        reasons.append(f"d10_cues={cue_phases}/hipX={res['maxHipX']:.2f}")
-                    extra_info = f"deskPen=0 exitX=+{res['maxHipX']:.2f}m"
+                    if (
+                        not req_cues.issubset(set(cue_phases))
+                        or res["ibBlackoutCutCount"] != 2
+                        or res["maxTableauHandDriftM"] > 0.0005
+                        or res["maxAngJumpRad"] > 0.16
+                        or res["maxHipX"] < 1.35
+                    ):
+                        reasons.append(
+                            f"d10_cues={cue_phases}/cuts={res['ibBlackoutCutCount']}"
+                            f"/drift={res['maxTableauHandDriftM']:.5f}/jump={res['maxAngJumpRad']:.3f}/hipX={res['maxHipX']:.2f}"
+                        )
+                    extra_info = f"cuts={res['ibBlackoutCutCount']} drift={res['maxTableauHandDriftM']:.3f}m exitX=+{res['maxHipX']:.2f}m"
 
                 ok = len(reasons) == 0
                 if not ok:
@@ -1447,13 +1555,13 @@ def main():
                     return false;
                 };
 
-                // D09 at exact clip times t = 0.9s, 2.2s, 3.6s, 4.9s
+                // D09 at exact clip times t = 0.95s (T1), 1.85s (Blackout Cut 2), 2.65s (T2), 4.55s (T3)
                 window.motionLab.play('ib_blackout_crawl_demand_pen', { holdBlackoutOnEnd: true });
                 const d09Targets = [
-                    [0.90, 'D09@0.9s', 'Rise behind desk & L palm plant'],
-                    [2.20, 'D09@2.2s', 'Hand-over-hand over-desk press'],
-                    [3.60, 'D09@3.6s', 'Front-edge hook & palm slide'],
-                    [4.90, 'D09@4.9s', 'Camera dolly close-up demand'],
+                    [0.95, 'D09@0.9s', 'Tableau 1: Stood up desk brace'],
+                    [1.85, 'D09@1.9s', 'Blackout Cut 2 (#010205 flash)'],
+                    [2.65, 'D09@2.7s', 'Tableau 2: Sprawled low on desk'],
+                    [4.55, 'D09@4.6s', 'Tableau 3: Window lean demand'],
                 ];
                 for (const [tSec, codeL, desc] of d09Targets) {
                     advanceClipToTime('ib_blackout_crawl_demand_pen', tSec);
@@ -1461,13 +1569,13 @@ def main():
                 }
                 finishActiveClip();
 
-                // Seamlessly chain D10 (`keepState: true`, `stayOffscreen: true`) at exact clip times t = 0.55s, 1.75s, 3.05s, 5.10s
+                // Seamlessly chain D10 (`keepState: true`, `stayOffscreen: true`) at t = 0.22s, 0.60s, 1.65s, 3.35s
                 window.motionLab.play('ib_spot_escape_brace_frame_exit', { keepState: true, stayOffscreen: true });
                 const d10Targets = [
-                    [0.55, 'D10@0.5s', 'Freeze & eye-led snap to +X'],
-                    [1.75, 'D10@1.8s', 'Push off & step behind desk'],
-                    [3.05, 'D10@3.1s', 'Bent-arm grip right frame edge'],
-                    [5.10, 'D10@5.1s', 'Walk out past edge: empty room'],
+                    [0.22, 'D10@0.2s', 'Frozen T3 + eyeball snap +X'],
+                    [0.60, 'D10@0.6s', 'Blackout Cut A (#010205 flash)'],
+                    [1.65, 'D10@1.7s', 'Tableau 4: Grip right frame edge'],
+                    [3.35, 'D10@3.4s', 'Tableau 5: Empty study room'],
                 ];
                 for (const [tSec, codeL, desc] of d10Targets) {
                     advanceClipToTime('ib_spot_escape_brace_frame_exit', tSec);

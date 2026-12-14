@@ -103,6 +103,8 @@ export const PARALLEL_CHANNEL_VOCAB = {
     'dorm_turn_back_squat_hide',
     'takarajima_diamond_step',
     'mengnan_wide_horse_sway',
+    'mengnan_wind_sway_stance',
+    'mengnan_sumo_side_lunge',
     'mengnan_tornado_spin_360',
     'fn_default_slide_step',
     'fn_floss_hip_swing',
@@ -141,6 +143,7 @@ export const PARALLEL_CHANNEL_VOCAB = {
     'dorm_crouch_curl',
     'mengnan_belly_wave_thrust',
     'mengnan_wind_sway_torso',
+    'mengnan_sumo_lunge_torso',
     'mengnan_qinwang_sweep_twist',
     'fn_floss_counter_torso',
     'fn_orange_torso_pump',
@@ -187,6 +190,8 @@ export const PARALLEL_CHANNEL_VOCAB = {
     'takarajima_diag_cheer_low',
     'mengnan_belly_pump_elbows',
     'mengnan_row_chest_punch',
+    'mengnan_overhead_wind_sway',
+    'mengnan_sumo_alt_arm',
     'mengnan_xianren_sky_point',
     'mengnan_baboon_head_scratch',
     'mengnan_baboon_rib_scratch',
@@ -681,37 +686,124 @@ function registerSingleArmChannel(registry, side) {
                 opts = { d1: [0.42 * row, 0.30, 0.86], d2: [0, -1, 0], preset: 'soft_fist', elbowSpread: 0.74, deskClearance: deskClr, hl: 0.018 };
                 break;
               }
-              case 'mengnan_xianren_sky_point': {
-                // 猛男新宝岛「仙人指路」: crisp waist wind-up (u<0.18) -> vertical sky-piercing index finger 16cm above crown (`y = 0.79m`) swaying cleanly!
-                const riseK = u < 0.18 ? quintic(u / 0.18) : 1;
-                const sway = Math.sin(u * Math.PI * 2 * state.cycles);
-                const windUpPt = bodyLocalToWorld(world, rig, 0.14 * sgn, 0.14, 0.22);
-                const skyPt = bodyLocalToWorld(
+              case 'mengnan_overhead_wind_sway': {
+                // 猛男版《新宝岛》00:35.5–00:38.0 (M88 B1): BOTH arms raised high overhead in parallel soft curves
+                // swaying left-and-right in unison (`双臂举过头顶随风左右摇摆`, soft wrists)!
+                const riseK = u < 0.20 ? quintic(u / 0.20) : 1;
+                const om = u * Math.PI * 2 * state.cycles;
+                const sway = Math.sin(om);
+                const softBob = Math.cos(om * 2);
+                const prepPt = bodyLocalToWorld(world, rig, 0.20 * sgn, 0.24, 0.18);
+                const skySwayPt = bodyLocalToWorld(
                   world,
                   rig,
-                  0.175 * sgn - 0.105 * sway,
-                  0.795 + 0.022 * Math.abs(sway),
-                  0.105,
+                  0.195 * sgn + 0.135 * sway,
+                  0.715 + 0.024 * softBob,
+                  0.125,
                 );
-                target = windUpPt.lerp(skyPt, riseK);
+                target = prepPt.lerp(skySwayPt, riseK);
                 opts = {
-                  d1: [-0.18 * sway, 0.97, 0.14],
-                  d2: [0, -0.14, 0.99],
-                  preset: 'num_1',
-                  elbowSpread: 0.44,
-                  minChordRatio: mix(0.55, 0.88, riseK),
+                  d1: [-0.26 * sway, 0.93, 0.22],
+                  d2: [-0.18 * sgn, -0.22, 0.95],
+                  preset: 'open_palm',
+                  elbowSpread: 0.72,
+                  elbowDown: -0.18,
+                  minChordRatio: mix(0.54, 0.74, riseK),
+                  maxChordRatio: 0.91,
                   deskClearance: deskClr,
-                  hl: 0.016,
+                  hl: 0.020,
+                };
+                break;
+              }
+              case 'mengnan_sumo_alt_arm': {
+                // 猛男版《新宝岛》00:38.5–00:41.0「仙人指路 / 狒狒挠头 / 猩猩摸头」:
+                //   u in [0.0, 0.5): Side A (pelvis lunges right `rootPos.x < 0`):
+                //     - Left arm (L) stretches STRAIGHT OUT laterally (+0.54, 0.34, 0.06), ~12° above horizontal, open_palm
+                //     - Right arm (R) curves in rounded overhead C-arc over crown, palm DOWN patting head twice!
+                //   u in [0.5, 1.0]: Side B (pelvis lunges left `rootPos.x > 0`):
+                //     - Both arms sweep through upward overhead arc (`arcOut`) to MIRROR:
+                //     - Right arm (R) stretches STRAIGHT OUT laterally (-0.54, 0.34, 0.06)
+                //     - Left arm (L) curves in rounded overhead C-arc over crown, palm DOWN patting head twice!
+                const isSideB = u >= 0.5;
+                const subU = isSideB ? (u - 0.5) * 2 : u * 2;
+                const swapW = isSideB ? quintic(Math.min(1, subU / 0.34)) : 0; // 0 = Side A, 1 = Side B
+                const pat = Math.sin(subU * Math.PI * 4);
+                const doublePulse = Math.pow(Math.sin(subU * Math.PI * 2), 2);
+
+                const headNode = rig.nb('head');
+                const headPos = headNode
+                  ? headNode.getWorldPosition(new V3())
+                  : bodyLocalToWorld(world, rig, 0, 0.54, 0.02);
+
+                const straightPt = bodyLocalToWorld(world, rig, 0.54 * sgn, 0.34 + 0.015 * pat, 0.06);
+                const crownPt = headPos.clone().add(
+                  bodyDirToWorld(
+                    world,
+                    0.022 * sgn - 0.035 * sgn * pat,
+                    0.218 - 0.012 * doublePulse,
+                    0.030,
+                  ),
+                );
+
+                // For L (`sgn = +1`): Side A (swapW=0) -> straightPt; Side B (swapW=1) -> crownPt
+                // For R (`sgn = -1`): Side A (swapW=0) -> crownPt; Side B (swapW=1) -> straightPt
+                const crownBlend = side === 'L' ? swapW : (1 - swapW);
+                target = straightPt.clone().lerp(crownPt, crownBlend);
+                // Smooth overhead arc during swap so arms never fold acutely or clip skull/hairpin!
+                const swapArc = Math.sin(Math.PI * swapW);
+                if (swapArc > 0.01) {
+                  target.add(bodyDirToWorld(world, 0.065 * sgn, 0.145, 0.065).multiplyScalar(swapArc));
+                }
+
+                const d1Straight = [0.95 * sgn, 0.22, 0.14];
+                const d2Straight = [0.06 * sgn, -0.84, 0.54];
+                const d1Crown = [-0.88 * sgn, -0.25, 0.18];
+                const d2Crown = [-0.22 * sgn, -0.94, -0.16];
+                opts = {
+                  d1: [
+                    mix(d1Straight[0], d1Crown[0], crownBlend),
+                    mix(d1Straight[1], d1Crown[1], crownBlend),
+                    mix(d1Straight[2], d1Crown[2], crownBlend),
+                  ],
+                  d2: [
+                    mix(d2Straight[0], d2Crown[0], crownBlend),
+                    mix(d2Straight[1], d2Crown[1], crownBlend),
+                    mix(d2Straight[2], d2Crown[2], crownBlend),
+                  ],
+                  preset: 'open_palm',
+                  elbowSpread: mix(0.68, 0.96, crownBlend),
+                  elbowDown: mix(-0.55, 0.24, crownBlend),
+                  minChordRatio: mix(0.90, 0.56, crownBlend),
+                  maxChordRatio: 0.96,
+                  deskClearance: deskClr,
+                  hl: 0.018,
+                };
+                state._crownBlend = crownBlend;
+                break;
+              }
+              case 'mengnan_xianren_sky_point':
+              case 'mengnan_baboon_rib_scratch': {
+                // Authentic IconX《猛男版新宝岛》「仙人指路」侧向微扬笔直伸展臂 (~12° above horizontal, open_palm)!
+                const pat = Math.sin(u * Math.PI * 2 * state.cycles * 2);
+                target = bodyLocalToWorld(world, rig, 0.54 * sgn, 0.34 + 0.015 * pat, 0.06);
+                opts = {
+                  d1: [0.95 * sgn, 0.22, 0.14],
+                  d2: [0.06 * sgn, -0.84, 0.54],
+                  preset: 'open_palm',
+                  elbowSpread: 0.68,
+                  elbowDown: -0.55,
+                  minChordRatio: 0.90,
+                  maxChordRatio: 0.96,
+                  deskClearance: deskClr,
+                  hl: 0.018,
                 };
                 break;
               }
               case 'mengnan_baboon_head_scratch': {
-                // 猛男新宝岛「狒狒挠头」头顶拱臂爪:
-                // Wide frontal-plane monkey O-arc over the TOP-FRONT crown of the skull (visibly raking above crown in front view!),
-                // actively raking 3.5 Hz (`±5.6cm` lateral crown scrub + dynamic claw finger curl)!
-                const scratchPh = u * Math.PI * 2 * (state.cycles * 1.75);
-                const rakeS = Math.sin(scratchPh);
-                const rakeC = Math.cos(scratchPh);
+                // Authentic IconX《猛男版新宝岛》「猩猩摸头 / 狒狒挠头」头顶大圆弧 C 字摸头顶!
+                const subPh = u * Math.PI * 2 * state.cycles * 2;
+                const pat = Math.sin(subPh);
+                const doublePulse = Math.pow(Math.sin(subPh * 0.5), 2);
                 const headNode = rig.nb('head');
                 const headPos = headNode
                   ? headNode.getWorldPosition(new V3())
@@ -719,50 +811,22 @@ function registerSingleArmChannel(registry, side) {
                 target = headPos.clone().add(
                   bodyDirToWorld(
                     world,
-                    0.048 * sgn + 0.058 * rakeS,
-                    0.228 + 0.022 * Math.abs(rakeC),
-                    0.038 + 0.024 * rakeC,
+                    0.022 * sgn - 0.035 * sgn * pat,
+                    0.218 - 0.012 * doublePulse,
+                    0.030,
                   ),
                 );
                 opts = {
-                  d1: [-0.78 * sgn, -0.46 + 0.16 * rakeC, 0.22],
-                  d2: [-0.34 * sgn, -0.88, -0.24],
-                  preset: 'cat_paw',
-                  elbowSpread: 1.15,
+                  d1: [-0.88 * sgn, -0.25, 0.18],
+                  d2: [-0.22 * sgn, -0.94, -0.16],
+                  preset: 'open_palm',
+                  elbowSpread: 0.96,
                   elbowDown: 0.24,
-                  minChordRatio: 0.55,
+                  minChordRatio: 0.56,
+                  maxChordRatio: 0.92,
                   deskClearance: deskClr,
-                  hl: 0.016,
+                  hl: 0.018,
                 };
-                const clawDelta = 0.26 * rakeS;
-                postFingers = [0.46, 0.88 + clawDelta, 0.94 + clawDelta, 0.96 + clawDelta, 0.90 + clawDelta];
-                break;
-              }
-              case 'mengnan_baboon_rib_scratch': {
-                // 猛男新宝岛「狒狒挠头」异侧猴爪挠外侧肋下/腰胁:
-                // Bowed-elbow outer monkey paw raking +/-5.6cm up-and-down along lateral lower ribcage in anti-phase with crown scratch!
-                const scratchPh = u * Math.PI * 2 * (state.cycles * 1.75);
-                const rakeS = Math.sin(scratchPh);
-                const rakeC = Math.cos(scratchPh);
-                target = bodyLocalToWorld(
-                  world,
-                  rig,
-                  0.246 * sgn,
-                  0.105 + 0.056 * rakeC,
-                  0.042 + 0.036 * rakeS,
-                );
-                opts = {
-                  d1: [-0.52 * sgn, 0.58, 0.54],
-                  d2: [-0.84 * sgn, -0.38, -0.26],
-                  preset: 'cat_paw',
-                  elbowSpread: 1.08,
-                  elbowDown: -0.12,
-                  minChordRatio: 0.52,
-                  deskClearance: deskClr,
-                  hl: 0.016,
-                };
-                const clawDelta = -0.26 * rakeC;
-                postFingers = [0.46, 0.88 + clawDelta, 0.94 + clawDelta, 0.96 + clawDelta, 0.90 + clawDelta];
                 break;
               }
               case 'mengnan_qinwang_aoe_sweep': {
@@ -1327,9 +1391,10 @@ function registerSingleArmChannel(registry, side) {
             }
             setSafeHandTarget(world, rig, P, side, blended, opts);
             if (state.move === 'mengnan_baboon_head_scratch') {
-              bodyDirToWorld(world, 0.96 * sgn, 0.22, 0.12, P[side].pole);
-            } else if (state.move === 'mengnan_baboon_rib_scratch') {
-              bodyDirToWorld(world, 0.96 * sgn, -0.10, 0.08, P[side].pole);
+              bodyDirToWorld(world, 0.96 * sgn, 0.24, 0.10, P[side].pole);
+            } else if (state.move === 'mengnan_sumo_alt_arm' && (state._crownBlend || 0) > 0.15) {
+              const cb = state._crownBlend;
+              bodyDirToWorld(world, mix(0.68, 0.96, cb) * sgn, mix(-0.45, 0.24, cb), mix(-0.35, 0.10, cb), P[side].pole);
             }
             if (postFingers) {
               P[side].fingers = postFingers;
@@ -1365,6 +1430,7 @@ export function registerParallelChannelSkills(registry) {
       state.standY = bodyProfile.dimensions.standingHipY;
       state.move = args?.move || 'bounce_groove';
       state.lungeSide = args?.side || 'L';
+      state.entrySmooth = args?.entrySmooth;
       state.dur = clamp(Number(args?.duration) || 0.85, 0.22, 4.5);
       state.cycles = Math.max(1, Number(args?.cycles) || 2);
       state.driven = false;
@@ -1696,8 +1762,54 @@ export function registerParallelChannelSkills(registry) {
                 legIk.feet.R.yaw = state.baseYaw;
                 break;
               }
+              case 'mengnan_wind_sway_stance': {
+                // 猛男版《新宝岛》00:35.5–00:38.0: Wide bouncy ±0.20m stance while overhead arms sway in unison!
+                legIk.unlockFoot('L');
+                legIk.unlockFoot('R');
+                const om = u * Math.PI * 2 * state.cycles;
+                const sway = Math.sin(om);
+                const bounce = Math.pow(Math.sin(om), 2);
+                setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
+                  swayX: -0.115 * sway * intensity,
+                  surgeZ: 0.030 * bounce,
+                  bobY: -0.072 * kIn - 0.044 * bounce,
+                  yawOffset: -0.08 * sway,
+                });
+                legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.09, 0.200, kIn), 0, 0, new V3()));
+                legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.09, -0.200, kIn), 0, 0, new V3()));
+                legIk.feet.L.yaw = legIk.rootYaw + 0.20 * kIn;
+                legIk.feet.R.yaw = legIk.rootYaw - 0.20 * kIn;
+                break;
+              }
+              case 'mengnan_sumo_side_lunge': {
+                // 猛男版《新宝岛》00:38.5–00:41.0「仙人指路 / 猩猩摸头」:
+                // Super-wide 68cm (±0.34m, toes out 0.28 rad) sumo side-lunge split!
+                // u in [0, 0.5): Side A (lunges right `swayX = -0.18m`), u in [0.5, 1.0]: Side B (lunges left `swayX = +0.18m`)
+                // with rhythmic double-pulse bounce (`pelvisHeight = standY - 0.16m - 0.045m * doublePulse`)!
+                legIk.unlockFoot('L');
+                legIk.unlockFoot('R');
+                const isSideB = u >= 0.5;
+                const subU = isSideB ? (u - 0.5) * 2 : u * 2;
+                const swapW = isSideB ? quintic(Math.min(1, subU / 0.34)) : 0;
+                const lungeSign = mix(-1.0, 1.0, swapW); // -1 = Side A (dancer's right), +1 = Side B (dancer's left)
+                const doublePulse = Math.pow(Math.sin(subU * Math.PI * 2), 2);
+                const entryOpen = state.entrySmooth === false ? 1 : (u < 0.16 ? quintic(u / 0.16) : 1);
+                setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
+                  swayX: 0.180 * lungeSign * entryOpen * intensity,
+                  surgeZ: 0.025 * entryOpen + 0.018 * doublePulse,
+                  bobY: (-0.160 - 0.045 * doublePulse) * entryOpen,
+                  yawOffset: 0.07 * lungeSign * entryOpen,
+                });
+                const stepArcL = u < 0.16 && state.entrySmooth !== false ? bell(u / 0.16) * 0.045 : 0;
+                const stepArcR = u < 0.16 && state.entrySmooth !== false ? bell(u / 0.16) * 0.045 : 0;
+                legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.20, 0.340, entryOpen), stepArcL, 0, new V3()));
+                legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.20, -0.340, entryOpen), stepArcR, 0, new V3()));
+                legIk.feet.L.yaw = state.baseYaw + 0.28 * entryOpen;
+                legIk.feet.R.yaw = state.baseYaw - 0.28 * entryOpen;
+                break;
+              }
               case 'mengnan_wide_horse_sway': {
-                // 猛男新宝岛 / 狒狒挠头标志性 44cm 大岔腿深马步蹲跳 + ±14.2cm 高饱和度左右摆胯与交替踏脚点拍!
+                // 猛男新宝岛 C位 44cm 大岔腿深马步蹲跳 + ±14.2cm 高饱和度左右摆胯与交替踏脚点拍!
                 legIk.unlockFoot('L');
                 legIk.unlockFoot('R');
                 const sway = Math.sin(u * Math.PI * 2 * state.cycles);
@@ -2234,10 +2346,22 @@ export function registerParallelChannelSkills(registry) {
                 break;
               }
               case 'mengnan_wind_sway_torso': {
-                // 仙人指路 / 狒狒挠头「随风摇摆」: wide 1.8x counter-tilted wind-blown ribcage roll against pelvis pump!
+                // 猛男版《新宝岛》00:35.5–00:38.0 双臂高举随风摇摆: rhythmic wind-blown ribcage sway!
                 const sway = Math.sin(u * Math.PI * 2 * state.cycles);
                 const bounce = Math.pow(sway, 2);
-                P.lean.set((0.08 + 0.045 * bounce) * kIn, 0.14 * sway, -0.31 * sway * intensity);
+                P.lean.set((0.06 + 0.035 * bounce) * kIn, 0.11 * sway, -0.24 * sway * intensity);
+                break;
+              }
+              case 'mengnan_sumo_lunge_torso': {
+                // 猛男版《新宝岛》00:38.5–00:41.0「仙人指路 / 猩猩摸头」:
+                // Torso tilts slightly toward the extended lateral arm (Side A: toward +X Left arm -> lean.z < 0;
+                // Side B: toward -X Right arm -> lean.z > 0) with double-bounce groove!
+                const isSideB = u >= 0.5;
+                const subU = isSideB ? (u - 0.5) * 2 : u * 2;
+                const swapW = isSideB ? quintic(Math.min(1, subU / 0.34)) : 0;
+                const sideDir = mix(-1.0, 1.0, swapW); // -1 = Side A (tilt toward +X L arm), +1 = Side B (tilt toward -X R arm)
+                const doublePulse = Math.pow(Math.sin(subU * Math.PI * 2), 2);
+                P.lean.set(0.08 + 0.035 * doublePulse, -0.06 * sideDir, 0.165 * sideDir * intensity);
                 break;
               }
               case 'mengnan_qinwang_sweep_twist': {
