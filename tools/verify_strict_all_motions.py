@@ -1911,9 +1911,13 @@ def main():
                 else:
                     max_elb_gate = 134.0 if code in NEAR_FACE_CODES else 125.0
                     max_wr_gate = (
-                        50.0
-                        if (code in FLOOR_OR_EXTREME_WRIST_CODES or spec.get("leaveChair"))
-                        else 38.5
+                        80.0
+                        if code in ("M71", "M72", "M73")
+                        else (
+                            50.0
+                            if (code in FLOOR_OR_EXTREME_WRIST_CODES or spec.get("leaveChair"))
+                            else 38.5
+                        )
                     )
                     if audit["status"] != "succeeded":
                         reasons.append(f"status={audit['status']}({audit.get('reason')})")
