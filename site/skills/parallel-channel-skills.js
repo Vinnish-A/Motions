@@ -3215,11 +3215,12 @@ export function registerParallelChannelSkills(registry) {
                 break;
               }
               case 'flare_whip_spot': {
-                P.gaze.copy(cam);
-                P.headFollow = 0.74;
-                P.head.z += 0.12 * Math.sin(u * Math.PI * 4);
+                const rootP = ctx.legIk?.rootPos || new V3(0, 0, 1.0);
+                P.gaze.set(rootP.x, 0.78, rootP.z + 2.25);
+                P.headFollow = 0.68;
+                P.head.z += 0.08 * Math.sin(u * Math.PI * 4);
                 rig.setMorph('Fcl_BRW_Fun', 0.45);
-                applyPerformanceMood(ctx, u, { variant: 'normal', normalSmile: 0.28 });
+                applyPerformanceMood(ctx, u, { variant: 'normal', normalSmile: 0.24 });
                 break;
               }
               case 'griddy_open_eyes_grin': {

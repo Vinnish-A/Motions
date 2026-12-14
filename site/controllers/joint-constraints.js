@@ -313,7 +313,15 @@ export class JointConstraintController {
       shVec.x = clamp(shVec.x, sl.elevate[0] * armScale, maxClavRad);
       shVec.y = clamp(shVec.y, sl.protract[0] * armScale, sl.protract[1] * armScale);
 
-      let lp = worldToLocalDir(h.pole.clone().normalize());
+      const pelTilt = Math.hypot(world?.legIk?.sPelvisPitch?.x || 0, world?.legIk?.sPelvisRoll?.x || 0);
+      const ucNodeForPole = pelTilt > 0.85 ? (this.rig.nb('upperChest') || this.rig.nb('chest')) : null;
+      const qUcPole = ucNodeForPole ? ucNodeForPole.getWorldQuaternion(new Q()) : null;
+      const toTorsoDir = (v) => (qUcPole ? v.clone().applyQuaternion(qUcPole.clone().invert()) : worldToLocalDir(v));
+      const fromTorsoDir = (lx, ly, lz, out) => {
+        if (qUcPole) return out.set(lx, ly, lz).applyQuaternion(qUcPole).normalize();
+        return localToWorldDir(lx, ly, lz, out);
+      };
+      let lp = toTorsoDir(h.pole.clone().normalize());
       const bias = armCfg.elbowBias || 'natural';
       if (Array.isArray(bias) && bias.length === 3) {
         lp.set(bias[0], bias[1], bias[2]).normalize();
@@ -328,7 +336,7 @@ export class JointConstraintController {
       const swivelDeg = armCfg.elbowSwivelDeg ?? 0;
       const hasExplicitPoleCtrl = bias !== 'natural' || Math.abs(swivelDeg) > 0.2;
       if (Math.abs(swivelDeg) > 0.2) {
-        const chordLocal = worldToLocalDir(h.pos.clone().sub(shPos));
+        const chordLocal = toTorsoDir(h.pos.clone().sub(shPos));
         if (chordLocal.lengthSq() > 1e-5) {
           chordLocal.normalize();
           lp.applyAxisAngle(chordLocal, swivelDeg * DEG2RAD * sgn);
@@ -343,7 +351,7 @@ export class JointConstraintController {
       if (lp.z > 0.24) lp.z = 0.24;
       lp.normalize();
 
-      localToWorldDir(lp.x, lp.y, lp.z, h.pole);
+      fromTorsoDir(lp.x, lp.y, lp.z, h.pole);
     }
 
     // 3. Coupled Full-Body 3D Segment-Capsule Collision & Two-Arm Separation Pass
@@ -1275,13 +1283,17 @@ export class JointConstraintController {
         const pWr = hand.getWorldPosition(new V3());
         const uW = pEl.clone().sub(pSh).normalize();
         const lW = pWr.clone().sub(pEl).normalize();
+        const cfgPost = this.effectiveConfig(side);
+        const nearFPost = Boolean(cfgPost.allowNearFaceFlex || rig._allowNearFaceFlex || rig._armAllowNearFace?.[side]);
+        const maxFlRad = (nearFPost ? 133.2 : 124.2) * DEG2RAD;
         const flR = Math.acos(clamp(uW.dot(lW), -1, 1));
-        if (flR < minFlRad) {
+        if (flR < minFlRad || flR > maxFlRad) {
+          const targetFlR = flR < minFlRad ? (minFlRad + 0.003) : (maxFlRad - 0.004);
           let axW = new V3().crossVectors(uW, lW);
           if (axW.lengthSq() < 1e-8) axW = new V3(0, 1, 0).applyQuaternion(lower.getWorldQuaternion(new Q()));
           if (axW.lengthSq() > 1e-8) {
             axW.normalize();
-            const qDW = new Q().setFromAxisAngle(axW, (minFlRad + 0.003) - flR);
+            const qDW = new Q().setFromAxisAngle(axW, targetFlR - flR);
             const qPW = lower.parent.getWorldQuaternion(new Q());
             const qLW = lower.getWorldQuaternion(new Q());
             lower.quaternion.copy(qPW.invert().multiply(qDW.multiply(qLW))).normalize();

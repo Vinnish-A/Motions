@@ -192,6 +192,10 @@ export class LegIKController {
     this.feet.L.pitch = 0;
     this.feet.L.roll = 0;
     this.feet.L.toePitch = 0;
+    this.feet.L.shinAligned = false;
+    this.feet.L.kneePole = null;
+    this.feet.R.shinAligned = false;
+    this.feet.R.kneePole = null;
     this.feet.L.locked = true;
     this.feet.L.lockAnchor.copy(defL);
 
@@ -249,16 +253,16 @@ export class LegIKController {
     if (dt > 0) {
       this.sRootPos.to(this.rootPos, this.rootHl, dt);
       this.sPelvisY.to(this.pelvisHeight, this.rootHl, dt);
-      this.sPelvisPitch.to(clamp(this.pelvisPitch || 0, -1.30, 1.30), 0.055, dt);
-      this.sPelvisRoll.to(clamp(this.pelvisRoll || 0, -1.30, 1.30), 0.055, dt);
+      this.sPelvisPitch.to(clamp(this.pelvisPitch || 0, -2.95, 2.95), 0.055, dt);
+      this.sPelvisRoll.to(clamp(this.pelvisRoll || 0, -2.95, 2.95), 0.055, dt);
       const dyaw = shortestAngleDelta(this._smoothedYaw, this.rootYaw);
       const k = 1 - Math.exp(-dt / Math.max(0.015, this.rootHl));
       this._smoothedYaw += dyaw * k;
     } else {
       this.sRootPos.snap(this.rootPos);
       this.sPelvisY.snap(this.pelvisHeight);
-      this.sPelvisPitch.snap(clamp(this.pelvisPitch || 0, -1.30, 1.30));
-      this.sPelvisRoll.snap(clamp(this.pelvisRoll || 0, -1.30, 1.30));
+      this.sPelvisPitch.snap(clamp(this.pelvisPitch || 0, -2.95, 2.95));
+      this.sPelvisRoll.snap(clamp(this.pelvisRoll || 0, -2.95, 2.95));
       this._smoothedYaw = this.rootYaw;
     }
 
@@ -274,8 +278,8 @@ export class LegIKController {
     if (dt > 0) {
       this.sRootPos.to(this.rootPos, this.rootHl, dt);
       this.sPelvisY.to(this.pelvisHeight, this.rootHl, dt);
-      this.sPelvisPitch.to(clamp(this.pelvisPitch || 0, -1.30, 1.30), 0.055, dt);
-      this.sPelvisRoll.to(clamp(this.pelvisRoll || 0, -1.30, 1.30), 0.055, dt);
+      this.sPelvisPitch.to(clamp(this.pelvisPitch || 0, -2.95, 2.95), 0.055, dt);
+      this.sPelvisRoll.to(clamp(this.pelvisRoll || 0, -2.95, 2.95), 0.055, dt);
       const dyaw = shortestAngleDelta(this._smoothedYaw, this.rootYaw);
       const k = 1 - Math.exp(-dt / Math.max(0.015, this.rootHl));
       this._smoothedYaw += dyaw * k;
@@ -381,7 +385,9 @@ export class LegIKController {
     const cy = Math.cos(ft.yaw);
     const sy = Math.sin(ft.yaw);
     const lat = this.isSeatedPosture ? -0.072 * sgn : extraOutwardPole * sgn;
-    const pole = new V3(lat * cy + sy, 0.18, -lat * sy + cy).normalize();
+    const pole = (ft.kneePole && ft.kneePole.isVector3)
+      ? ft.kneePole.clone().normalize()
+      : new V3(lat * cy + sy, 0.18, -lat * sy + cy).normalize();
 
     const H = upper.getWorldPosition(new V3());
     const a = this.lenThigh;
@@ -444,8 +450,13 @@ export class LegIKController {
     upper.quaternion.copy(parentQ.invert().multiply(Qu));
     lower.quaternion.copy(Qu.clone().invert().multiply(Ql));
 
-    const Qf = new Q().setFromEuler(new THREE.Euler(ft.pitch, ft.yaw, ft.roll, 'YXZ'));
-    foot.quaternion.copy(Ql.clone().invert().multiply(Qf));
+    if (ft.shinAligned) {
+      // Airborne / inverted B-boy foot: align sneaker cleanly along the shin bone with natural ankle extension (`ft.pitch`), never folding 150° backward toward world -Y!
+      foot.quaternion.setFromEuler(new THREE.Euler(ft.pitch || 0, 0, ft.roll || 0, 'YXZ'));
+    } else {
+      const Qf = new Q().setFromEuler(new THREE.Euler(ft.pitch, ft.yaw, ft.roll, 'YXZ'));
+      foot.quaternion.copy(Ql.clone().invert().multiply(Qf));
+    }
 
     if (toes) {
       toes.quaternion.setFromEuler(new THREE.Euler(ft.toePitch, 0, 0, 'XYZ'));

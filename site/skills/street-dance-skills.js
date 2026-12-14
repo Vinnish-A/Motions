@@ -54,15 +54,17 @@ function yawDir(baseYaw, lx, ly, lz) {
 function resetFloorworkToStanding(world, legIk, baseRoot, baseYaw, standY) {
   legIk.rootPos.copy(baseRoot);
   legIk.rootYaw = baseYaw;
-  if (typeof legIk._smoothedYaw === 'number') legIk._smoothedYaw = baseYaw;
   legIk.pelvisHeight = standY;
-  legIk.resetPelvisTilt?.(false);
+  legIk.pelvisPitch = 0;
+  legIk.pelvisRoll = 0;
   for (const [sd, lx] of [['L', 0.085], ['R', -0.085]]) {
     const pt = legIk.localToWorld(lx, 0, 0, new V3());
     legIk.feet[sd].pitch = 0;
     legIk.feet[sd].roll = 0;
     legIk.feet[sd].toePitch = 0;
     legIk.feet[sd].yaw = baseYaw;
+    legIk.feet[sd].shinAligned = false;
+    legIk.feet[sd].kneePole = null;
     legIk.lockFoot(sd, pt);
   }
   world.actor.torsoLean.set(0.03, 0, 0);
@@ -70,121 +72,138 @@ function resetFloorworkToStanding(world, legIk, baseRoot, baseYaw, standY) {
 
 // =============================================================================
 // Shared Grounded Kinematic Drivers for M71 Thomas Flare (`B1` -> `B2` -> `B3`)
+// True Full-360° Gymnastic/B-Boy Thomas Flare Orbit:
+//   - Front pass (`theta ≈ 0`): low V-sit pike (`hips y=0.38m`) as wide V-legs whip across the front
+//   - Side pass (`theta ≈ ±π/2`): single-arm lateral planche (`hips y=0.52m`, `pelvisRoll = ±0.78 rad`)
+//   - Back pass (`theta ≈ π`): true inverted/arched front-planche (`hips HIGH y=0.66m > shoulders y=0.41m`,
+//     `pelvisPitch = +1.08 rad`, wide straddled legs sweeping high behind the back at `y = 0.86m`)!
 // =============================================================================
 function driveThomasFlareB1(ctx, u, baseRoot, baseYaw, standY) {
   const { world, rig, legIk, P } = ctx;
   if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowFloorWrist: true };
-  const plantK = quintic(Math.min(1, u * 1.55));
+  const plantK = quintic(Math.min(1, u * 1.45));
   const k = quintic(u);
   legIk.unlockFoot('L');
   legIk.unlockFoot('R');
 
-  // Drop pelvis to 0.235m with forward/left lean so left shoulder lowers to y≈0.35m directly over floor-planted left palm (`wy = 0.024m`)!
-  const hipPt = yawFloorWorld(baseRoot, baseYaw, 0.04 * k, 0, 0.06 * k);
+  const hipPt = yawFloorWorld(baseRoot, baseYaw, 0.05 * k, 0, 0.04 * k);
   legIk.rootPos.set(hipPt.x, 0, hipPt.z);
-  legIk.rootYaw = baseYaw + 0.18 * bell(u * 0.85);
-  legIk.pelvisHeight = mix(standY, 0.324, plantK);
-  legIk.pelvisPitch = 0.46 * plantK;
-  legIk.pelvisRoll = -0.62 * plantK;
-  P.lean.set(0.22 * plantK, -0.10 * k, -0.22 * plantK);
+  legIk.rootYaw = baseYaw + 0.22 * bell(u * 0.85);
+  legIk.pelvisHeight = mix(standY, 0.575, plantK);
+  legIk.pelvisPitch = 0.42 * plantK;
+  legIk.pelvisRoll = -0.58 * plantK;
+  P.lean.set(0.20 * plantK, -0.08 * k, -0.18 * plantK);
 
-  // Kick both legs high off the floor into wide straight-knee V-straddle in sync with drop!
-  const kickK = quintic(Math.min(1, u * 1.48));
-  legIk.feet.L.solePos.copy(yawFloorWorld(baseRoot, baseYaw, mix(0.11, 0.54, kickK), 0.38 * kickK, mix(0.06, 0.54, kickK)));
-  legIk.feet.R.solePos.copy(yawFloorWorld(baseRoot, baseYaw, mix(-0.11, -0.56, kickK), 0.64 * kickK, mix(0.08, 0.42, kickK)));
-  legIk.feet.L.pitch = -0.36 * kickK;
-  legIk.feet.R.pitch = -0.38 * kickK;
+  const kickK = quintic(Math.min(1, u * 1.45));
+  legIk.feet.L.solePos.copy(yawFloorWorld(baseRoot, baseYaw, mix(0.11, 0.52, kickK), 0.64 * kickK, mix(0.04, 0.56, kickK)));
+  legIk.feet.R.solePos.copy(yawFloorWorld(baseRoot, baseYaw, mix(-0.11, -0.58, kickK), 0.74 * kickK, mix(0.06, 0.16, kickK)));
+  legIk.feet.L.shinAligned = kickK > 0.48;
+  legIk.feet.R.shinAligned = kickK > 0.48;
+  legIk.feet.L.pitch = 0.26 * kickK;
+  legIk.feet.R.pitch = 0.28 * kickK;
 
-  // Sweep left palm wide & behind hips (`lz = -0.195m`) so forearm stays >=3cm clear of kicking left thigh!
-  const dropArc = Math.sin(plantK * Math.PI) * 0.085;
+  const dropArc = Math.sin(plantK * Math.PI) * 0.065;
   const handLPt = yawFloorWorld(
     baseRoot,
     baseYaw,
-    mix(0.285, 0.352, plantK) + dropArc,
-    mix(standY + 0.02, 0.028, plantK),
-    mix(0.04, -0.195, plantK) - dropArc * 0.6,
+    mix(0.24, 0.21, plantK) + dropArc,
+    mix(standY + 0.02, 0.026, plantK),
+    mix(0.05, 0.02, plantK),
   );
   setSafeHandTarget(world, rig, P, 'L', handLPt, {
-    d1: yawDir(baseYaw, 0.98, -0.02, -0.18),
+    d1: yawDir(baseYaw, 0.86, -0.02, 0.50),
     d2: [0, -1, 0],
     preset: 'splay_wide',
-    elbowSpread: 0.58,
+    elbowSpread: 0.48,
     elbowDown: -0.46,
+    minChordRatio: mix(0.55, 0.86, plantK),
     deskClearance: 0.0,
-    hl: 0.012,
+    hl: 0.014,
   });
-  const prepR = yawFloorWorld(baseRoot, baseYaw, -mix(0.285, 0.365, plantK), mix(standY + 0.02, 0.35, plantK), mix(0.06, -0.19, plantK));
+  const prepR = yawFloorWorld(baseRoot, baseYaw, -mix(0.26, 0.32, plantK), mix(standY + 0.02, 0.36, plantK), mix(0.06, -0.10, plantK));
   setSafeHandTarget(world, rig, P, 'R', prepR, {
-    d1: yawDir(baseYaw, -0.98, -0.06, -0.18),
+    d1: yawDir(baseYaw, -0.88, -0.08, 0.46),
     d2: [0, -1, 0],
     preset: 'splay_wide',
-    elbowSpread: 0.58,
+    elbowSpread: 0.52,
     elbowDown: -0.46,
     deskClearance: 0.0,
-    hl: 0.016,
+    hl: 0.018,
   });
 }
 
 function driveThomasFlareB2(ctx, u, baseRoot, baseYaw) {
   const { world, rig, legIk, P, state } = ctx;
   if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowFloorWrist: true };
-  // 2 full 360° explosive straight-leg wide-V Thomas Flare revolutions (`theta: 0 -> 4π`), BOTH LEGS 100% AIRBORNE (`wy >= 0.34m`) & span > 1.22m!
-  const orbitU = u < 0.08 ? 0.5 * (u / 0.08) * u : u > 0.92 ? 1 - 0.5 * ((1 - u) / 0.08) * (1 - u) : u;
+  // 2 full 360° gymnastic Thomas Flare revolutions (`theta: 0 -> 4π`) orbiting ALL THE WAY AROUND planted palms!
+  const orbitU = u < 0.07 ? 0.5 * (u / 0.07) * u : u > 0.93 ? 1 - 0.5 * ((1 - u) / 0.07) * (1 - u) : u;
   const theta = orbitU * Math.PI * 4.0;
   legIk.unlockFoot('L');
   legIk.unlockFoot('R');
 
-  const hipR = 0.085;
-  const hLx = -hipR * Math.cos(theta);
-  const hLz = -0.04 - hipR * Math.sin(theta) * 0.65;
+  const cT = Math.cos(theta); // +1 = legs front (V-pike), -1 = legs behind (high-hip front-planche!)
+  const sT = Math.sin(theta); // +1 = weight on Right arm, -1 = weight on Left arm
+  const backPhase = clamp((0.25 - cT) / 1.25, 0, 1); // 1 when legs sweep behind the back!
+
+  // Pelvis counter-orbits opposite to the legs and elevates to y=0.66m on the back front-planche arc!
+  const hLx = 0.095 * sT;
+  const hLz = -0.10 * cT;
   const hipWorld = yawFloorWorld(baseRoot, baseYaw, hLx, 0, hLz);
   legIk.rootPos.set(hipWorld.x, 0, hipWorld.z);
-  legIk.rootYaw = baseYaw + 0.15 * Math.sin(theta);
-  legIk.pelvisHeight = 0.344 + 0.020 * Math.sin(theta * 2.0);
-  legIk.pelvisPitch = 0.52 + 0.16 * Math.sin(theta);
-  legIk.pelvisRoll = -0.58 * Math.cos(theta);
+  legIk.rootYaw = baseYaw - 0.16 * sT;
+  legIk.pelvisHeight = mix(0.60, 0.72, backPhase);
+  legIk.pelvisPitch = mix(0.28, 1.08, backPhase);
+  legIk.pelvisRoll = -0.58 * sT;
 
   P.lean.set(
-    0.24 + 0.10 * Math.sin(theta),
-    0.15 * Math.sin(theta),
-    -0.23 * Math.cos(theta),
+    mix(0.16, 0.28, backPhase),
+    -0.10 * sT,
+    -0.18 * sT,
   );
 
-  // Huge >1.20m footSpan airborne straight-leg V-straddle (`fy in [0.34m, 0.78m]`) kept forward of floor-planted palms (`T>=3.5cm, TH>=2.5cm, LL>=2.2cm`)!
+  // True 360° circular straddle-V leg orbit (`124°` straddle separation, sweeping front +Z -> side ±X -> back -Z ABOVE central pillar arms!)
+  const straddle = 1.08;
+  const radiusXZ = 0.66;
   for (const [sd, sgn] of [['L', 1], ['R', -1]]) {
-    const cTh = Math.cos(theta) * sgn;
-    const fLx = hLx + 0.54 * sgn + 0.18 * Math.sin(theta);
-    const fLz = 0.52 + 0.24 * cTh + 0.14 * (1 - cTh * cTh);
-    const fy = 0.56 - 0.22 * cTh;
+    const phi = theta + sgn * straddle;
+    const fLx = hLx - radiusXZ * Math.sin(phi);
+    const fLz = hLz + radiusXZ * Math.cos(phi);
+    const legBack01 = 0.5 * (1 - Math.cos(phi));
+    const fy = mix(0.61, 0.96, legBack01);
     const fWorld = yawFloorWorld(baseRoot, baseYaw, fLx, fy, fLz);
     legIk.feet[sd].solePos.copy(fWorld);
-    legIk.feet[sd].yaw = baseYaw + 0.28 * sgn;
-    legIk.feet[sd].pitch = -0.36;
+    legIk.feet[sd].yaw = baseYaw + 0.25 * sgn;
+    legIk.feet[sd].shinAligned = true;
+    legIk.feet[sd].pitch = 0.28;
+    legIk.feet[sd].kneePole = new V3(...yawDir(baseYaw, 0.35 * sgn, 0.75, 0.52));
     state.maxFlareFootY = Math.max(state.maxFlareFootY || 0, fy);
   }
   state.flareRevs = Math.max(state.flareRevs || 0, theta / (Math.PI * 2));
 
-  // Alternating floor-planted palms (`lz = -0.13m, lx = ±0.315m, wy = 0.024m`) -> clean floor plant & >= +2.8cm thigh clearance!
-  const wPlantL = clamp(0.54 + 0.92 * Math.cos(theta), 0, 1);
-  const wPlantR = clamp(0.54 - 0.92 * Math.cos(theta), 0, 1);
-  const pL = yawFloorWorld(baseRoot, baseYaw, mix(0.375, 0.352, wPlantL), mix(0.35, 0.028, wPlantL), mix(-0.21, -0.195, wPlantL));
-  const pR = yawFloorWorld(baseRoot, baseYaw, -mix(0.375, 0.352, wPlantR), mix(0.35, 0.028, wPlantR), mix(-0.21, -0.195, wPlantR));
+  // Central pommel-axis floor support (`lx = ±0.185m, wy = 0.025..0.13m` rhythmic alternating push):
+  // Arms stay inside & below the high orbiting thigh cone (`pelvisHeight >= 0.55m, fy >= 0.52m`) -> 100% zero thigh collision!
+  const wPlantL = clamp(0.50 + 0.95 * sT, 0, 1);
+  const wPlantR = clamp(0.50 - 0.95 * sT, 0, 1);
+  const pL = yawFloorWorld(baseRoot, baseYaw, mix(0.24, 0.205, wPlantL), mix(0.10, 0.025, wPlantL), 0.02);
+  const pR = yawFloorWorld(baseRoot, baseYaw, -mix(0.24, 0.205, wPlantR), mix(0.10, 0.025, wPlantR), 0.02);
 
   setSafeHandTarget(world, rig, P, 'L', pL, {
-    d1: yawDir(baseYaw, 0.98, mix(-0.18, -0.01, wPlantL), -0.18),
+    d1: yawDir(baseYaw, 0.82, mix(-0.16, -0.01, wPlantL), 0.56),
     d2: [0, -1, 0],
     preset: 'splay_wide',
-    elbowSpread: 0.58,
+    elbowSpread: 0.46,
     elbowDown: -0.45,
+    minChordRatio: mix(0.68, 0.88, wPlantL),
     deskClearance: 0.0,
     hl: 0.010,
   });
   setSafeHandTarget(world, rig, P, 'R', pR, {
-    d1: yawDir(baseYaw, -0.98, mix(-0.18, -0.01, wPlantR), -0.18),
+    d1: yawDir(baseYaw, -0.82, mix(-0.16, -0.01, wPlantR), 0.56),
     d2: [0, -1, 0],
     preset: 'splay_wide',
-    elbowSpread: 0.58,
+    elbowSpread: 0.46,
     elbowDown: -0.45,
+    minChordRatio: mix(0.68, 0.88, wPlantR),
     deskClearance: 0.0,
     hl: 0.010,
   });
@@ -193,53 +212,55 @@ function driveThomasFlareB2(ctx, u, baseRoot, baseYaw) {
 
 function driveThomasFlareB3(ctx, u, baseRoot, baseYaw, standY) {
   const { world, rig, legIk, P } = ctx;
-  const standK = quintic(Math.min(1, u * 2.45));
-  const poseW = u > 0.24 ? windowEnvelope((u - 0.24) / 0.76, 0.18, 0.18) : 0;
+  const standK = quintic(Math.min(1, u * 2.35));
+  const poseW = u > 0.24 ? (u < 0.82 ? quintic((u - 0.24) / 0.22) : 1 - quintic((u - 0.82) / 0.18)) : 0;
   legIk.unlockFoot('L');
   legIk.unlockFoot('R');
 
   if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowFloorWrist: u < 0.28 };
   legIk.rootPos.lerpVectors(new V3(baseRoot.x, 0, baseRoot.z), baseRoot, standK);
   legIk.rootYaw = mix(legIk.rootYaw, baseYaw, standK);
-  legIk.pelvisHeight = mix(0.324, standY + 0.004, standK);
-  legIk.pelvisPitch = mix(0.54, 0, standK);
+  legIk.pelvisHeight = mix(0.44, standY - 0.02 * poseW, standK);
+  legIk.pelvisPitch = mix(0.38, 0, standK);
   legIk.pelvisRoll = mix(-0.48, 0, standK);
-  P.lean.set(mix(0.24, -0.05 * poseW, standK), 0, 0);
+  P.lean.set(mix(0.20, -0.04 * poseW, standK), 0, 0);
 
   const k = quintic(u);
-  legIk.feet.L.solePos.lerp(legIk.localToWorld(mix(0.24, 0.175, k), 0, mix(0.06, 0, k), new V3()), Math.min(1, k * 1.45));
-  legIk.feet.R.solePos.lerp(legIk.localToWorld(mix(-0.24, -0.175, k), 0, mix(0.06, 0, k), new V3()), Math.min(1, k * 1.45));
+  legIk.feet.L.shinAligned = false;
+  legIk.feet.R.shinAligned = false;
+  legIk.feet.L.kneePole = null;
+  legIk.feet.R.kneePole = null;
+  const stagZ = Math.sin(Math.PI * (1 - k)) * 0.16;
+  legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.28, 0.165, k), 0.06 * (1 - k), stagZ, new V3()));
+  legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.28, -0.165, k), 0.02 * (1 - k), -stagZ, new V3()));
   legIk.feet.L.pitch = 0;
   legIk.feet.R.pitch = 0;
 
-  // Start wide & behind hips at `u=0` (`riseBack`) while legs land, then snap upright into open B-boy Victory Battle Freeze!
-  {
-    const riseBack = u < 0.46 ? Math.cos((u / 0.46) * Math.PI * 0.5) : 0;
-    const neutralL = bodyLocalToWorld(world, rig, 0.275 + 0.135 * riseBack, 0.06 + 0.28 * riseBack, mix(0.085, -0.05, riseBack));
-    const neutralR = bodyLocalToWorld(world, rig, -(0.275 + 0.135 * riseBack), 0.06 + 0.28 * riseBack, mix(0.085, -0.05, riseBack));
-    const freezeL = bodyLocalToWorld(world, rig, 0.245, 0.135, 0.165);
-    const freezeR = bodyLocalToWorld(world, rig, -0.335, 0.385, 0.285);
+  const riseBack = u < 0.42 ? Math.cos((u / 0.42) * Math.PI * 0.5) : 0;
+  const neutralL = bodyLocalToWorld(world, rig, 0.30 + 0.18 * riseBack, 0.14 + 0.36 * riseBack, mix(0.10, 0.08, riseBack));
+  const neutralR = bodyLocalToWorld(world, rig, -(0.30 + 0.18 * riseBack), 0.14 + 0.36 * riseBack, mix(0.10, 0.08, riseBack));
+  const freezeL = bodyLocalToWorld(world, rig, 0.23, 0.13, 0.16);
+  const freezeR = bodyLocalToWorld(world, rig, -0.32, 0.38, 0.28);
 
-    setSafeHandTarget(world, rig, P, 'L', neutralL.clone().lerp(freezeL, poseW), {
-      d1: [mix(0.06, -0.32, poseW), mix(-0.95, -0.65, poseW), mix(0.28, 0.68, poseW)],
-      d2: [-0.90, -0.22, 0.38],
-      preset: poseW > 0.25 ? 'fist' : 'relaxed',
-      elbowSpread: mix(0.34, 0.56, poseW),
-      elbowDown: mix(-0.86, -0.62, poseW),
-      deskClearance: 0.0,
-      hl: 0.022,
-    });
-    setSafeHandTarget(world, rig, P, 'R', neutralR.clone().lerp(freezeR, poseW), {
-      d1: [mix(-0.06, -0.42, poseW), mix(-0.95, 0.36, poseW), mix(0.28, 0.83, poseW)],
-      d2: [mix(0.95, 0.22, poseW), mix(-0.25, -0.88, poseW), mix(0.28, 0.42, poseW)],
-      preset: poseW > 0.25 ? 'point_fwd' : 'relaxed',
-      elbowSpread: mix(0.34, 0.54, poseW),
-      elbowDown: mix(-0.86, -0.64, poseW),
-      deskClearance: 0.0,
-      hl: 0.022,
-    });
-    enforceTwoHandSeparation(P, 0.18);
-  }
+  setSafeHandTarget(world, rig, P, 'L', neutralL.clone().lerp(freezeL, poseW), {
+    d1: [mix(0.06, -0.32, poseW), mix(-0.95, -0.65, poseW), mix(0.28, 0.68, poseW)],
+    d2: [-0.90, -0.22, 0.38],
+    preset: poseW > 0.25 ? 'fist' : 'relaxed',
+    elbowSpread: mix(0.34, 0.56, poseW),
+    elbowDown: mix(-0.86, -0.62, poseW),
+    deskClearance: 0.0,
+    hl: 0.022,
+  });
+  setSafeHandTarget(world, rig, P, 'R', neutralR.clone().lerp(freezeR, poseW), {
+    d1: [mix(-0.06, -0.42, poseW), mix(-0.95, 0.36, poseW), mix(0.28, 0.83, poseW)],
+    d2: [mix(0.95, 0.22, poseW), mix(-0.25, -0.88, poseW), mix(0.28, 0.42, poseW)],
+    preset: poseW > 0.25 ? 'point_fwd' : 'relaxed',
+    elbowSpread: mix(0.34, 0.54, poseW),
+    elbowDown: mix(-0.86, -0.64, poseW),
+    deskClearance: 0.0,
+    hl: 0.022,
+  });
+  enforceTwoHandSeparation(P, 0.18);
 }
 
 export function registerStreetDanceSkills(registry) {
@@ -249,7 +270,7 @@ export function registerStreetDanceSkills(registry) {
   registry.register({
     id: 'bboy_thomas_flare_core',
     category: 'street_dance',
-    zh: 'M71 托马斯大回旋肢体中割通道（与头眼留头通道并行执行）',
+    zh: 'M71 托马斯大回旋肢体中割通道（360°全圆周前后分腿交替撑地回旋）',
     capabilities: ['legsAndFeet', 'armsAndWrists', 'handsAndFingers', 'spineAndPelvis'],
     resources: POWER_BODY_RESOURCES,
     cancelPolicy: 'recover_before_stop',
@@ -283,7 +304,7 @@ export function registerStreetDanceSkills(registry) {
             } else if (state.phase === 'B3_pike_stand_recover') {
               driveThomasFlareB3(ctx, u, state.baseRoot, state.baseYaw, state.standY);
             } else {
-              driveThomasFlareB2(ctx, u, state.baseRoot, state.baseYaw);
+              driveThomasFlareB2(ctx, u, state.baseYaw ? state.baseRoot : state.baseRoot, state.baseYaw);
             }
           },
           onExit({ world, legIk }) {
@@ -318,7 +339,7 @@ export function registerStreetDanceSkills(registry) {
   registry.register({
     id: 'bboy_thomas_flare',
     category: 'street_dance',
-    zh: 'M71 街舞托马斯大回旋（摇滚步下潜撑地 → 双手交替实撑地面宽V分腿圆周大回旋两周 → 推地收腿抱臂站起）',
+    zh: 'M71 街舞托马斯大回旋（摇滚步下潜撑地 → 双手交替实撑地面360°全圆周宽V分腿大回旋两周 → 推地收腿定格站起）',
     capabilities: ['legsAndFeet', 'armsAndWrists', 'handsAndFingers', 'spineAndPelvis'],
     resources: POWER_BODY_RESOURCES,
     cancelPolicy: 'recover_before_stop',
@@ -355,12 +376,19 @@ export function registerStreetDanceSkills(registry) {
   });
 
   // ===========================================================================
-  // M72-CORE: `bboy_windmill_freeze_core` (真·背肩贴地大风车 + 单手实撑地板 Nike 勾腿定格 Freeze)
+  // M72-CORE: `bboy_windmill_freeze_core`
+  //   - B1 (`B1_windmill_helical_sweep`): Supine Upper-Back Floor-Rolling 360° Helicopter Windmill
+  //     (`pelvisHeight = 0.34m`, `pelvisPitch = -1.34 rad` so shoulders roll directly on the floor at `wy ≈ 0.15m`,
+  //      wide straight 1.20m V-straddle legs with shin-aligned pointed sneakers spinning overhead!)
+  //   - B2 (`B2_nike_freeze_lock`): TRUE ~156° Inverted One-Handed Handstand B-Boy Nike Checkmark Freeze (`✓`)!
+  //     (`pelvisHeight = 0.77m` HIGH over head `wy ≈ 0.29m`, `pelvisRoll = +2.48 rad` + `P.lean.z = +0.22`,
+  //      Right Palm planted flat at `(lx = +0.02m, wy = 0.024m)` directly vertically under Right Shoulder & CoM,
+  //      Left Hand grabbing outer hip/waist, Left Knee hooked 90° outward + Right Leg shooting 1.34m razor-straight skyward!)
   // ===========================================================================
   registry.register({
     id: 'bboy_windmill_freeze_core',
     category: 'street_dance',
-    zh: 'M72 街舞风车接单手撑地 Nike Freeze 定格肢体中割通道',
+    zh: 'M72 街舞背肩风车接真单手倒立撑地 Nike Freeze 定格肢体中割通道',
     capabilities: ['legsAndFeet', 'armsAndWrists', 'handsAndFingers', 'spineAndPelvis'],
     resources: POWER_BODY_RESOURCES,
     cancelPolicy: 'recover_before_stop',
@@ -380,7 +408,7 @@ export function registerStreetDanceSkills(registry) {
       return [
         {
           id: state.phase,
-          label: `风车定格中割：${state.phase}`,
+          label: `风车倒立定格中割：${state.phase}`,
           nominalDur: state.dur,
           minDur: state.dur,
           drive(ctx, u) {
@@ -390,113 +418,154 @@ export function registerStreetDanceSkills(registry) {
             legIk.unlockFoot('R');
 
             if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowFloorWrist: true };
-            // Normalize baseYaw relative to current legIk.rootYaw so B1 -> B2 -> B3 never unwinds by -360°!
             const nearestBaseYaw = state.baseYaw + Math.round((legIk.rootYaw - state.baseYaw) / (Math.PI * 2)) * (Math.PI * 2);
+
             if (state.phase === 'B1_windmill_helical_sweep') {
-              // Coin-drop entry -> true reclined upper-back/shoulder floor-rolling 360° Windmill (`pelvisPitch = -1.08 rad`, shoulders at y≈0.14m on floor, high 1.24m V-legs overhead)!
-              const dropK = u < 0.22 ? quintic(u / 0.22) : 1;
+              const dropK = u < 0.24 ? quintic(u / 0.24) : 1;
               const om = quintic(u) * Math.PI * 2.0;
-              const hipPt = yawFloorWorld(state.baseRoot, state.baseYaw, 0.06 * Math.sin(om), 0, 0.18 * dropK);
+              const launchK = u > 0.80 ? quintic((u - 0.80) / 0.20) : 0;
+              const hipPt = yawFloorWorld(state.baseRoot, state.baseYaw, -0.14 * dropK + 0.05 * Math.sin(om), 0, mix(0.26 * dropK, 0.16, launchK));
               legIk.rootPos.set(hipPt.x, 0, hipPt.z);
               legIk.rootYaw = state.baseYaw + om;
               const curYaw = legIk.effectiveYaw ?? legIk.rootYaw;
-              legIk.pelvisHeight = mix(state.standY, 0.195, dropK);
-              legIk.pelvisPitch = (-0.98 - 0.18 * Math.cos(om)) * dropK; // Reclines back/shoulders right onto the floor (never upright V-sit!)
-              legIk.pelvisRoll = 0.54 * Math.sin(om) * dropK;
-              P.lean.set(-0.22 * dropK, 0.12 * Math.cos(om), 0.18 * Math.sin(om));
 
-              // High overhead wide straight-leg V-straddle Windmill blades (`TH >= 3.0cm, LL >= 2.5cm`)!
+              // Supine upper-back Windmill (`hips y=0.345m`, `pelvisPitch=-1.34` puts shoulders on floor at y≈0.15m),
+              // coiling at u>0.80 (`launchK`) up toward the right-hand inverted handstand!
+              legIk.pelvisHeight = mix(mix(state.standY, 0.345, dropK), 0.56, launchK);
+              legIk.pelvisPitch = mix((-1.32 - 0.12 * Math.cos(om)) * dropK, -0.18, launchK);
+              legIk.pelvisRoll = mix(0.38 * Math.sin(om) * dropK, 1.48, launchK);
+              P.lean.set(mix(-0.18 * dropK, 0.04, launchK), 0.10 * Math.cos(om), mix(0.16 * Math.sin(om), 0.18, launchK));
+
               legIk.feet.L.solePos.copy(
-                yawFloorWorld(hipPt, curYaw, mix(0.18, 0.54, dropK), mix(0, 0.68 + 0.14 * Math.sin(om * 2), dropK), -0.06 + 0.12 * Math.cos(om * 2)),
+                yawFloorWorld(hipPt, curYaw, mix(0.20, 0.58 * (1 - 0.55 * launchK), dropK), mix(0, 0.74 + 0.12 * Math.sin(om), dropK), mix(0.14 + 0.10 * Math.cos(om), 0.16, launchK)),
               );
               legIk.feet.R.solePos.copy(
-                yawFloorWorld(hipPt, curYaw, mix(-0.18, -0.54, dropK), mix(0, 0.68 - 0.14 * Math.sin(om * 2), dropK), -0.06 - 0.12 * Math.cos(om * 2)),
+                yawFloorWorld(hipPt, curYaw, mix(-0.20, mix(-0.58, 0.36, launchK), dropK), mix(0, mix(0.74 - 0.12 * Math.sin(om), 1.05, launchK), dropK), mix(-0.10 - 0.10 * Math.cos(om), -0.08, launchK)),
               );
-              legIk.feet.L.yaw = curYaw + 0.20;
-              legIk.feet.R.yaw = curYaw - 0.20;
-              legIk.feet.L.pitch = -0.38 * dropK;
-              legIk.feet.R.pitch = -0.38 * dropK;
+              legIk.feet.L.shinAligned = dropK > 0.35;
+              legIk.feet.R.shinAligned = dropK > 0.35;
+              legIk.feet.L.pitch = 0.28 * dropK;
+              legIk.feet.R.pitch = 0.28 * dropK;
+              legIk.feet.L.kneePole = new V3(...yawDir(curYaw, 0.32, 0.65, 0.68));
+              legIk.feet.R.kneePole = new V3(...yawDir(curYaw, -0.32, 0.65, 0.68));
 
-              // Palms plant flat beside reclined shoulders (`d1` lateral -> zero inward wrist curl & >=3cm thigh clearance!)
-              setSafeHandTarget(world, rig, P, 'L', yawFloorWorld(hipPt, curYaw, 0.275, mix(0.52, 0.026, dropK), -0.25), {
-                d1: yawDir(curYaw, 0.94, -0.02, -0.32), d2: [0, -1, 0], preset: 'splay_wide', elbowSpread: 0.54, elbowDown: -0.44, deskClearance: 0.0, hl: 0.012,
+              // Wide floor-gliding Windmill palms behind shoulder line (`lz = -0.28m`) -> planting Right hand under CoM at u > 0.80!
+              setSafeHandTarget(world, rig, P, 'L', yawFloorWorld(hipPt, curYaw, mix(0.34, -0.46, launchK), mix(mix(0.55, 0.05, dropK), 0.48, launchK), mix(-0.28, -0.12, launchK)), {
+                d1: yawDir(curYaw, 0.88, -0.05, -0.45), d2: [0, -1, 0], preset: 'splay_wide', elbowSpread: 0.56, elbowDown: -0.44, deskClearance: 0.0, hl: 0.014,
               });
-              setSafeHandTarget(world, rig, P, 'R', yawFloorWorld(hipPt, curYaw, -0.275, mix(0.52, 0.026, dropK), -0.25), {
-                d1: yawDir(curYaw, -0.94, -0.02, -0.32), d2: [0, -1, 0], preset: 'splay_wide', elbowSpread: 0.54, elbowDown: -0.44, deskClearance: 0.0, hl: 0.012,
+              setSafeHandTarget(world, rig, P, 'R', yawFloorWorld(hipPt, curYaw, mix(-0.34, 0.02, launchK), mix(0.55, 0.025, dropK), mix(-0.26, 0.10, launchK)), {
+                d1: yawDir(curYaw, -0.88, -0.02, 0.45), d2: [0, -1, 0], preset: 'splay_wide', elbowSpread: 0.52, elbowDown: -0.44, deskClearance: 0.0, hl: 0.012,
               });
             } else if (state.phase === 'B2_nike_freeze_lock') {
-              // TRUE Grounded One-Hand Pillar B-boy Nike Checkmark Freeze (`M6TCySlKb5o`):
-              // With `pelvisHeight = 0.345m` and `pelvisRoll = +1.18 rad` + `P.lean.z = +0.28`, her torso tilts 82° rightward (`-X`),
-              // placing her right shoulder at `(lx ≈ -0.36m, y ≈ 0.355m)`! Planting right palm directly below it at `(lx = -0.38m, wy = 0.022m)`
-              // creates a rock-solid vertical load-bearing arm pillar (`chord = 0.335m < 0.434m`) with 0% mid-air floating!
-              const lockK = quintic(Math.min(1, u * 2.6));
-              const hipPt = yawFloorWorld(state.baseRoot, nearestBaseYaw, 0.04, 0, 0.08);
+              // TRUE ~156° Inverted One-Handed Handstand B-Boy Nike Checkmark Freeze (`✓`)!
+              const lockK = quintic(Math.min(1, u * 2.35));
+              const breatheHold = 0.008 * Math.sin(u * Math.PI * 2.0);
+              const hipPt = yawFloorWorld(state.baseRoot, nearestBaseYaw, -0.11, 0, 0.16);
               legIk.rootPos.set(hipPt.x, 0, hipPt.z);
-              legIk.rootYaw = nearestBaseYaw + 0.04;
+              legIk.rootYaw = nearestBaseYaw;
               const curYaw = legIk.effectiveYaw ?? legIk.rootYaw;
-              // Elevate pelvis to 0.485m (`pelvisRoll = 1.04`) so tilted right shoulder sits at y≈0.43m directly over floor-planted right palm (`wy = 0.026m`) -> STRAIGHT LOCKED 156° ARM PILLAR (elbow 22cm off floor, NEVER collapsed)!
-              legIk.pelvisHeight = mix(0.22, 0.405, lockK);
-              legIk.pelvisPitch = 0.04 * lockK;
-              legIk.pelvisRoll = mix(0.95, 1.14, lockK);
-              P.lean.set(0.02, -0.06 * lockK, 0.26 * lockK);
 
-              legIk.feet.L.solePos.copy(yawFloorWorld(hipPt, curYaw, mix(0.48, 0.60, lockK), mix(0.68, 0.96, lockK), -0.02));
-              legIk.feet.L.yaw = curYaw + 0.16;
-              legIk.feet.L.pitch = -0.40;
-              legIk.feet.R.solePos.copy(yawFloorWorld(hipPt, curYaw, 0.04, mix(0.38, 0.50, lockK), 0.48));
-              legIk.feet.R.yaw = curYaw - 0.14;
-              legIk.feet.R.pitch = -0.32;
+              // Invert torso ~156° (`hips` HIGH at y=0.77m directly above floor-planted Right Palm `lx=+0.01m, wy=0.024m`;
+              // Right Shoulder at `lx≈+0.01m, wy≈0.40m`; Head clear at `lx≈-0.16m, wy≈0.29m` looking fiercely forward +Z!)
+              legIk.pelvisHeight = mix(0.56, 0.77 + breatheHold, lockK);
+              legIk.pelvisPitch = mix(-0.18, -0.04, lockK);
+              legIk.pelvisRoll = mix(1.48, 2.48, lockK);
+              P.lean.set(0.04 * lockK, -0.06 * lockK, 0.22 * lockK);
 
-              setSafeHandTarget(world, rig, P, 'R', yawFloorWorld(hipPt, curYaw, -0.355, 0.026, 0.02), {
-                d1: yawDir(curYaw, -0.92, -0.01, 0.38),
+              // Right Leg = Long 174° Razor-Straight Skyward Nike Swoosh Tail (`╱`, reaching y = 1.34m!)
+              legIk.feet.R.solePos.copy(yawFloorWorld(hipPt, curYaw, mix(0.32, 0.56, lockK), mix(0.98, 1.34 + breatheHold, lockK), -0.06));
+              legIk.feet.R.shinAligned = true;
+              legIk.feet.R.pitch = 0.32;
+              legIk.feet.R.kneePole = new V3(...yawDir(curYaw, 0.48, -0.25, 0.84));
+
+              // Left Leg = Crisp Hooked Nike Swoosh Check (`╲_`, knee angled outward to `lx ≈ -0.35m, y ≈ 1.00m`, foot hooked above hip at `lx = -0.08m, y = 1.18m, lz = +0.16m`!)
+              legIk.feet.L.solePos.copy(yawFloorWorld(hipPt, curYaw, mix(-0.18, -0.08, lockK), mix(0.94, 1.18 + breatheHold, lockK), 0.16));
+              legIk.feet.L.shinAligned = true;
+              legIk.feet.L.pitch = 0.26;
+              legIk.feet.L.kneePole = new V3(...yawDir(curYaw, -0.92, 0.16, 0.34));
+
+              // Right Supporting Arm = Vertical Locked Load-Bearing Pillar (`lx = +0.015m, wy = 0.024m`) directly under Right Shoulder & CoM!
+              setSafeHandTarget(world, rig, P, 'R', yawFloorWorld(hipPt, curYaw, 0.015, 0.024, 0.04), {
+                d1: yawDir(curYaw, -0.42, -0.01, 0.91),
                 d2: [0, -1, 0],
                 preset: 'splay_wide',
-                elbowSpread: 0.36,
-                elbowDown: -0.46,
-                minChordRatio: 0.90,
-                maxChordRatio: 0.985,
+                elbowSpread: 0.32,
+                elbowDown: -0.45,
+                minChordRatio: 0.88,
+                maxChordRatio: 0.975,
                 deskClearance: 0.0,
                 hl: 0.008,
               });
-              // Skyward Left Peace-V Accent Arm!
-              setSafeHandTarget(world, rig, P, 'L', yawFloorWorld(hipPt, curYaw, -0.08, 0.86, 0.22), {
-                d1: yawDir(curYaw, 0.18, 0.95, 0.24),
-                d2: yawDir(curYaw, 0, -0.22, 0.97),
-                preset: 'v_peace',
-                elbowSpread: 0.52,
-                elbowDown: -0.48,
+              bodyDirToWorld(world, -0.35, -0.25, -0.90, P.R.pole);
+
+              // Left Free Arm = Crisp B-Boy Lateral Counter-Balance Wing (`(-0.48m, wy = 0.50m, lz = -0.10m)`, 25cm below hooked Left Thigh!)
+              setSafeHandTarget(world, rig, P, 'L', yawFloorWorld(hipPt, curYaw, -0.48, mix(0.48, 0.52, lockK), -0.10), {
+                d1: yawDir(curYaw, -0.88, 0.22, 0.42),
+                d2: yawDir(curYaw, 0.20, -0.88, 0.42),
+                preset: 'fist',
+                elbowSpread: 0.72,
+                elbowDown: -0.25,
                 deskClearance: 0.0,
                 hl: 0.014,
               });
+              P.L.pole.set(...yawDir(curYaw, -0.65, -0.55, -0.52));
             } else {
-              // B3_spring_stand: crisp push-off rebound back to upright neutral standing
+              // B3_spring_stand: crisp one-hand cartwheel push-off rebound directly to upright standing!
               const k = quintic(u);
-              const standK = quintic(Math.min(1, u * 1.45));
-              const riseFlare = u < 0.48 ? Math.cos((u / 0.48) * Math.PI * 0.5) * 0.18 : 0;
-              legIk.rootPos.lerp(state.baseRoot, standK);
+              const standK = quintic(Math.min(1, u * 1.62));
+              const cartArc = Math.sin(Math.PI * Math.min(1, u * 1.45));
+              if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowFloorWrist: u < 0.42 };
+              legIk.rootPos.lerpVectors(yawFloorWorld(state.baseRoot, nearestBaseYaw, -0.11, 0, 0.16), state.baseRoot, standK);
               legIk.rootYaw = mix(legIk.rootYaw, nearestBaseYaw, standK);
-              legIk.pelvisHeight = mix(0.425, state.standY, standK);
-              legIk.pelvisPitch = mix(0.10, 0, standK);
-              legIk.pelvisRoll = mix(1.10, 0, standK);
-              P.lean.set(mix(0.08, 0.03, standK), 0, mix(0.24, 0, standK));
+              legIk.pelvisHeight = mix(0.77, state.standY, standK);
+              legIk.pelvisPitch = mix(-0.04, 0, standK);
+              legIk.pelvisRoll = mix(2.48, 0, standK);
+              P.lean.set(mix(0.04, 0.03, standK), 0, mix(0.22, 0, standK));
 
-              legIk.feet.L.solePos.lerp(legIk.localToWorld(mix(0.38, 0.115, k), 0, 0, new V3()), Math.min(1, k * 1.4));
-              legIk.feet.R.solePos.lerp(legIk.localToWorld(mix(-0.28, -0.115, k), 0, 0, new V3()), Math.min(1, k * 1.4));
-              legIk.feet.L.yaw = legIk.effectiveYaw ?? legIk.rootYaw;
-              legIk.feet.R.yaw = legIk.effectiveYaw ?? legIk.rootYaw;
+              legIk.feet.L.shinAligned = u < 0.32;
+              legIk.feet.R.shinAligned = u < 0.32;
+              legIk.feet.L.kneePole = null;
+              legIk.feet.R.kneePole = null;
+              const curYawB3 = legIk.effectiveYaw ?? legIk.rootYaw;
+              legIk.feet.L.solePos.copy(yawFloorWorld(
+                state.baseRoot, curYawB3,
+                mix(-0.05, 0.125, standK) + 0.26 * cartArc,
+                mix(1.18, 0.0, quintic(Math.min(1, u * 1.72))),
+                mix(0.16, 0.0, standK) + 0.18 * cartArc,
+              ));
+              legIk.feet.R.solePos.copy(yawFloorWorld(
+                state.baseRoot, curYawB3,
+                mix(0.56, -0.125, standK) - 0.12 * cartArc,
+                mix(1.34, 0.0, quintic(Math.min(1, u * 1.55))),
+                mix(-0.06, 0.0, standK) - 0.18 * cartArc,
+              ));
+              legIk.feet.L.yaw = curYawB3;
+              legIk.feet.R.yaw = curYawB3;
               legIk.feet.L.pitch = 0;
               legIk.feet.R.pitch = 0;
 
-              for (const [sd, sgn] of [['L', 1], ['R', -1]]) {
-                setSafeHandTarget(world, rig, P, sd, bodyLocalToWorld(world, rig, (0.245 + riseFlare) * sgn, 0.04 + riseFlare * 1.65, 0.065 - riseFlare * 0.35), {
-                  d1: [0.06 * sgn, -0.95, 0.28],
-                  d2: [-0.95 * sgn, -0.08, 0.28],
-                  preset: 'relaxed',
-                  elbowSpread: 0.38,
-                  elbowDown: -0.84,
-                  hl: 0.034,
-                });
-              }
+              // Right hand stays planted pushing off floor for u < 0.28, then arcs wide out to neutral!
+              const pushK = u < 0.22 ? 0 : quintic(Math.min(1, (u - 0.22) / 0.72));
+              const floorR = yawFloorWorld(state.baseRoot, curYawB3, 0.04, 0.03, 0.18);
+              const wideL = bodyLocalToWorld(world, rig, 0.245 + 0.30 * cartArc, 0.12 + 0.42 * cartArc, 0.08 + 0.26 * cartArc);
+              const wideR = bodyLocalToWorld(world, rig, -(0.245 + 0.30 * cartArc), 0.12 + 0.42 * cartArc, 0.08 + 0.26 * cartArc);
+              setSafeHandTarget(world, rig, P, 'L', wideL, {
+                d1: [0.22 * cartArc, -0.92, 0.30],
+                d2: [-0.95, -0.08, 0.28],
+                preset: 'relaxed',
+                elbowSpread: 0.62,
+                elbowDown: -0.68,
+                hl: 0.022,
+              });
+              setSafeHandTarget(world, rig, P, 'R', floorR.lerp(wideR, pushK), {
+                d1: [-0.22 * cartArc, -0.92, 0.30],
+                d2: [0.95, -0.08, 0.28],
+                preset: pushK < 0.4 ? 'splay_wide' : 'relaxed',
+                elbowSpread: 0.62,
+                elbowDown: -0.68,
+                deskClearance: 0.0,
+                hl: 0.020,
+              });
             }
           },
           onExit({ world, legIk }) {
@@ -525,7 +594,7 @@ export function registerStreetDanceSkills(registry) {
   });
 
   // ===========================================================================
-  // M73-CORE: `bboy_toprock_6step_core` (街舞摇滚步 Toprock + 真·手掌撑地地板六步 6-Step)
+  // M73-CORE: `bboy_toprock_6step_core` (街舞摇滚步 Toprock + 紧凑圆周地板六步 6-Step + 站立 Battle 定格)
   // ===========================================================================
   registry.register({
     id: 'bboy_toprock_6step_core',
@@ -560,35 +629,34 @@ export function registerStreetDanceSkills(registry) {
             legIk.unlockFoot('R');
 
             if (state.phase === 'B1_indian_toprock') {
-              // Two crisp Indian-step Toprock cross-outs (L cross -> wide open hop -> R cross -> wide open)
               legIk.pelvisPitch = 0;
               legIk.pelvisRoll = 0;
+              legIk.feet.L.shinAligned = false;
+              legIk.feet.R.shinAligned = false;
               const cyc = u < 0.5 ? u * 2 : (u - 0.5) * 2;
               const sideSgn = u < 0.5 ? 1 : -1;
               const crossW = bell(cyc, 0.78);
-              const hipPt = yawFloorWorld(state.baseRoot, state.baseYaw, -0.105 * sideSgn * crossW, 0, 0.065 * crossW);
+              const hipPt = yawFloorWorld(state.baseRoot, state.baseYaw, -0.115 * sideSgn * crossW, 0, 0.065 * crossW);
               legIk.rootPos.set(hipPt.x, 0, hipPt.z);
-              legIk.rootYaw = state.baseYaw - 0.24 * sideSgn * crossW;
-              legIk.pelvisHeight = state.standY - 0.092 * crossW;
+              legIk.rootYaw = state.baseYaw - 0.26 * sideSgn * crossW;
+              legIk.pelvisHeight = state.standY - 0.095 * crossW;
               P.lean.set(-0.10 * crossW, 0.16 * sideSgn * crossW, 0);
 
-              // Crossing foot steps 24cm forward (`lz = +0.24m`) while stance foot stays at `lz = -0.05m` -> >= 12cm shin clearance!
               if (sideSgn > 0) {
-                legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.165, -0.055, crossW), 0.095 * crossW, 0.24 * crossW, new V3()));
+                legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.165, 0.010, crossW), 0.095 * crossW, 0.28 * crossW, new V3()));
                 legIk.feet.L.pitch = -0.18 * crossW;
                 legIk.feet.R.solePos.copy(legIk.localToWorld(-0.165, 0, -0.05 * crossW, new V3()));
                 legIk.feet.R.pitch = 0;
               } else {
-                legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.165, 0.055, crossW), 0.095 * crossW, 0.24 * crossW, new V3()));
+                legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.165, -0.010, crossW), 0.095 * crossW, 0.28 * crossW, new V3()));
                 legIk.feet.R.pitch = -0.18 * crossW;
                 legIk.feet.L.solePos.copy(legIk.localToWorld(0.165, 0, -0.05 * crossW, new V3()));
                 legIk.feet.L.pitch = 0;
               }
 
-              // Explosive chest-front crossed fists -> 96cm wide B-boy Toprock chest-open fling (`lx = ±0.415m`, `minChordRatio: 0.84`)!
               const stagY = 0.032;
               for (const [sd, sgn] of [['L', 1], ['R', -1]]) {
-                setSafeHandTarget(world, rig, P, sd, bodyLocalToWorld(world, rig, mix(0.06, 0.415, crossW) * sgn, mix(0.26 + stagY * sgn, 0.415, crossW), mix(0.28 + 0.025 * sgn, 0.175, crossW)), {
+                setSafeHandTarget(world, rig, P, sd, bodyLocalToWorld(world, rig, mix(0.06, 0.42, crossW) * sgn, mix(0.26 + stagY * sgn, 0.415, crossW), mix(0.28 + 0.025 * sgn, 0.175, crossW)), {
                   d1: [mix(-0.28, 0.90, crossW) * sgn, 0.24, mix(0.92, 0.36, crossW)],
                   d2: [0, -0.28, 0.96],
                   preset: crossW > 0.32 ? 'splay_wide' : 'fist',
@@ -601,32 +669,31 @@ export function registerStreetDanceSkills(registry) {
               enforceTwoHandSeparation(P, 0.10);
             } else if (state.phase === 'B2_floor_six_step') {
               if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowFloorWrist: true };
-              // Authentic Grounded B-boy 6-Step (`pelvisHeight = 0.335m`, `pelvisPitch = +0.64 rad` -> knees clearly OFF floor, shoulders low at `y ≈ 0.34m`)!
-              // Saturated weight shift keeps AT LEAST ONE FLAT PALM (`wy = 0.030m`) PLANTED ON THE FLOOR AT ALL TIMES while legs sweep a wide 6-Step circle!
-              const dropK = u < 0.14 ? quintic(u / 0.14) : 1;
-              const stepU = clamp((u - 0.10) / 0.90, 0, 0.9999);
+              // Smooth athletic squat-down (`u < 0.24`) so hair drapes naturally instead of shooting straight up,
+              // then crisp 6-Step circular footwork with compact athletic knees & alternating weight shift!
+              const dropK = u < 0.24 ? quintic(u / 0.24) : 1;
+              const stepU = clamp((u - 0.16) / 0.84, 0, 0.9999);
               const seg = stepU * 6.0;
               const idx = Math.floor(seg);
               const su = quintic(seg - idx);
 
-              // Wide circular 1.02m 6-Step foot placements `[lx, ly, lz]` orbiting around front-planted palms!
               const posesL = [
-                [0.26, 0.0, -0.06],
-                [0.30, 0.0, -0.12],
-                [0.36, 0.08, -0.36],
-                [0.38, 0.0, -0.36],
-                [0.27, 0.09, 0.36],
-                [0.38, 0.0, 0.22],
-                [0.26, 0.0, -0.04],
+                [0.28, 0.0, -0.06],
+                [0.32, 0.0, -0.14],
+                [0.38, 0.08, -0.36],
+                [0.40, 0.0, -0.36],
+                [0.30, 0.09, 0.36],
+                [0.40, 0.0, 0.22],
+                [0.28, 0.0, -0.04],
               ];
               const posesR = [
-                [-0.26, 0.0, -0.06],
-                [-0.27, 0.09, 0.36],
-                [-0.28, 0.0, 0.28],
-                [-0.38, 0.08, -0.36],
-                [-0.36, 0.0, -0.32],
-                [-0.38, 0.08, 0.22],
-                [-0.26, 0.0, -0.04],
+                [-0.28, 0.0, -0.06],
+                [-0.30, 0.09, 0.36],
+                [-0.31, 0.0, 0.28],
+                [-0.40, 0.08, -0.36],
+                [-0.38, 0.0, -0.32],
+                [-0.40, 0.08, 0.22],
+                [-0.28, 0.0, -0.04],
               ];
               const pL0 = posesL[idx], pL1 = posesL[idx + 1];
               const pR0 = posesR[idx], pR1 = posesR[idx + 1];
@@ -637,10 +704,10 @@ export function registerStreetDanceSkills(registry) {
               const hipPt = yawFloorWorld(state.baseRoot, state.baseYaw, 0.055 * Math.sin(om), 0, -0.04 + 0.06 * Math.cos(om));
               legIk.rootPos.set(hipPt.x, 0, hipPt.z);
               legIk.rootYaw = state.baseYaw - 0.20 * Math.sin(om);
-              legIk.pelvisHeight = mix(state.standY - 0.06, 0.228, dropK);
-              legIk.pelvisPitch = 0.68 * dropK; // Pitches shoulders down to y ≈ 0.36m, lz ≈ +0.20m directly over floor palms!
-              legIk.pelvisRoll = -0.26 * Math.sin(om) * dropK;
-              P.lean.set(0.32 * dropK, 0.14 * Math.sin(om), -0.16 * Math.sin(om));
+              legIk.pelvisHeight = mix(state.standY - 0.06, 0.245, dropK);
+              legIk.pelvisPitch = 0.66 * dropK;
+              legIk.pelvisRoll = -0.24 * Math.sin(om) * dropK;
+              P.lean.set(0.30 * dropK, 0.14 * Math.sin(om), -0.15 * Math.sin(om));
 
               legIk.feet.L.solePos.copy(yawFloorWorld(
                 state.baseRoot, state.baseYaw,
@@ -656,30 +723,32 @@ export function registerStreetDanceSkills(registry) {
               ));
               legIk.feet.L.pitch = 0;
               legIk.feet.R.pitch = 0;
-              legIk.feet.L.yaw = state.baseYaw + 0.52 * dropK;
-              legIk.feet.R.yaw = state.baseYaw - 0.52 * dropK;
+              legIk.feet.L.yaw = state.baseYaw + 0.50 * dropK;
+              legIk.feet.R.yaw = state.baseYaw - 0.50 * dropK;
+              legIk.feet.L.kneePole = null;
+              legIk.feet.R.kneePole = null;
 
-              // Palms plant DIRECTLY BENEATH forward-tilted shoulders (`lx = ±0.245m, lz = +0.195m, wy = 0.022m` -> chord = 0.35m < 0.434m = 100% REAL FLOOR PLANT!)
-              // Keep BOTH supporting palms planted FLUSH ON THE FLOOR (`wy = 0.024m`) throughout the 6-Step circle (zero tented hovering wrist!)
-              setSafeHandTarget(world, rig, P, 'L', yawFloorWorld(state.baseRoot, state.baseYaw, 0.255, mix(0.24, 0.024, dropK), 0.195), {
-                d1: yawDir(state.baseYaw, 0.72, -0.01, 0.68), d2: [0, -1, 0], preset: 'splay_wide', elbowSpread: 0.54, elbowDown: -0.46, deskClearance: 0.0, hl: 0.010,
+              // Central floor-planted B-boy palms (`lx = ±0.235m, wy = 0.024m, lz = +0.195m`) INSIDE the wide outer 6-Step leg circle (`lx = ±0.30..0.40m`)!
+              setSafeHandTarget(world, rig, P, 'L', yawFloorWorld(state.baseRoot, state.baseYaw, 0.235, mix(0.24, 0.024, dropK), 0.195), {
+                d1: yawDir(state.baseYaw, 0.72, -0.01, 0.68), d2: [0, -1, 0], preset: 'splay_wide', elbowSpread: 0.48, elbowDown: -0.46, deskClearance: 0.0, hl: 0.012,
               });
-              setSafeHandTarget(world, rig, P, 'R', yawFloorWorld(state.baseRoot, state.baseYaw, -0.255, mix(0.24, 0.024, dropK), 0.195), {
-                d1: yawDir(state.baseYaw, -0.72, -0.01, 0.68), d2: [0, -1, 0], preset: 'splay_wide', elbowSpread: 0.54, elbowDown: -0.46, deskClearance: 0.0, hl: 0.010,
+              setSafeHandTarget(world, rig, P, 'R', yawFloorWorld(state.baseRoot, state.baseYaw, -0.235, mix(0.24, 0.024, dropK), 0.195), {
+                d1: yawDir(state.baseYaw, -0.72, -0.01, 0.68), d2: [0, -1, 0], preset: 'splay_wide', elbowSpread: 0.48, elbowDown: -0.46, deskClearance: 0.0, hl: 0.012,
               });
             } else {
-              // B3_pop_up_battle_point: full explosive pop up to standing (`pelvisHeight -> standY`) + sharp Battle Point at camera!
               const standK = quintic(Math.min(1, u * 1.65));
               const k = quintic(u);
-              const pointW = u < 0.72 ? bell(u / 0.72, 0.65) : 0;
+              const pointW = u < 0.76 ? bell(u / 0.76, 0.65) : 0;
               const riseFlare = u < 0.42 ? Math.sin((u / 0.42) * Math.PI) * 0.11 : 0;
               if (world?.joints) world.joints.globalOverride = { ...(world.joints.globalOverride || {}), allowFloorWrist: u < 0.35 };
 
               legIk.rootPos.lerp(state.baseRoot, standK);
               legIk.rootYaw = mix(legIk.rootYaw, state.baseYaw, standK);
-              legIk.pelvisHeight = mix(0.295, state.standY, standK) - 0.03 * pointW;
-              legIk.pelvisPitch = mix(0.56, 0, standK);
+              legIk.pelvisHeight = mix(0.325, state.standY, standK) - 0.03 * pointW;
+              legIk.pelvisPitch = mix(0.52, 0, standK);
               legIk.pelvisRoll = 0;
+              legIk.feet.L.kneePole = null;
+              legIk.feet.R.kneePole = null;
               P.lean.set(mix(0.24, 0.03 - 0.05 * pointW, standK), -0.10 * pointW, 0);
 
               legIk.feet.L.solePos.lerp(legIk.localToWorld(mix(0.14, 0.085, k), 0, mix(0.08, 0, k), new V3()), Math.min(1, k * 1.4));

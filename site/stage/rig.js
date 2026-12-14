@@ -1403,6 +1403,14 @@ export class Rig {
   _headAngles(target, follow) {
     const T = this._tmp;
     const ucQ = this.nb('upperChest').getWorldQuaternion(new Q());
+    const ucUp = new V3(0, 1, 0).applyQuaternion(ucQ);
+    if (ucUp.y < 0.72) {
+      const headPos = this.nb('head').getWorldPosition(new V3());
+      const dirLoc = new V3().copy(target).sub(headPos).applyQuaternion(ucQ.clone().invert());
+      const ly = Math.atan2(dirLoc.x, dirLoc.z);
+      const lp = Math.atan2(-dirLoc.y, Math.hypot(dirLoc.x, dirLoc.z));
+      return { y: clamp(ly * follow, -0.95, 0.95), x: clamp(lp * follow, -0.68, 0.85) };
+    }
     const headPos = this.nb('head').getWorldPosition(new V3()).add(new V3(0, 0.06, 0.02));
     const dir = new V3().copy(target).sub(headPos);
     const wy = Math.atan2(dir.x, dir.z), wp = Math.atan2(-dir.y, Math.hypot(dir.x, dir.z));
@@ -1754,7 +1762,7 @@ export class Rig {
         if (nrm < 1e-8) return 0;
         return 2 * Math.atan2(clamp(twX / nrm, -1, 1), clamp(twW / nrm, -1, 1));
       };
-      const maxHumTw = this._seatedDeskGuard ? 0.98 : 0.87;
+      const maxHumTw = this._seatedDeskGuard ? 0.98 : 0.82;
       const curTw = measureHumTwist(n);
       if (Math.abs(curTw) > maxHumTw) {
         const uc = this.nb('upperChest') || this.nb('chest');

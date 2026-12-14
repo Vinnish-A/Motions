@@ -126,7 +126,7 @@ export const REQUESTED_ACTION_SPECS = [
     learnTopic: '街舞风车接Nike定格中割',
     parallelBreakdowns: [
       { id: 'B1_windmill_sweep', label: '① 旋身下潜背肩贴地螺旋风车扫腿', duration: 1.18, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B1_windmill_helical_sweep' }, head_gaze: 'flare_whip_spot' } },
-      { id: 'B2_nike_freeze', label: '② 单手实撑地板空中勾腿Nike定格', duration: 0.94, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B2_nike_freeze_lock' }, head_gaze: 'joy_groove_nod' } },
+      { id: 'B2_nike_freeze', label: '② 单手倒立实撑地板空中勾腿Nike定格', duration: 1.02, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B2_nike_freeze_lock' }, head_gaze: 'flare_whip_spot' } },
       { id: 'B3_spring_stand', label: '③ 推地弹起收势站稳', duration: 0.56, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B3_spring_stand' }, head_gaze: 'spot_camera' } },
     ],
   },
