@@ -115,9 +115,11 @@ export const GRIPS = {
   mug:       { th: [0.25, 0.15, 0.10], op: 0.70, f: [[0.85, 0.75, 0.45], [0.95, 0.85, 0.50], [1.00, 0.85, 0.50], [1.05, 0.85, 0.50]] },
   hook:      { th: [0.55, 0.45, 0.30], op: 0.35, f: [[0.25, 1.45, 1.05], [0.22, 1.50, 1.05], [0.28, 1.45, 1.00], [0.34, 1.35, 0.95]] }, // fingers hooked over an edge (breakout)
   flat:      { th: [0.12, 0.08, 0.05], op: 0.10, f: [[0.06, 0.08, 0.04], [0.15, 0.16, 0.08], [0.25, 0.25, 0.12], [0.35, 0.34, 0.16]] },
+  blade:     { th: [0.52, 0.10, 0.04], op: 0.48, tight: 1, f: [[0.02, 0.02, 0.01], [0.02, 0.02, 0.01], [0.03, 0.03, 0.01], [0.04, 0.04, 0.02]] },
   rest:      { th: [0.28, 0.24, 0.16], op: 0.42, f: [[0.14, 0.18, 0.10], [0.17, 0.21, 0.12], [0.20, 0.25, 0.14], [0.23, 0.29, 0.16]] },
   type:    { th: [0.30, 0.20, 0.15], op: 0.20, f: [[0.45, 0.55, 0.30], [0.50, 0.60, 0.32], [0.52, 0.60, 0.32], [0.55, 0.60, 0.32]] },
-  fist:    { th: [0.55, 0.55, 0.50], op: 0.75, f: [[1.45, 1.55, 0.95], [1.50, 1.60, 0.95], [1.50, 1.60, 0.95], [1.45, 1.55, 0.90]] },
+  fist:    { th: [0.55, 0.55, 0.50], op: 0.85, wrap: 1, f: [[1.45, 1.55, 0.95], [1.50, 1.60, 0.95], [1.50, 1.60, 0.95], [1.45, 1.55, 0.90]] },
+  goggle:  { th: [0.68, 0.56, 0.44], op: 1.06, ok: 1.25, f: [[1.08, 1.18, 0.72], [0.04, 0.06, 0.03], [0.08, 0.10, 0.05], [0.12, 0.14, 0.06]] },
   loose:   { th: [0.30, 0.30, 0.20], op: 0.20, f: [[0.35, 0.45, 0.25], [0.42, 0.52, 0.30], [0.50, 0.58, 0.32], [0.56, 0.60, 0.34]] },
   point:   { th: [0.50, 0.50, 0.40], op: 0.70, f: [[0.05, 0.05, 0.02], [1.40, 1.50, 0.90], [1.45, 1.55, 0.90], [1.40, 1.50, 0.85]] },
   heart:   { th: [0.15, 0.35, 0.40], op: 0.95, f: [[0.95, 0.80, 0.45], [1.45, 1.55, 0.90], [1.45, 1.55, 0.90], [1.40, 1.50, 0.85]] },
@@ -183,6 +185,7 @@ export class Rig {
     this._initMorphs();
     this._initColliders();
     this._weldMidline();
+    this._tailorClothLayers();
 
     // smoothed state
     const p = makePose();
@@ -264,7 +267,13 @@ export class Rig {
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
         if (m.name === 'Face_00_SKIN' && m.uniforms) { m.uniforms.shadingToonyFactor.value = 0.45; m.uniforms.shadingShiftFactor.value = -0.32; }
         // the paper-white T-shirt outshone the dim room: a washed grey-white instead
-        if (/^Tops/.test(m.name) && m.uniforms && !/Outline/.test(m.name)) { m.uniforms.litFactor.value.multiplyScalar(0.8); m.uniforms.shadeColorFactor.value.multiplyScalar(0.72); }
+        if (/^Tops/.test(m.name) && m.uniforms && !/Outline/.test(m.name)) { m.uniforms.litFactor.value.multiplyScalar(0.82); m.uniforms.shadeColorFactor.value.multiplyScalar(0.86); if (m.uniforms.shadingShiftFactor) m.uniforms.shadingShiftFactor.value = -0.18; }
+        if (/^Tops.*Outline/.test(m.name)) {
+          if (typeof m.outlineWidthFactor === 'number') m.outlineWidthFactor *= 0.16;
+          if (m.uniforms?.outlineWidthFactor) m.uniforms.outlineWidthFactor.value *= 0.16;
+          if (m.outlineColorFactor?.setRGB) m.outlineColorFactor.setRGB(0.60, 0.58, 0.57);
+          if (m.uniforms?.outlineColorFactor?.value?.setRGB) m.uniforms.outlineColorFactor.value.setRGB(0.60, 0.58, 0.57);
+        }
       }
     });
   }
@@ -297,8 +306,34 @@ export class Rig {
   }
   _applyMorphs() {
     for (const name in this.morphX) {
-      const i = this.morphIdx[name], w = this.morphX[name], bound = this.morphBound.has(i);
+      const i = this.morphIdx[name];
+      let w = this.morphX[name];
+      if (name === 'Fcl_EYE_Joy' || name === 'Fcl_EYE_Joy_L' || name === 'Fcl_EYE_Joy_R') w = Math.min(0.86, w);
+      const bound = this.morphBound.has(i);
       for (const m of this.morphPrims) m.morphTargetInfluences[i] = bound ? Math.max(m.morphTargetInfluences[i], w) : w;
+    }
+    // Prevent additive eyelid morph inversion: VRM 'happy' binds Fcl_ALL_Joy (which ALREADY closes eyelids!),
+    // so adding Fcl_EYE_Joy + Fcl_EYE_Close on top pushed eyelids >1.5x inside the skull into blank grey orbits!
+    const iAllJoy = this.morphIdx.Fcl_ALL_Joy, iAllFun = this.morphIdx.Fcl_ALL_Fun;
+    const iClose = this.morphIdx.Fcl_EYE_Close, iCloseL = this.morphIdx.Fcl_EYE_Close_L, iCloseR = this.morphIdx.Fcl_EYE_Close_R;
+    const iJoy = this.morphIdx.Fcl_EYE_Joy, iJoyL = this.morphIdx.Fcl_EYE_Joy_L, iJoyR = this.morphIdx.Fcl_EYE_Joy_R, iFun = this.morphIdx.Fcl_EYE_Fun;
+    for (const m of this.morphPrims) {
+      const inf = m.morphTargetInfluences;
+      if (iAllJoy != null && inf[iAllJoy] > 0.80) inf[iAllJoy] = 0.80;
+      const allJoy = (iAllJoy != null ? inf[iAllJoy] : 0) + (iAllFun != null ? inf[iAllFun] * 0.42 : 0) + (iFun != null ? inf[iFun] * 0.42 : 0);
+      const maxExtraJoy = Math.max(0, 0.82 - allJoy);
+      if (iJoy != null && inf[iJoy] > maxExtraJoy) inf[iJoy] = maxExtraJoy;
+      const remAfterJoy = Math.max(0, 0.82 - allJoy - (iJoy != null ? inf[iJoy] : 0));
+      if (iJoyL != null && inf[iJoyL] > remAfterJoy) inf[iJoyL] = remAfterJoy;
+      if (iJoyR != null && inf[iJoyR] > remAfterJoy) inf[iJoyR] = remAfterJoy;
+      const totalJoyL = allJoy + (iJoy != null ? inf[iJoy] : 0) + (iJoyL != null ? inf[iJoyL] : 0);
+      const totalJoyR = allJoy + (iJoy != null ? inf[iJoy] : 0) + (iJoyR != null ? inf[iJoyR] : 0);
+      if (totalJoyL > 0.03 || totalJoyR > 0.03) {
+        const maxCl = Math.max(0, 0.86 - Math.max(totalJoyL, totalJoyR));
+        if (iClose != null && inf[iClose] > maxCl) inf[iClose] = maxCl;
+        if (iCloseL != null && inf[iCloseL] > Math.max(0, 0.86 - totalJoyL)) inf[iCloseL] = Math.max(0, 0.86 - totalJoyL);
+        if (iCloseR != null && inf[iCloseR] > Math.max(0, 0.86 - totalJoyR)) inf[iCloseR] = Math.max(0, 0.86 - totalJoyR);
+      }
     }
     // the resting mouth: VRoid's neutral mouth is a little smile, so at rest the corners are drawn level (quiet
     // concentration). It gives way to any smile, speech or mouth shape the stage asks for.
@@ -338,7 +373,190 @@ export class Rig {
     });
     return n;
   }
-  // ---------- extra hair colliders: the stock ones are thinner than the loose T-shirt ----------
+
+  // Prevents hidden upper-waistband black shorts (`Bottoms_01_CLOTH`, y_rest > 0.812m) from poking through
+  // the oversized white T-shirt lower hem (`Tops_01_CLOTH`, y_rest >= 0.829m) during squats, kicks & 360° spins,
+  // and tapers gaping underarm short-sleeve bells so raised arms show zero dark underarm cavities.
+  _tailorClothLayers() {
+    const processedGeoms = new Set();
+    const collectMatVerts = (mesh, regex) => {
+      const pos = mesh.geometry?.attributes?.position;
+      if (!pos) return null;
+      const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      const matchMis = new Set();
+      ms.forEach((m, idx) => { if (m && regex.test(m.name || '')) matchMis.add(idx); });
+      if (!matchMis.size) return null;
+      const vSet = new Set();
+      const idxAttr = mesh.geometry.index;
+      const groups = mesh.geometry.groups?.length
+        ? mesh.geometry.groups
+        : [{ start: 0, count: idxAttr ? idxAttr.count : pos.count, materialIndex: 0 }];
+      for (const g of groups) {
+        if (!matchMis.has(g.materialIndex ?? 0)) continue;
+        for (let k = g.start; k < g.start + g.count; k++) vSet.add(idxAttr ? idxAttr.getX(k) : k);
+      }
+      return vSet;
+    };
+    this.vrm.scene.traverse((o) => {
+      if (!o.isSkinnedMesh || !o.geometry || processedGeoms.has(o.geometry)) return;
+      const pos = o.geometry.attributes.position;
+      if (!pos) return;
+      const skinVerts = collectMatVerts(o, /^Body_00_SKIN/);
+      const botVerts = collectMatVerts(o, /^Bottoms_01_CLOTH/);
+      const topVerts = collectMatVerts(o, /^Tops_01_CLOTH/);
+      if (!skinVerts?.size && !botVerts?.size && !topVerts?.size) return;
+      processedGeoms.add(o.geometry);
+      let changed = false;
+
+      // 1) Body_00_SKIN: tuck ONLY hidden pelvic/upper-thigh skin strictly inside black shorts (y in [0.735, 0.995])
+      //    and hidden upper-arm skin under short sleeves (|x| in [0.145, 0.245], y in [1.215, 1.305]) so skin NEVER
+      //    pokes through shorts on Windmills/Cossack kicks or through sleeves on high spins!
+      if (skinVerts?.size) {
+        for (const i of skinVerts) {
+          let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+          if (y > 0.732 && y < 0.995 && Math.abs(x) < 0.165) {
+            const tIn = clamp((y - 0.732) / 0.030, 0, 1) * clamp((0.995 - y) / 0.030, 0, 1);
+            const s = tIn * tIn * (3 - 2 * tIn);
+            const legCx = x >= 0 ? Math.min(x, 0.082) : Math.max(x, -0.082);
+            x += (legCx - x) * (0.28 * s);
+            z *= (1 - 0.28 * s);
+            pos.setXYZ(i, x, y, z);
+            changed = true;
+          } else if (Math.abs(x) > 0.088 && Math.abs(x) < 0.302 && y > 1.135 && y < 1.318) {
+            // Tuck hidden armpit, shoulder & upper-arm skin strictly inside the white T-shirt & sleeves (sleeve cuff reaches |x|=0.3167m!)
+            const tx = clamp((0.302 - Math.abs(x)) / 0.022, 0, 1) * clamp((Math.abs(x) - 0.088) / 0.025, 0, 1);
+            const ty = clamp((y - 1.135) / 0.035, 0, 1) * clamp((1.318 - y) / 0.018, 0, 1);
+            const k = tx * ty;
+            if (Math.abs(x) > 0.142) {
+              // Upper arm under short sleeve: shrink radially toward humerus bone axis (y=1.272, z=-0.014)
+              y += (1.272 - y) * (0.42 * k);
+              z += (-0.014 - z) * (0.42 * k);
+            } else {
+              // Lateral ribcage/armpit under T-shirt: shrink radially toward spine
+              x *= (1 - 0.18 * k);
+              z *= (1 - 0.20 * k);
+            }
+            pos.setXYZ(i, x, y, z);
+            changed = true;
+          }
+        }
+      }
+
+      // 2) Bottoms_01_CLOTH: tuck ONLY hidden upper waistband/hip region (y > 0.825m, covered by T-shirt hem!)
+      //    while keeping visible shorts cuffs (y <= 0.825m) 100% solid seamless black!
+      if (botVerts?.size) {
+        for (const i of botVerts) {
+          const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+          if (y <= 0.825) continue;
+          const t = clamp((y - 0.825) / 0.034, 0, 1);
+          const smooth = t * t * (3 - 2 * t);
+          const hipCx = x >= 0 ? Math.min(x, 0.072) : Math.max(x, -0.072);
+          const nx = x + (hipCx - x) * (0.52 * smooth);
+          const nz = z * (1 - 0.54 * smooth);
+          const ny = y - 0.012 * smooth;
+          pos.setXYZ(i, nx, ny, nz);
+          changed = true;
+        }
+      }
+
+      // 3) Tops_01_CLOTH: smooth monotonic A-line radial flare from y=1.02m down to y=0.8297m (eliminating the
+      //    pinched wall above the rolled bottom hem!) + UpperLeg skin-weight harmonization so the white T-shirt
+      //    hem naturally lifts and drapes over kicking/squatting thighs with ZERO black-shorts poke-through!
+      if (topVerts?.size) {
+        const si = o.geometry.attributes.skinIndex;
+        const sw = o.geometry.attributes.skinWeight;
+        const bones = o.skeleton?.bones || [];
+        let aimL = bones.findIndex((b) => b?.name === 'J_Aim_L_UpperLeg');
+        let aimR = bones.findIndex((b) => b?.name === 'J_Aim_R_UpperLeg');
+        if (aimL < 0) aimL = bones.findIndex((b) => b?.name === 'J_Bip_L_UpperLeg');
+        if (aimR < 0) aimR = bones.findIndex((b) => b?.name === 'J_Bip_R_UpperLeg');
+
+        // Unify sleeve-cuff inner-lining & outer-wall skinning onto `J_Aim_L/R_TopsUpperArm` so differential humerus twist
+        // NEVER rotates the dark-textured inner cuff lining out through the outer white sleeve (M80/M82/M83/M98)!
+        const aimArmL = bones.findIndex((b) => b?.name === 'J_Aim_L_TopsUpperArm');
+        const aimArmR = bones.findIndex((b) => b?.name === 'J_Aim_R_TopsUpperArm');
+        const secArmL = new Set(bones.map((b, idx) => (/^J_Sec_L_TopsUpperArm/.test(b?.name || '') ? idx : -1)).filter((idx) => idx >= 0));
+        const secArmR = new Set(bones.map((b, idx) => (/^J_Sec_R_TopsUpperArm/.test(b?.name || '') ? idx : -1)).filter((idx) => idx >= 0));
+        if (si && aimArmL >= 0 && aimArmR >= 0) {
+          for (const vi of topVerts) {
+            for (let c = 0; c < 4; c++) {
+              const bi = si.getComponent(vi, c);
+              if (secArmL.has(bi)) { si.setComponent(vi, c, aimArmL); si.needsUpdate = true; }
+              else if (secArmR.has(bi)) { si.setComponent(vi, c, aimArmR); si.needsUpdate = true; }
+            }
+          }
+        }
+
+        for (const i of topVerts) {
+          let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+          if (y < 1.025 && Math.abs(x) < 0.215) {
+            const th = clamp((1.025 - y) / 0.195, 0, 1);
+            const sh = th * (0.45 + 0.55 * th); // Monotonic cone flare from waist (1.025m) to hem (0.830m)
+            const r = Math.hypot(x, z) || 1;
+            // Extra boost in the mid-skirt wall (y in [0.845, 0.955]) so it stays strictly outside the rolled bottom rim!
+            const wallBoost = Math.sin(clamp((y - 0.832) / 0.145, 0, 1) * Math.PI) * 0.014;
+            const flare = 0.038 * sh + wallBoost;
+            x += (x / r) * flare;
+            z += (z / r) * (flare * 1.22);
+            changed = true;
+
+            // Harmonize lower T-shirt skirt skin weights with UpperLeg flexion so high kicks/squats lift the hem!
+            if (si && sw && aimL >= 0 && aimR >= 0 && y < 0.995) {
+              const kt = clamp((0.995 - y) / 0.165, 0, 1);
+              const targetLegTotal = 0.72 * (kt * kt * (3 - 2 * kt));
+              const sideW = clamp(0.5 + x / 0.095, 0, 1); // 1 = left leg, 0 = right leg, smooth across center!
+              const map = new Map();
+              for (let c = 0; c < 4; c++) {
+                const bIdx = si.getComponent(i, c);
+                const wVal = sw.getComponent(i, c);
+                if (wVal > 1e-5) map.set(bIdx, (map.get(bIdx) || 0) + wVal);
+              }
+              const curL = map.get(aimL) || 0;
+              const curR = map.get(aimR) || 0;
+              const curNonLeg = Math.max(0, 1 - curL - curR);
+              if (targetLegTotal > curL + curR && curNonLeg > 1e-4) {
+                const remainNonLeg = Math.max(0, 1 - targetLegTotal);
+                const scaleNonLeg = remainNonLeg / curNonLeg;
+                for (const [bIdx, wVal] of [...map.entries()]) {
+                  if (bIdx !== aimL && bIdx !== aimR) map.set(bIdx, wVal * scaleNonLeg);
+                }
+                map.set(aimL, targetLegTotal * sideW);
+                map.set(aimR, targetLegTotal * (1 - sideW));
+                const sorted = [...map.entries()].filter((e) => e[1] > 1e-5).sort((a, b) => b[1] - a[1]).slice(0, 4);
+                const wSum = sorted.reduce((acc, e) => acc + e[1], 0) || 1;
+                for (let c = 0; c < 4; c++) {
+                  if (c < sorted.length) {
+                    si.setComponent(i, c, sorted[c][0]);
+                    sw.setComponent(i, c, sorted[c][1] / wSum);
+                  } else {
+                    si.setComponent(i, c, 0);
+                    sw.setComponent(i, c, 0);
+                  }
+                }
+                si.needsUpdate = true;
+                sw.needsUpdate = true;
+              }
+            }
+          }
+          // Gentle lower underarm sleeve taper (0.16 instead of 0.38 so sleeve triangles NEVER self-fold!)
+          if (Math.abs(x) > 0.192 && y < 1.258) {
+            const tx = clamp((Math.abs(x) - 0.192) / 0.090, 0, 1);
+            const ty = clamp((1.258 - y) / 0.072, 0, 1);
+            const ts = tx * ty;
+            y += (1.262 - y) * (0.16 * ts);
+            z *= (1 - 0.10 * ts);
+            changed = true;
+          }
+          pos.setXYZ(i, x, y, z);
+        }
+      }
+      if (changed) {
+        pos.needsUpdate = true;
+        o.geometry.computeVertexNormals();
+      }
+    });
+  }
+  // ---------- extra hair & garment colliders ----------
   _initColliders() {
     const sm = this.vrm.springBoneManager; if (!sm) return;
     const mk = (bone, a, b, r) => {
@@ -350,26 +568,59 @@ export class Rig {
       node.add(c); return c;
     };
     const cols = [
-      mk('spine', [-0.06, 0.02, 0.03], [0.06, 0.02, 0.03], 0.1),
-      mk('chest', [-0.065, 0.0, 0.02], [0.065, 0.0, 0.02], 0.102),
-      mk('upperChest', [-0.075, 0.0, 0.02], [0.075, 0.0, 0.02], 0.1),
+      mk('spine', [-0.065, 0.02, 0.035], [0.065, 0.02, 0.035], 0.112),
+      mk('chest', [-0.070, 0.0, 0.028], [0.070, 0.0, 0.028], 0.115),
+      mk('upperChest', [-0.080, 0.0, 0.028], [0.080, 0.0, 0.028], 0.112),
+      mk('neck', [0, -0.015, 0.022], [0, 0.060, 0.030], 0.078),
+      // Full anterior facial shield (eyes, brows, nose bridge, cheeks & mouth) so hair chains NEVER slice across face!
+      mk('head', [-0.042, 0.036, 0.056], [0.042, 0.036, 0.056], 0.098),
+      mk('head', [0, 0.002, 0.050], [0, 0.100, 0.050], 0.100),
+      mk('head', [-0.048, 0.018, 0.025], [0.048, 0.018, 0.025], 0.094),
     ].filter(Boolean);
-    // shoulders and upper arms: the stock colliders are spheres in the joints only, so the hair over her shoulders sank
-    // into them. A capsule along each shoulder (on top of the T-shirt) and down the start of each upper arm.
     const wp = (n) => this.vrm.humanoid.getRawBoneNode(n)?.getWorldPosition(new V3());
     for (const sd of ['left', 'right']) {
       const s0 = wp(sd + 'Shoulder'), u0 = wp(sd + 'UpperArm'), l0 = wp(sd + 'LowerArm'); if (!s0 || !u0 || !l0) continue;
       const su = u0.clone().sub(s0), ul = l0.clone().sub(u0);
-      const a = mk(sd + 'Shoulder', [su.x * 0.3, su.y * 0.3 + 0.014, su.z * 0.3], [su.x, su.y + 0.014, su.z], 0.042);
-      const b = mk(sd + 'UpperArm', [0, 0.008, 0], [ul.x * 0.45, ul.y * 0.45 + 0.008, ul.z * 0.45], 0.047);
+      const a = mk(sd + 'Shoulder', [su.x * 0.20, su.y * 0.20 + 0.010, su.z * 0.20], [su.x, su.y + 0.010, su.z], 0.074);
+      // Outer T-shirt sleeve hair collider (r=0.082m covering full loose short sleeve!) so Hair_1 tips NEVER poke through sleeves!
+      const b = mk(sd + 'UpperArm', [0, 0.004, -0.006], [ul.x * 0.90, ul.y * 0.90 + 0.004, ul.z * 0.90 - 0.006], 0.082);
       if (a) cols.push(a); if (b) cols.push(b);
     }
     const group = { name: 'shirt', colliders: cols };
-    // joints of one spring share their colliderGroups array: add the group once per array
-    for (const j of sm.joints) if (/Hair/i.test(j.bone.name) && !j.colliderGroups.includes(group)) j.colliderGroups.push(group);
+    const legHemCols = [];
+    for (const sd of ['left', 'right']) {
+      const uL = wp(sd + 'UpperLeg'), lL = wp(sd + 'LowerLeg');
+      if (!uL || !lL) continue;
+      const ulVec = lL.clone().sub(uL);
+      const cLeg = mk(sd + 'UpperLeg', [0, 0.022, 0.022], [ulVec.x * 0.80, ulVec.y * 0.80, ulVec.z * 0.80 + 0.024], 0.128);
+      if (cLeg) legHemCols.push(cLeg);
+    }
+    const legHemGroup = legHemCols.length ? { name: 'legHem', colliders: legHemCols } : null;
+    for (const j of sm.joints) {
+      if (/Hair/i.test(j.bone.name)) {
+        if (!j.colliderGroups.includes(group)) j.colliderGroups.push(group);
+        j.settings.stiffness = Math.max(j.settings.stiffness, 1.38);
+        j.settings.dragForce = Math.max(j.settings.dragForce, 0.88);
+      }
+      if (/TopsUpperArm/i.test(j.bone.name)) {
+        // Delete inertial sleeve-lip spring joints so fast arm whips (M80/M82/M83/M98) NEVER lag & fold dark inner-cuff triangles through the outer white sleeve!
+        sm.joints.delete(j);
+        continue;
+      }
+      if (/TopsUpperLeg/i.test(j.bone.name)) {
+        j.settings.stiffness = 0.85;
+        j.settings.dragForce = 0.92;
+        if (legHemGroup && !j.colliderGroups.includes(legHemGroup)) j.colliderGroups.push(legHemGroup);
+        for (const cg of j.colliderGroups) {
+          for (const col of cg.colliders || []) {
+            if (col.shape && typeof col.shape.radius === 'number' && col.shape.radius < 0.112) {
+              col.shape.radius = 0.112;
+            }
+          }
+        }
+      }
+    }
     sm._isSortedJointsDirty = true;
-    // back hair: the chains whose tips hang behind the head. Leaning far forward puts her upper back right under them;
-    // the colliders then shove them sideways over the shoulder and the mesh cuts through the neck. hairBack (0..1) lays them back.
     const hair = [...sm.joints].filter((j) => /Hair/i.test(j.bone.name)), inSet = new Set(hair.map((j) => j.bone));
     const head = this.nb('head').getWorldPosition(new V3()), chains = new Map();
     for (const j of hair) { let r = j.bone; while (r.parent && inSet.has(r.parent)) r = r.parent; if (!chains.has(r)) chains.set(r, []); chains.get(r).push(j); }
@@ -381,18 +632,14 @@ export class Rig {
       for (const j of js) if (!seen.has(j.settings)) seen.set(j.settings, { s: j.settings, g: j.settings.gravityDir.clone(), gp: j.settings.gravityPower, st: j.settings.stiffness });
     }
     this._hairBack = [...seen.values()]; this.hairBack = 0; this._hairBackK = 0;
-    // every hair chain, for hairFront (hair hanging over her face): the same settings objects, originals kept once
     const all = new Map(); for (const v of seen.values()) all.set(v.s, v);
     for (const j of hair) if (!all.has(j.settings)) all.set(j.settings, { s: j.settings, g: j.settings.gravityDir.clone(), gp: j.settings.gravityPower, st: j.settings.stiffness });
     for (const v of all.values()) v.df = v.s.dragForce;
-    // the model's springs are stiff (the hair moved with the head like a helmet): less stiffness, less drag, a little
-    // gravity, so a head turn leaves it ~150-250 ms behind, it swings past once and settles. Baseline for all biases.
-    // heavy, wet hair (it read as jelly): much more drag (no swing carried over, no rebound), soft return, more weight;
-    // a head turn leaves it behind and it creeps back, slowly, once
-    this.hairSoft = { st: 0.4, df: 0.72, gp: 0.32 };
+    // Keep hair responsive yet controlled (`st >= 1.24, df >= 0.86`) so rapid dance spins NEVER whip hair bundles across her eyes!
+    this.hairSoft = { st: 0.90, df: 0.86, gp: 0.28 };
     for (const v of all.values()) {
       v.st0 = v.st; v.df0 = v.df; v.gp0 = v.gp;
-      v.st = v.st * this.hairSoft.st; v.df = clamp(Math.max(this.hairSoft.df, v.df), 0, 0.86); v.gp = Math.max(v.gp, this.hairSoft.gp);
+      v.st = Math.max(1.24, v.st * this.hairSoft.st); v.df = clamp(Math.max(this.hairSoft.df, v.df), 0, 0.93); v.gp = Math.max(v.gp, this.hairSoft.gp);
       if (!(v.g.lengthSq() > 0.5)) v.g.set(0, -1, 0);
       v.s.stiffness = v.st; v.s.dragForce = v.df; v.s.gravityPower = v.gp; v.s.gravityDir.copy(v.g);
     }
@@ -1370,7 +1617,7 @@ export class Rig {
     const dir = d > 1e-6 ? D.clone().divideScalar(d) : new V3(0, -1, 0);
     const nearFace = Boolean(this._allowNearFaceFlex || this._armAllowNearFace?.[side]);
     const minChord = Math.max(Math.abs(a - b) + 0.01, (a + b) * (nearFace ? 0.402 : 0.468));
-    d = clamp(d, minChord, (a + b) * 0.9985);
+    d = clamp(d, minChord, (a + b) * 0.9968);
     const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
     const n = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));
     if (n.lengthSq() < 1e-8) n.set(0, -1, 0); n.normalize();
@@ -1490,6 +1737,62 @@ export class Rig {
       }
     }
 
+    // Pre-hinge humerus axial X-twist limiter: swivel pole `n` around `dir` BEFORE finalizing `Qu` & `Ql`
+    // whenever humerus twist would exceed ±0.88 rad (~50.4° standing/dance) or ±0.98 rad (~56.1° seated).
+    // Solving this pre-hinge keeps `LowerArm` aimed 100% accurately at `W` (zero post-IK forearm sweep into torso)
+    // and prevents `J_Bip_UpperArm` from twisting past `J_Aim_TopsUpperArm` into sleeve cavities (`空腔`)!
+    if (!this._ibCrawlClipMode && sinA > 0.03) {
+      const parentQPre = upper.parent.getWorldQuaternion(new Q()).invert();
+      const measureHumTwist = (nCand) => {
+        const qU = buildHingeBasis(nCand).Qu;
+        const qLoc = parentQPre.clone().multiply(qU).normalize();
+        const px = qLoc.x * sgn;
+        let twW = qLoc.w;
+        let twX = px;
+        if (twW < 0) { twW = -twW; twX = -twX; }
+        const nrm = Math.hypot(twX, twW);
+        if (nrm < 1e-8) return 0;
+        return 2 * Math.atan2(clamp(twX / nrm, -1, 1), clamp(twW / nrm, -1, 1));
+      };
+      const maxHumTw = this._seatedDeskGuard ? 0.98 : 0.87;
+      const curTw = measureHumTwist(n);
+      if (Math.abs(curTw) > maxHumTw) {
+        const uc = this.nb('upperChest') || this.nb('chest');
+        const qUcInv = uc ? uc.getWorldQuaternion(new Q()).invert() : null;
+        let bestN = n;
+        let bestCost = Math.abs(curTw);
+        // Coarse-to-fine search around the corrective swivel direction
+        const steps = [-1.45, -1.15, -0.88, -0.64, -0.44, -0.26, -0.12, 0.12, 0.26, 0.44, 0.64, 0.88, 1.15, 1.45];
+        for (const phi of steps) {
+          const nCand = n.clone().applyAxisAngle(dir, phi).normalize();
+          if (qUcInv) {
+            const nT = nCand.clone().applyQuaternion(qUcInv);
+            // Never swivel elbow pole across torso midline into chest or flip upside-down above shoulder!
+            if (nT.x * sgn < -0.05 || nT.y > 0.34) continue;
+          }
+          if (this._seatedDeskGuard && this.cfg?.desk) {
+            const dsk = this.cfg.desk;
+            const eCand = S.clone().add(
+              dir.clone().multiplyScalar(cosA).add(nCand.clone().multiplyScalar(sinA)).normalize().multiplyScalar(a),
+            );
+            if (
+              Math.abs(eCand.x - dsk.x) < 0.56 &&
+              eCand.z > (dsk.front - dsk.depth) + 0.02 &&
+              eCand.z < dsk.front &&
+              eCand.y < dsk.top + 0.016
+            ) continue;
+          }
+          const tw = Math.abs(measureHumTwist(nCand));
+          const cost = Math.max(tw, maxHumTw) + Math.abs(phi) * 0.06;
+          if (cost < bestCost) {
+            bestCost = cost;
+            bestN = nCand;
+          }
+        }
+        n.copy(bestN);
+      }
+    }
+
     // Pure 1-DOF elbow hinge (`Ql` shares exact `ey` hinge axis with `Qu`, 0.0 rad axial X-twist on lowerArm!).
     // VRMC_node_constraint (`J_Roll_LowerArm` weight=0.5, `J_Roll_Hand` weight=1.0) distributes forearm roll
     // automatically from `hand`, so clamping local hand X-twist to [-0.78, +0.78] rad (±44.7°) eliminates
@@ -1556,18 +1859,32 @@ export class Rig {
       for (let si = 0; si < 3; si++) {
         const c = A.f[fi][si] * (1 - m) + B.f[fi][si] * m + off * (si === 0 ? 1 : 0.6);
         const v = st.cs[i].to(c, hl, dt); i++;
-        const spread = (fi - 1.2) * 0.06 * (1 - Math.min(1, v));
+        const tightW = (A.tight || 0) * (1 - m) + (B.tight || 0) * m;
+        const spread = (fi - 1.2) * 0.06 * (1 - Math.min(1, v)) * (1 - clamp(tightW, 0, 1));
         this.nb(pre + FINGERS[fi] + SEGS[si]).quaternion.setFromEuler(T.e.set(0, si === 0 ? -spread * s : 0, -v * s, 'YXZ'));
       }
     }
     const op = st.cs[15].to(A.op * (1 - m) + B.op * m, hl, dt);
     const thOff = (h.fingers ? h.fingers[0] || 0 : 0) + (side === (this.penSide || 'R') && h.grip === 'pen' ? (this.penFlex || 0) * 0.6 : 0);
+    const wrapW = (A.wrap || 0) * (1 - m) + (B.wrap || 0) * m;
+    const okW = (A.ok || 0) * (1 - m) + (B.ok || 0) * m;
     const axis = side === 'L' ? new V3(0.64, 0, -0.76) : new V3(0.64, 0, 0.76);
     for (let si = 0; si < 3; si++) {
       const c = A.th[si] * (1 - m) + B.th[si] * m + thOff;
       const v = st.cs[12 + si].to(c, hl, dt);
       const q = new Q().setFromAxisAngle(axis, v * (si === 0 ? 0.7 : 1));
-      if (si === 0) q.premultiply(T.q.setFromAxisAngle(new V3(0, 1, 0), op * 0.55 * (side === 'L' ? 1 : -1))).multiply(T.q2.setFromAxisAngle(new V3(1, 0, 0), op * 0.35 * (side === 'L' ? -1 : -1)));
+      if (si === 0) {
+        const yOp = (op * 0.55 + okW * 0.34) * s;
+        q.premultiply(T.q.setFromAxisAngle(new V3(0, 1, 0), yOp)).multiply(T.q2.setFromAxisAngle(new V3(1, 0, 0), -op * 0.35));
+      }
+      if (wrapW > 0.001) {
+        const qWrap = si === 0
+          ? new Q().setFromEuler(T.e.set(0.25, (0.22 + thOff * 0.25) * s, -0.20 * s, 'YXZ'))
+          : si === 1
+            ? new Q().setFromEuler(T.e.set(0.15, (1.20 + thOff * 0.65) * s, -0.10 * s, 'YXZ'))
+            : new Q().setFromEuler(T.e.set(0.0, (0.32 + thOff * 0.45) * s, -0.15 * s, 'YXZ'));
+        q.slerp(qWrap, clamp(wrapW, 0, 1));
+      }
       this.nb(pre + THUMB[si]).quaternion.copy(q);
     }
   }
@@ -1583,8 +1900,10 @@ export class Rig {
       // (0.52 shut it to a single line: head down at the page, small in a replay, that read as a broken eye, a dash and a cross
       // with the fringe over it; at 0.3 a sliver of iris stays under the lid)
       const lid = clamp(Math.max(s.lid.x, down * 0.3 + s.lid.x * 0.3), 0, 0.75);
-      em.setValue('blinkLeft', clamp(Math.max(this.blink.wL, lid), 0, 1));
-      em.setValue('blinkRight', clamp(Math.max(this.blink.wR, lid * 0.96), 0, 1));
+      const joyGuard = clamp(Math.max(this.morphX.Fcl_EYE_Joy || 0, this.morphX.Fcl_EYE_Joy_L || 0, this.morphX.Fcl_EYE_Joy_R || 0, s.expr.happy.x * 1.05) + (this.morphX.Fcl_EYE_Fun || 0) * 0.45, 0, 0.90);
+      const maxBlink = joyGuard > 0.06 ? Math.max(0, 0.94 - joyGuard) : 1.0;
+      em.setValue('blinkLeft', clamp(Math.max(this.blink.wL, lid), 0, maxBlink));
+      em.setValue('blinkRight', clamp(Math.max(this.blink.wR, lid * 0.96), 0, maxBlink));
       const ms = this.mouthShapes || {};
       em.setValue('aa', clamp(Math.max(s.mouth.x, ms.aa || 0, this.mouthVoice || 0) + (this.mouthExt || 0), 0, 0.8));
       em.setValue('ou', clamp(ms.ou || 0, 0, 0.6));
