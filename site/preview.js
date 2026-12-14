@@ -806,6 +806,7 @@ try {
     triggerMogentsEffector: (effectorId, opts = {}) => preview.triggerMogentsEffector(effectorId, opts),
     resetMogentsOmens: () => preview.resetMogentsOmens(),
     mogentsState: () => preview.mogentsState(),
+    mogentsProprioception: () => preview.mogentsProprioception(),
     loadFixture(name, opts = {}) {
       const { world, executor } = preview;
       if (executor.currentRun && !executor.currentRun.settled) executor.cancel();
