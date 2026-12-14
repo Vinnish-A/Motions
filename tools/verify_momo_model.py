@@ -21,11 +21,8 @@ DIST = ROOT / "dist"
 
 
 def verify_static_vrm_contracts() -> None:
-    baseline = ROOT / "site" / "models" / "placeholder.vrm"
     candidate = ROOT / "site" / "models" / "momo-aloof.vrm"
-    assert baseline.is_file(), "Baseline placeholder.vrm missing"
     assert candidate.is_file(), "Refined momo-aloof.vrm missing"
-    assert baseline.stat().st_size == 10_776_032, "Baseline placeholder.vrm must remain 100% unmodified"
 
     raw = candidate.read_bytes()
     magic, version, length = struct.unpack_from("<4sII", raw, 0)
@@ -81,16 +78,15 @@ def verify_browser_runtime() -> None:
                 page.on("pageerror", lambda err: errors.append(str(err)))
                 page.on("console", lambda msg: errors.append(msg.text) if msg.type == "error" else None)
 
-                # 1. Default route loads approved refined Momo model; hot-swap to baseline and back works cleanly
+                # 1. Default route loads approved refined Momo model; hot-swap to wraith and back works cleanly
                 page.goto(f"http://127.0.0.1:{server.server_port}/?paused=1")
                 page.wait_for_function("Boolean(window.motionLab)")
                 st0 = page.evaluate("motionLab.state()")
                 assert st0["model"] == "momo", f"Default model should be approved momo, got {st0['model']}"
                 assert st0["eye"]["hasCustomMorphs"] is True
 
-                swapped_base = page.evaluate("motionLab.setModel('baseline')")
-                assert swapped_base == "baseline"
-                assert page.evaluate("motionLab.state().eye.hasCustomMorphs") is False
+                swapped_wraith = page.evaluate("motionLab.setModel('wraith')")
+                assert swapped_wraith == "wraith"
 
                 swapped_momo = page.evaluate("motionLab.setModel('momo')")
                 assert swapped_momo == "momo"

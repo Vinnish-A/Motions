@@ -1,5 +1,7 @@
 # Motions 身体档案、解剖限位与技能支持矩阵 (`capabilities.md`)
 
+> 2026-12-14：`placeholder.vrm` 已从仓库移除（见 git 历史），下文是当时在它上面的实测记录；现行模型为 `site/models/momo-aloof.vrm`。
+
 本文记录基于真实占位模型 `site/models/placeholder.vrm`（`VRM1_Constraint_Twist_Sample`，VRM 1.0）在 Chromium WebGL 运行时实测探测（`probeBodyProfile(rig)`）得到的骨骼几何、解剖关节限位、面部 FACS 通道支持度及 50 项分段技能矩阵。
 
 ## 1. 实测 VRM 人体骨架尺寸与关节存在性

@@ -1,5 +1,7 @@
 # 寞寞（Momo）增量改模、清冷疏离气质、圆润轮廓与衣饰质感说明 (`momo-refinement.md`)
 
+> 2026-12-14：`placeholder.vrm`、`assets/momo/` 供体素材与 `tools/build_momo_vrm.py` 已移出仓库（见 git 历史），工作台不再提供 `?model=baseline` 基线对照。下文保留为当时的改模记录；`momo-aloof.vrm` 为成品。
+
 本文记录基于 `assets/momo/README.md` 规范及多轮视觉审阅通过后正式启用的寞寞精修模型（`site/models/momo-aloof.vrm`）、离线可复现构建脚本（`tools/build_momo_vrm.py`）与同一双眼睛的三态渐进控制器（`site/eye-state.js`）。
 
 > **非破坏性与可回退对照原则（遵循 `assets/momo/README.md` §1 & §4）**：
@@ -29,7 +31,6 @@
 ## 3. 构建与自动化验证
 
 ```bash
-python3 tools/build_momo_vrm.py       # 从 placeholder.vrm 确定性重新构建 site/models/momo-aloof.vrm
 python3 tools/build.py                # 构建静态站点 dist/
 python3 tools/smoke.py                # 单动作、音量滑块与 390x844 窄屏回归测试
 python3 tools/verify_momo_model.py    # 精修模型、11机位双光照、三态眼神复原与直播动作验收测试

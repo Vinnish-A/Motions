@@ -1,7 +1,7 @@
 # Motions
 
 用于编写、编排和验证**寞寞（Momo）**角色动作模组、三态眼神与全身交互任务的独立预览工作台。仓库同时集成：
-1. **寞寞（Momo）清冷疏离精修 VRM 1.0 模型与三态眼部系统**（`site/models/momo-aloof.vrm` + `site/eye-state.js`：轻盈齐眉防塌陷刘海、柔和杏眼与栗棕琥珀虹膜、圆润自然鹅蛋下巴、右鬓 3D 香槟银珍珠发卡、收窄垂坠袖筒与重磅棉针织法线/亨利贝母扣/微刺绣口袋，以及 `daily / gaze / anomaly` 三态眼神渐进与笑眼分离；同时完整保留 `placeholder.vrm` 随时一键对照）。
+1. **寞寞（Momo）清冷疏离精修 VRM 1.0 模型与三态眼部系统**（`site/models/momo-aloof.vrm` + `site/eye-state.js`：轻盈齐眉防塌陷刘海、柔和杏眼与栗棕琥珀虹膜、圆润自然鹅蛋下巴、右鬓 3D 香槟银珍珠发卡、收窄垂坠袖筒与重磅棉针织法线/亨利贝母扣/微刺绣口袋，以及 `daily / gaze / anomaly` 三态眼神渐进与笑眼分离）。
 2. **单动作与神态模式**（兼容 Wu v5 直播桌面环境，内置 `write_listen_briefly`、`volume_reach`、`tease_tip_pen_holder` 挑逗式推倒笔筒滚笔及全部内置片段，支持普通直播与雨夜冷窗双光照及 11 个检查机位）。
 3. **Phase 1–3 连续动作编排、极简 DSL、反应式抢占与恐怖导演运行时**（支持 **57 项**三段式连续技能、`flow` 预热重叠与 $C^1$ 最小加加速度无定格衔接、`steps` 简写与 `motionLab.dsl()` 链式编译、`triggerSignal` 实时弹幕/惊雷/手机/恐怖异变平滑抢占、精修桌面直播间与**缩短版 3D 窗帘三层藏脸系统**、六态实时 3D 恐怖表情控制器、全身步行 A* 绕障、视线/表情/手势同步重叠协同、接触闭环交互、Swing-Twist 解剖关节活动度 ROM 限位、速度/强度实时调节，以及高动态**跳跃投篮**与**带摇闪潜闪的四连击拳击**）。
 
@@ -27,12 +27,12 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 
 打开 `http://127.0.0.1:8000/`：
 
-- **单动作与三态神态**：默认加载精修版寞寞模型（可通过右上角「角色模型」或 `?model=baseline` 实时切换基线对照），可播放 `?clip=tease_tip_pen_holder`、`?clip=volume_reach`、`?clip=write_listen_briefly`，并实时切换**普通直播 / 雨夜冷窗光**与**日常温柔·疏离 / 同桌凝视 / 异常渐进**及**笑眼分离**。
+- **单动作与三态神态**：默认加载精修版寞寞模型（可通过右上角「角色模型」或 `?model=wraith` 切换终局女鬼），可播放 `?clip=tease_tip_pen_holder`、`?clip=volume_reach`、`?clip=write_listen_briefly`，并实时切换**普通直播 / 雨夜冷窗光**与**日常温柔·疏离 / 同桌凝视 / 异常渐进**及**笑眼分离**。
 - **任务编排模式**：点击右侧「任务编排」标签（或直接访问 `?plan=close_window_and_resume`、`?plan=jump_shot_basketball`、`?plan=boxing_slip_weave_combo`），可切换全身书房、室内球场、搏击训练场与故障实验场景，编辑/校验/执行 JSON 计划，并实时拖动**动作速度（`0.4×–2.0×`）**、**动作强度（`0.3×–1.6×`）**、**肘部方向（自然/内收/外展）**与**肩关节活动度上限（`168° / 115° / 82°`）**。
 
 | 路径 | 用途 |
 | --- | --- |
-| `site/models/momo-aloof.vrm`、`tools/build_momo_vrm.py` | 寞寞精修正式模型（66 形态、3D 发卡与贝母纽扣、切线空间衣物法线）及离线确定性构建管线（若需重编模型需 `numpy`、`Pillow`、`scipy`） |
+| `site/models/momo-aloof.vrm`、`site/models/momo-wraith.vrm` | 寞寞精修正式模型（66 形态、3D 发卡与贝母纽扣、切线空间衣物法线）与终局女鬼模型；女鬼由 `tools/build_momo_wraith.py` 从精修模型确定性生成（需 `numpy`、`Pillow`、`scipy`）。精修模型的原始构建脚本与供体素材已移出仓库，见 git 历史 |
 | `site/eye-state.js` | 同一双眼睛的三态渐进（`daily` → `gaze` → `anomaly`）、笑眼分离与无痕恢复控制器 |
 | `site/orchestration/` | 计划 Schema 校验、资源锁仲裁、谓词引擎、VRM 身体能力探测、60 Hz 任务执行器与世界状态管理 |
 | `site/skills/` | 50 项显式分段技能（`Entry 起始 → Breakdowns 中割序列 → Terminal 终末提交`） |
@@ -68,8 +68,7 @@ python3 tools/verify_phase3_and_horror.py
 ## 来源与许可
 
 - `site/stage/` 取自 Wu `7a2d0d0aab787115a4d8d9b8bd04884d9afb725c`（对 `actions.js` 的 6 行兼容钩子说明见 [docs/orchestration.md](docs/orchestration.md)）。
-- 第三方改模参考资产与独立授权边界详见 [assets/momo/README.md](assets/momo/README.md)。
-- three.js r172（[许可](site/vendor/three/LICENSE)）、@pixiv/three-vrm 3.6.1（[许可](site/vendor/three-vrm/LICENSE)）与 pixiv `VRM1_Constraint_Twist_Sample`（[模型许可](site/models/LICENSE-placeholder.md)）随仓库提供。
+- three.js r172（[许可](site/vendor/three/LICENSE)）、@pixiv/three-vrm 3.6.1（[许可](site/vendor/three-vrm/LICENSE)）随仓库提供。
 
 ## Momo 游戏接入与资产交接
 
@@ -77,4 +76,4 @@ python3 tools/verify_phase3_and_horror.py
 
 - `site/models/momo-aloof.vrm` 是 Momo 游戏使用的新模型源文件。游戏服务器直接从该路径提供模型。
 - 新角色模型、表情、贴图和动作用工作台现有位置。游戏房间与小游戏的模型、场景参考、纹理和许可放入 [assets/momo-games](assets/momo-games/)，可运行场景用 `site/fixtures/`，计划和分镜用 `site/plans/`。
-- [旧动作和场景归档](Legacy/README.md)供重构对照。[动作缺口](docs/momo-motion-gaps.md)和[黑脸、全黑与突脸编排](docs/momo-scare-orchestration.md)记录下一批制作任务。
+- 重构旧动作时直接对照 [Momo 游戏里的现行代码](https://github.com/Vinnish-A/Momo/tree/main/v5/site/js)。[动作缺口](docs/momo-motion-gaps.md)和[黑脸、全黑与突脸编排](docs/momo-scare-orchestration.md)记录下一批制作任务。

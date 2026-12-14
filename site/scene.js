@@ -35,11 +35,6 @@ export const MODEL_VARIANTS = {
     label: '中式白衣女鬼终局版 (momo-wraith.vrm)',
     url: new URL('./models/momo-wraith.vrm', import.meta.url).href,
   },
-  baseline: {
-    id: 'baseline',
-    label: '原始基线对照 (placeholder.vrm)',
-    url: new URL('./models/placeholder.vrm', import.meta.url).href,
-  },
 };
 
 function buildNotebookSpreadTexture() {

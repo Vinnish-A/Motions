@@ -2,6 +2,8 @@
 
 ## 1. 量化验收阈值与实测对比
 
+> 2026-12-14：`placeholder.vrm` 已从仓库移除（见 git 历史），下文是当时在它上面的实测记录；现行模型为 `site/models/momo-aloof.vrm`。
+
 所有指标均在无头 Chromium + SwiftShader WebGL 环境下加载真实 `site/models/placeholder.vrm` 逐帧求解实测，直接读取骨骼几何与物理碰撞结果：
 
 | 验收维度 | 规格阈值 | 实测结果 | 状态 |

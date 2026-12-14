@@ -59,7 +59,7 @@ from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 
-from build_momo_vrm import (
+from glb_io import (
     COMPONENT_DTYPE,
     ROOT,
     TYPE_COMPONENTS,

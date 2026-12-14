@@ -66,7 +66,7 @@ for (const [label, actions] of [['动作模组', moduleActions], ['Wu 内置片�
 
 const options = new URLSearchParams(location.search);
 const requested = options.get('clip');
-const requestedModel = ['baseline', 'wraith'].includes(options.get('model')) ? options.get('model') : 'momo';
+const requestedModel = options.get('model') === 'wraith' ? options.get('model') : 'momo';
 const requestedView = options.get('view');
 const requestedLight = options.get('light');
 const requestedEye = options.get('eye');

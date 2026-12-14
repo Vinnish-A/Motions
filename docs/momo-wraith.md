@@ -27,7 +27,6 @@
 ## 4. 复现构建命令
 
 ```bash
-python3 tools/assemble_momo_assets.py
 python3 tools/build_momo_wraith.py
 python3 tools/build.py
 python3 tools/smoke.py
