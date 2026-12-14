@@ -1,5 +1,6 @@
-// First-Class Mogents Embodied Turn & Literalized-Omen Effector Bridge (`site/orchestration/mogents-bridge.js`).
-// Connects `Vinnish-A/Mogents` (`motions_v2_plan` + 16-effector `scheduled_effectors` whitelist)
+// First-Class Mogents Embodied Turn, Proprioceptive Telemetry & Literalized-Omen Bridge
+// (`site/orchestration/mogents-bridge.js`).
+// Connects `Vinnish-A/Mogents` (`motions_v2_plan` + `proprioception` + 16-effector `scheduled_effectors`)
 // directly to Motions Phase 3 continuous flow executor, EyeStateController, HorrorController, and 3D room props.
 
 import { compilePlanInput } from './dsl.js';
@@ -124,15 +125,33 @@ function normalizeMogentsStep(step) {
   return [step];
 }
 
+function attachModulatedMeta(compiled, mogentsPlan) {
+  if (!compiled || typeof compiled !== 'object') return compiled;
+  if (mogentsPlan.dynamics && typeof mogentsPlan.dynamics === 'object') {
+    compiled.dynamics = { ...(compiled.dynamics || {}), ...mogentsPlan.dynamics };
+  }
+  if (mogentsPlan.twisted_perfunctory) {
+    compiled.twistedPerfunctory = true;
+    compiled.variant = 'anomaly';
+  }
+  return compiled;
+}
+
 export function translateMogentsPlan(mogentsPlan = {}) {
   if (!mogentsPlan || typeof mogentsPlan !== 'object') return null;
+  const skipLearn = Boolean(mogentsPlan.skip_monitor_learn);
+
   // Priority 1: Small-Model Breakdown Decomposition (`decomposed_action`: watch decomposed steps -> 5-channel parallel execution!)
   if (mogentsPlan.decomposed_action && Array.isArray(mogentsPlan.decomposed_action.breakdowns)) {
-    const da = mogentsPlan.decomposed_action;
+    const da = { ...mogentsPlan.decomposed_action };
+    if (skipLearn || da.learn_first === false) {
+      da.learnFirst = false;
+      da.learn_first = false;
+    }
     const rawPlan = compileParallelBreakdownPlan(da, {
       variant: da.variant || (mogentsPlan.eye_state === 'anomaly' ? 'anomaly' : 'normal'),
     });
-    return compilePlanInput(rawPlan);
+    return attachModulatedMeta(compilePlanInput(rawPlan), mogentsPlan);
   }
   if (mogentsPlan.requested_action) {
     const req = typeof mogentsPlan.requested_action === 'string'
@@ -140,30 +159,36 @@ export function translateMogentsPlan(mogentsPlan = {}) {
       : mogentsPlan.requested_action;
     const spec = getRequestedActionSpecOrFallback(req.id || req.code || req.skillId || req.skill_id);
     if (spec) {
+      const reqSkip = skipLearn || Boolean(req.skip_monitor_learn) || req.learn_first === false;
       const rawPlan = buildRequestedActionPlan(spec, {
         variant: req.variant || (mogentsPlan.eye_state === 'anomaly' ? 'anomaly' : 'normal'),
         extraArgs: req.args || {},
+        skipLearn: reqSkip,
       });
       if (!spec.leaveChair && mogentsPlan.fixture === 'desk_stream') {
         rawPlan.fixture = 'desk_stream';
       }
-      return compilePlanInput(rawPlan);
+      return attachModulatedMeta(compilePlanInput(rawPlan), mogentsPlan);
     }
   }
-  if (mogentsPlan.root) return compilePlanInput(mogentsPlan);
+  if (mogentsPlan.root) return attachModulatedMeta(compilePlanInput(mogentsPlan), mogentsPlan);
 
   const rawSteps = Array.isArray(mogentsPlan.steps) ? mogentsPlan.steps : ['write(0.8)'];
   const normalizedSteps = rawSteps.flatMap(normalizeMogentsStep);
   if (normalizedSteps.length === 0) normalizedSteps.push({ do: 'write', duration: 0.8 });
 
-  return compilePlanInput({
-    id: mogentsPlan.id || 'mogents_turn_flow',
-    version: 2,
-    fixture: mogentsPlan.fixture || 'desk_stream',
-    flow: mogentsPlan.flow !== false,
-    overlap: typeof mogentsPlan.overlap === 'number' ? mogentsPlan.overlap : 0.22,
-    steps: normalizedSteps,
-  });
+  return attachModulatedMeta(
+    compilePlanInput({
+      id: mogentsPlan.id || 'mogents_turn_flow',
+      version: 2,
+      fixture: mogentsPlan.fixture || 'desk_stream',
+      flow: mogentsPlan.flow !== false,
+      overlap: typeof mogentsPlan.overlap === 'number' ? mogentsPlan.overlap : 0.22,
+      dynamics: mogentsPlan.dynamics ? { ...mogentsPlan.dynamics } : undefined,
+      steps: normalizedSteps,
+    }),
+    mogentsPlan,
+  );
 }
 
 export function createMogentsBridge(sceneCtrl, opts = {}) {
@@ -175,7 +200,19 @@ export function createMogentsBridge(sceneCtrl, opts = {}) {
   const pendingQueue = [];
   const activeRestores = new Map();
   const history = [];
+  const suppressedIdleGroups = new Set();
+  const executedActionCounts = new Map();
+  const recentClips = [];
   let penFreezeActive = false;
+  let lastInterrupted = null;
+  let currentActivityStart = 0;
+  let trackedClipName = 'write';
+
+  function recordExecutedClip(name) {
+    if (!name) return;
+    recentClips.push(name);
+    if (recentClips.length > 6) recentClips.shift();
+  }
 
   function scheduleRestore(key, durationSec, restoreFn) {
     activeRestores.set(key, {
@@ -319,8 +356,46 @@ export function createMogentsBridge(sceneCtrl, opts = {}) {
     const v2Plan = turnPayload.motions_v2_plan || core.motions_v2_plan || null;
     const effectors = turnPayload.scheduled_effectors || core.scheduled_effectors || [];
 
+    // Capture preempted in-flight motion before overriding it so proprioception reflects real mid-action interruption!
+    const curRun = sceneCtrl.executor?.currentRun;
+    if (curRun && !curRun.settled && curRun.tick > 1) {
+      const activeSkills = [...(curRun.activeSkills || [])]
+        .map((sk) => sk.skill?.id || sk.spec?.id)
+        .filter(Boolean);
+      lastInterrupted = {
+        clip: activeSkills[0] || curRun.planId,
+        planId: curRun.planId,
+        simTimeSec: Number(curRun.simTime.toFixed(2)),
+        reason: v2Plan?.trigger_signal?.signal || 'preempted_by_player',
+      };
+    } else {
+      const bodyInst = sceneCtrl.perf?.layers?.body;
+      if (bodyInst && bodyInst.name && bodyInst.name !== 'write' && bodyInst.dur > 0 && bodyInst.t < bodyInst.dur * 0.92) {
+        lastInterrupted = {
+          clip: bodyInst.name,
+          planId: bodyInst.name,
+          progressU: Number((bodyInst.t / bodyInst.dur).toFixed(2)),
+          reason: v2Plan?.trigger_signal?.signal || 'preempted_by_player',
+        };
+      }
+    }
+
+    if (Array.isArray(v2Plan?.exclude_idle_groups)) {
+      for (const g of v2Plan.exclude_idle_groups) {
+        if (typeof g === 'string' && g) suppressedIdleGroups.add(g);
+      }
+      sceneCtrl.setExcludedIdleGroups?.([...suppressedIdleGroups]);
+    }
+
+    if (v2Plan?.dynamics && sceneCtrl.world?.setDynamics) {
+      sceneCtrl.world.setDynamics(v2Plan.dynamics);
+    }
+
     if (v2Plan?.eye_state) {
-      const detachedSmile = v2Plan.eye_state === 'anomaly' && /smile|amused/.test(v2Plan.face?.preset || '');
+      const detachedSmile = Boolean(
+        v2Plan.twisted_perfunctory ||
+        (v2Plan.eye_state === 'anomaly' && /smile|amused/.test(v2Plan.face?.preset || '')),
+      );
       sceneCtrl.setEyeState?.({
         mode: v2Plan.eye_state,
         intensity: Math.max(0.35, Math.min(1.0, Number(v2Plan.face?.weight ?? 0.72) + 0.3)),
@@ -341,9 +416,15 @@ export function createMogentsBridge(sceneCtrl, opts = {}) {
         planHandle = sceneCtrl.executor.startPlan(compiled, {
           smoothEntry: true,
           seed: runOpts.seed ?? 42,
+          variant: v2Plan.twisted_perfunctory ? 'anomaly' : 'normal',
         });
         if (planHandle.validation.valid) {
           sceneCtrl.setOrchestrationLoopActive?.(true);
+          const codeKey = v2Plan.requested_action?.code || v2Plan.requested_action?.id || compiled.id;
+          if (codeKey) {
+            executedActionCounts.set(codeKey, (executedActionCounts.get(codeKey) || 0) + 1);
+            recordExecutedClip(codeKey);
+          }
         }
       }
     }
@@ -365,6 +446,16 @@ export function createMogentsBridge(sceneCtrl, opts = {}) {
     if (!Number.isFinite(dt) || dt <= 0) return;
     simClock += dt;
 
+    const liveClip =
+      sceneCtrl.executor?.currentRun && !sceneCtrl.executor.currentRun.settled
+        ? sceneCtrl.executor.currentRun.planId
+        : (sceneCtrl.perf?.layers?.body?.name || 'write');
+    if (liveClip !== trackedClipName) {
+      trackedClipName = liveClip;
+      currentActivityStart = simClock;
+      recordExecutedClip(liveClip);
+    }
+
     for (let i = pendingQueue.length - 1; i >= 0; i--) {
       if (simClock + 1e-6 >= pendingQueue[i].dueAt) {
         const due = pendingQueue.splice(i, 1)[0];
@@ -380,9 +471,57 @@ export function createMogentsBridge(sceneCtrl, opts = {}) {
     }
   }
 
+  function captureProprioception() {
+    const world = sceneCtrl.world;
+    const perf = sceneCtrl.perf;
+    const curRun = sceneCtrl.executor?.currentRun;
+    const roomOmens = sceneCtrl.getRoomOmenState?.() || null;
+    const eyeSnap = world?.eyeController?.snapshot?.() || sceneCtrl.getEyeState?.() || null;
+
+    const activeClip =
+      curRun && !curRun.settled
+        ? curRun.planId
+        : (perf?.layers?.body?.name || 'write');
+    const posture = world?.actor?.posture || 'seated';
+    const penInHand = Boolean(
+      world?.isHolding?.('R', 'pen_01') ||
+      world?.isHolding?.('L', 'pen_01') ||
+      perf?.penInHand,
+    );
+    const eyeMode = eyeSnap?.mode || 'daily';
+    const handWriting = activeClip === 'write' || activeClip === 'write_think' || activeClip === 'neck_snap_hand_keeps_writing';
+    const handWritingWhileLooking = Boolean(
+      activeClip === 'neck_snap_hand_keeps_writing' ||
+      (handWriting && (eyeMode === 'gaze' || eyeMode === 'anomaly')),
+    );
+
+    return {
+      posture,
+      active_clip: activeClip,
+      activity_loop_sec: Number(Math.max(0, simClock - currentActivityStart).toFixed(2)),
+      recent_idle_clips: [...recentClips],
+      pen_in_hand: penInHand,
+      notebook_line: perf?.writer?.line ?? 0,
+      page_full: Boolean(perf?.writer?.pageFull),
+      cocoa_cold: Boolean(roomOmens && roomOmens.cocoaSteamActive === false) || simClock >= 360,
+      interrupted_clip: lastInterrupted ? lastInterrupted.clip : null,
+      interrupted_at_u: lastInterrupted?.progressU ?? null,
+      hand_writing_while_looking: handWritingWhileLooking,
+      smile_eye_detached: Boolean(eyeSnap?.detachedSmile),
+      twisted_perfunctory_active: Boolean(curRun && !curRun.settled && curRun.twistedPerfunctory),
+      eye_lag_ms: eyeSnap?.eyeLagS ? Math.round(eyeSnap.eyeLagS * 1000) : 0,
+      suppressed_idle_groups: [...suppressedIdleGroups],
+      performed_actions_count: Object.fromEntries(executedActionCounts.entries()),
+    };
+  }
+
   function resetOmens() {
     pendingQueue.length = 0;
     activeRestores.clear();
+    suppressedIdleGroups.clear();
+    executedActionCounts.clear();
+    recentClips.length = 0;
+    lastInterrupted = null;
     penFreezeActive = false;
     if (sceneCtrl.rig) sceneCtrl.rig.frozen = false;
     sceneCtrl.setLampOmen?.('normal');
@@ -393,6 +532,7 @@ export function createMogentsBridge(sceneCtrl, opts = {}) {
     sceneCtrl.setBlackout?.(false);
     sceneCtrl.setHorrorMode?.('none', { intensity: 0.85, blackout: false });
     sceneCtrl.setEyeState?.({ mode: 'daily', intensity: 0.75, detachedSmile: false });
+    sceneCtrl.world?.setDynamics?.({ speed: 1.0, intensity: 1.0, elbowBias: 'natural', elbowSwivelDeg: 0 });
     clearRestore('lamp');
     sceneCtrl.render?.();
     return snapshot();
@@ -410,6 +550,7 @@ export function createMogentsBridge(sceneCtrl, opts = {}) {
       })),
       recentHistory: [...history.slice(-8)],
       roomOmens: sceneCtrl.getRoomOmenState?.() || null,
+      proprioception: captureProprioception(),
     };
   }
 
@@ -421,6 +562,10 @@ export function createMogentsBridge(sceneCtrl, opts = {}) {
     tick,
     resetOmens,
     snapshot,
+    proprioception: captureProprioception,
+    clearInterrupted() {
+      lastInterrupted = null;
+    },
     setBrowserEffectorListener(fn) {
       onBrowserEffector = fn;
     },

@@ -826,7 +826,8 @@ export function getActionBreakdownSteps(spec) {
   ];
 }
 
-export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs = {} } = {}) {
+export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs = {}, skipLearn = false } = {}) {
+  const effectiveLearnFirst = Boolean(spec.learnFirst) && !skipLearn;
   const breakdownSteps = getActionBreakdownSteps(spec);
   const isClipBacked = spec.skillId === 'play_clip' && spec.clipName;
   const skillArgs = isClipBacked
@@ -852,7 +853,7 @@ export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs =
         leaveChair: Boolean(spec.leaveChair),
         putPenDown: Boolean(spec.putPenDown ?? true),
         stageTarget: spec.stageTarget || 'stage_center',
-        learnFirst: Boolean(spec.learnFirst),
+        learnFirst: effectiveLearnFirst,
         learnTopic: spec.learnTopic || spec.zh,
         learnStyle: spec.learnStyle || 'rhythm',
         breakdowns: spec.parallelBreakdowns,
@@ -869,7 +870,7 @@ export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs =
       skillArgs,
       stageTarget: spec.stageTarget || 'stage_center',
       stageFacing: spec.stageFacing,
-      learnFirst: Boolean(spec.learnFirst),
+      learnFirst: effectiveLearnFirst,
       learnTopic: spec.learnTopic || spec.zh,
       learnStyle: spec.learnStyle || 'rhythm',
     }));
@@ -880,7 +881,7 @@ export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs =
     skillId: spec.skillId,
     skillArgs,
     fixture: 'study_room',
-    learnFirst: Boolean(spec.learnFirst),
+    learnFirst: effectiveLearnFirst,
     learnTopic: spec.learnTopic || spec.zh,
     learnStyle: spec.learnStyle || 'rhythm',
     putPenDown: Boolean(spec.putPenDown),

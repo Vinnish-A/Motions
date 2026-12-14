@@ -171,6 +171,55 @@ def main() -> None:
         assert eff_audit["horrorAfter"] == "none" and eff_audit["curtainAfter"] == "none", eff_audit
         print("  [PASS] MB_03_all_10_embodied_effectors_and_reset: All 10 3D room & body omens actuated and restored cleanly")
 
+        # 3. Verify 60Hz Proprioception, mid-action preemption capture, skip_monitor_learn habituation, & dynamics modulation
+        prop_audit = page.evaluate(
+            """() => {
+            window.motionLab.resetMogentsOmens();
+
+            // Turn 1: First M04 request (learn_first=true -> includes watch_monitor_learn)
+            const t1 = window.motionLab.applyMogentsTurn({
+              motions_v2_plan: {
+                version: 2,
+                fixture: 'desk_stream',
+                eye_state: 'daily',
+                requested_action: { code: 'M04', id: 'm04_flower_hands', variant: 'normal' },
+              },
+            });
+            const trace1Skills = window.motionLab.trace().nodes.map((n) => n.skillId).filter(Boolean);
+            window.motionLab.step(20, { render: false });
+
+            // Preempt Turn 1 mid-way with Turn 2: Repeat M04 with skip_monitor_learn=true, dynamics={speed:1.28, intensity:0.82}, exclude_idle_groups=['drink']
+            const t2 = window.motionLab.applyMogentsTurn({
+              motions_v2_plan: {
+                version: 2,
+                fixture: 'desk_stream',
+                eye_state: 'gaze',
+                skip_monitor_learn: true,
+                exclude_idle_groups: ['drink'],
+                dynamics: { speed: 1.28, intensity: 0.82 },
+                trigger_signal: { signal: 'repeat_action_habituated' },
+                requested_action: { code: 'M04', id: 'm04_flower_hands', variant: 'normal', skip_monitor_learn: true },
+              },
+              scheduled_effectors: [{ effector_id: 'cocoa_steam_stop', layer: 'room_3d', delay_sec: 0 }],
+            });
+            const trace2Skills = window.motionLab.trace().nodes.map((n) => n.skillId).filter(Boolean);
+            window.motionLab.step(10, { render: false });
+            const prop = window.motionLab.mogentsProprioception();
+            const dyn = window.motionLab.state().observed.dynamics;
+            return { t1Valid: t1.planValid, t2Valid: t2.planValid, trace1Skills, trace2Skills, prop, dyn };
+        }"""
+        )
+        assert prop_audit["t1Valid"] is True and prop_audit["t2Valid"] is True, prop_audit
+        assert "watch_monitor_learn" in prop_audit["trace1Skills"], prop_audit["trace1Skills"]
+        assert "watch_monitor_learn" not in prop_audit["trace2Skills"], prop_audit["trace2Skills"]
+        pr = prop_audit["prop"]
+        assert pr["interrupted_clip"] is not None, pr
+        assert pr["cocoa_cold"] is True, pr
+        assert "drink" in pr["suppressed_idle_groups"], pr
+        assert pr["performed_actions_count"].get("M04") == 2, pr
+        assert abs(prop_audit["dyn"]["speed"] - 1.28) < 1e-3, prop_audit["dyn"]
+        print("  [PASS] MB_04_proprioception_and_habituation_modulation: 60Hz proprioception, mid-clip preemption, skip-learn habituation & dynamics verified")
+
         assert not errors, errors
         browser.close()
 
