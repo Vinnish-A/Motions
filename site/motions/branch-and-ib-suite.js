@@ -86,6 +86,8 @@ export function clearBranchAndIbState(
     rig._ibCameraDeltaZ = null;
     rig._ibCrawlClipMode = false;
     rig._ibHardBlackout = false;
+    if (rig._penHolderProp?.group) rig._penHolderProp.group.visible = true;
+    env?.setHorrorMode?.('normal', { lockCamera: false });
     env?.setBlackout?.(false);
     env?.setLampOmen?.('normal');
   }
@@ -1053,12 +1055,12 @@ function makeIbTableaux(rig, cfg, baseCam) {
       guard: { minChordRatio: 0.58, maxChordRatio: 0.942, minDeskClear: 0.026 },
     },
     R: {
-      raw: new V3(-0.04, deskTop + 0.12, 0.72),
-      d1: new V3(0.05, 0.08, 0.99).normalize(),
-      d2: new V3(0.10, 0.96, 0.25).normalize(),
+      raw: new V3(-0.02, deskTop + 0.14, 0.76),
+      d1: new V3(0.05, -0.26, 0.96).normalize(),
+      d2: new V3(0.12, -0.95, -0.27).normalize(),
       pole: new V3(-0.42, -0.74, -0.52),
-      grip: 'cup',
-      fingers: [0.04, 0.10, 0.15, 0.21, 0.27],
+      grip: 'splay',
+      fingers: [0.18, 0.36, 0.34, 0.42, 0.50],
       guard: { minChordRatio: 0.58, maxChordRatio: 0.955, minDeskClear: 0.030 },
     },
   });
@@ -1321,7 +1323,10 @@ export const ibBlackoutCrawlDemandPen = {
     c.rig._ibCameraDeltaZ = 0.0;
     if (c.perf) { c.perf.softUntil = 0; c.perf.penInHand = false; }
     c.P.penHeld = 0;
+    const phProp = ensurePenHolderProp(c.rig, c.cfg);
+    if (phProp?.group) phProp.group.visible = false;
     env?.setLampOmen?.('ib_crawl_rim');
+    env?.setHorrorMode?.('subtle_mismatch', { intensity: 1.0, lockCamera: false });
   },
   run(c) {
     const { P, rig, cfg, t } = c;
@@ -1375,6 +1380,12 @@ export const ibBlackoutCrawlDemandPen = {
       },
     }));
 
+    if (rig._penHolderProp?.group) rig._penHolderProp.group.visible = false;
+    const wantHM = t < 1.68 ? 'subtle_mismatch' : t < 3.16 ? 'gonjiam_possessed' : 'juon_kayako';
+    if (c.inst.params._hm !== wantHM) {
+      c.inst.params._hm = wantHM;
+      env?.setHorrorMode?.(wantHM, { intensity: 1.0, lockCamera: false });
+    }
     if (t < 0.42) {
       // Blackout Cut 1 (0.00 - 0.42s): Pitch-black cut -> rise from chair to Tableau 1
       rig._ibBlackoutCut = 1.0;
@@ -1396,7 +1407,7 @@ export const ibBlackoutCrawlDemandPen = {
       rig._ibBlackoutCut = 1.0;
       applyDarkBlackoutTransition(rig, env, cfg, P, tabs.T2, tabs.T3, t - 3.16, 0.60, { settleSec: 0.11 });
     } else {
-      // Static Tableau 3 (3.76 - 5.60s): "探出直播间窗口摊手要笔" — 100% motionless!
+      // Static Tableau 3 (3.76 - 5.60s): "探出直播间窗口伸鬼手抓笔" — 100% motionless!
       rig._ibBlackoutCut = 0.0;
       applyStaticIbTableau(rig, env, P, tabs.T3, { hl: 0.004 });
     }
@@ -1443,7 +1454,10 @@ export const ibSpotEscapeBraceFrameExit = {
     c.rig._ibBlackoutCut = 0.0;
     if (c.perf) { c.perf.softUntil = 0; c.perf.penInHand = false; }
     c.P.penHeld = 0;
+    const phProp = ensurePenHolderProp(c.rig, c.cfg);
+    if (phProp?.group) phProp.group.visible = false;
     env?.setLampOmen?.('ib_crawl_rim');
+    env?.setHorrorMode?.('juon_kayako', { intensity: 1.0, lockCamera: false });
 
     // Seed exact Tableau 3 static pose on frame 0 so standalone or chained execution starts 100% frozen!
     const baseCam = new V3(...(c.cfg.camera?.pos || [0, 1.52, 1.55]));
@@ -1467,6 +1481,12 @@ export const ibSpotEscapeBraceFrameExit = {
     rig._allowWideSeatedArm = true;
     rig._ibBlackoutProgress = 1.0;
 
+    if (rig._penHolderProp?.group) rig._penHolderProp.group.visible = false;
+    const wantD10HM = t < 2.98 ? 'juon_kayako' : 'normal';
+    if (c.inst.params._hm !== wantD10HM) {
+      c.inst.params._hm = wantD10HM;
+      env?.setHorrorMode?.(wantD10HM, { intensity: 1.0, lockCamera: false });
+    }
     applyDeadpanAnomalyEyes(rig, P, 1.0, { highlightHide: 0.68, wide: 0.20 });
 
     const baseCam = c.saved('baseCam', () => new V3(...(cfg.camera?.pos || [0, 1.52, 1.55])));
