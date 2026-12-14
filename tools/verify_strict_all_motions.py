@@ -547,10 +547,11 @@ def main():
 
                     // Track Ib strobe-blackout cuts (`_ibBlackoutCut > 0.5`) and visible static tableau zero-drift (`_ibBlackoutCut <= 0.5`) while target clip is active
                     const curBlackoutOn = Number(rig._ibBlackoutCut || 0) > 0.5;
+                    const curDynOn = Boolean(rig._ibDynamicMotion);
                     if (stillRunningTarget && curBlackoutOn && !prevBlackoutOn) {
                         ibBlackoutCutCount++;
                     }
-                    if (!stillRunningTarget || curBlackoutOn) {
+                    if (!stillRunningTarget || curBlackoutOn || curDynOn) {
                         curTableauRefL = null;
                         curTableauRefR = null;
                     } else if (stillRunningTarget && (clipName === 'ib_blackout_crawl_demand_pen' || clipName === 'ib_spot_escape_brace_frame_exit')) {
@@ -1448,7 +1449,7 @@ def main():
                     req_cues = {"ib_spot_escape", "ib_brace_frame", "ib_walk_out_edge", "ib_screen_empty"}
                     if (
                         not req_cues.issubset(set(cue_phases))
-                        or res["ibBlackoutCutCount"] != 2
+                        or res["ibBlackoutCutCount"] != 1
                         or res["maxTableauHandDriftM"] > 0.0005
                         or res["maxAngJumpRad"] > 0.16
                         or res["maxHipX"] < 1.35
@@ -1555,27 +1556,27 @@ def main():
                     return false;
                 };
 
-                // D09 at exact clip times t = 0.95s (T1), 1.85s (Blackout Cut 2), 2.65s (T2), 4.55s (T3)
+                // D09 Wave 7 tightened targets: mid-standup (0.55s), standing hold (1.22s), single-hand sill reach + beckon (2.30s), full-window demand (3.40s)
                 window.motionLab.play('ib_blackout_crawl_demand_pen', { holdBlackoutOnEnd: true });
                 const d09Targets = [
-                    [0.95, 'D09@0.9s', 'Tableau 1: Stood up desk brace'],
-                    [1.85, 'D09@1.9s', 'Blackout Cut 2 (#010205 flash)'],
-                    [2.65, 'D09@2.7s', 'Tableau 2: Sprawled low on desk'],
-                    [4.55, 'D09@4.6s', 'Tableau 3: Window lean demand'],
+                    [0.55, 'D09@0.6s', 'Stage 1a: Natural weight-forward stand-up'],
+                    [1.22, 'D09@1.2s', 'Stage 1b: Stood up desk-brace stare'],
+                    [2.30, 'D09@2.3s', 'Stage 2: Single-hand sill reach + beckon'],
+                    [3.65, 'D09@3.7s', 'Stage 3: Window breakout + 3D real-eye stare'],
                 ];
                 for (const [tSec, codeL, desc] of d09Targets) {
                     advanceClipToTime('ib_blackout_crawl_demand_pen', tSec);
                     snapAt(codeL, desc);
                 }
-                finishActiveClip();
+                finishActiveClip(480);
 
-                // Seamlessly chain D10 (`keepState: true`, `stayOffscreen: true`) at t = 0.22s, 0.60s, 1.65s, 3.35s
+                // Seamlessly chain D10 (`keepState: true`, `stayOffscreen: true`) at t = 0.14s, 0.96s (look-back!), 1.75s, 2.60s
                 window.motionLab.play('ib_spot_escape_brace_frame_exit', { keepState: true, stayOffscreen: true });
                 const d10Targets = [
-                    [0.22, 'D10@0.2s', 'Frozen T3 + eyeball snap +X'],
-                    [0.60, 'D10@0.6s', 'Blackout Cut A (#010205 flash)'],
-                    [1.65, 'D10@1.7s', 'Tableau 4: Grip right frame edge'],
-                    [3.35, 'D10@3.4s', 'Tableau 5: Empty study room'],
+                    [0.14, 'D10@0.1s', 'Frozen T3 + pure horizontal pupil snap +X'],
+                    [1.12, 'D10@1.1s', 'Stage 4a: Right frame hold + over-shoulder look-back'],
+                    [1.95, 'D10@2.0s', 'Stage 4b: Turn back + sequential finger peel walk-out'],
+                    [2.80, 'D10@2.8s', 'Stage 4c: Empty study room'],
                 ];
                 for (const [tSec, codeL, desc] of d10Targets) {
                     advanceClipToTime('ib_spot_escape_brace_frame_exit', tSec);

@@ -108,7 +108,7 @@ export const act1ReturnKnockHolderSpill = {
   hands: 'both',
   pen: 'none',
   interruptible: false,
-  dur: () => 4.4,
+  dur: (_r, opts) => (typeof opts?.duration === 'number' ? opts.duration : 4.4),
   init(c) {
     const prop = ensurePenHolderProp(c.rig, c.cfg);
     const env = c.env || c.perf?.env;
@@ -245,7 +245,7 @@ export const act1ReturnKnockHolderSpill = {
       L.pole.set(0.44, -0.68, -0.56);
       L.grip = u > 0.45 ? 'open_palm' : 'loose';
       L.hl = 0.040;
-    } else if (t < 2.72) {
+    } else if (t < Math.min(2.72, dur - 0.50)) {
       const u = ease.reach(clamp((t - 1.06) / 0.54, 0, 1));
       // Pull X inward early so hand & fingertips sweep >= 0.24m clear of HOLDER_POS (0.30, 0.49)
       const ux = ease.out(clamp((t - 1.06) / 0.34, 0, 1));
@@ -269,7 +269,8 @@ export const act1ReturnKnockHolderSpill = {
       L.hl = 0.048;
       P.lean.x += 0.09 * u;
     } else {
-      const u = quintic((t - 2.72) / (dur - 2.72));
+      const tSettle0 = Math.min(2.72, dur - 0.50);
+      const u = quintic(clamp((t - tSettle0) / Math.max(0.25, dur - tSettle0), 0, 1));
       L.pos.lerpVectors(halfReachL, endRestL, u);
       L.pos.y += 0.016 * bell(u);
       handFlat(L, L.pos, 'L');
@@ -283,15 +284,15 @@ export const act1ReturnKnockHolderSpill = {
     P.shL.x += 0.032 * flinchShoulder;
     P.shR.x += 0.032 * flinchShoulder;
 
-    const gaspEnv = c.env4(0.78, 0.96, 2.45, 3.40, ease.out, ease.io);
+    const gaspEnv = c.env4(0.78, 0.96, Math.min(2.45, dur - 0.52), Math.min(3.40, dur - 0.10), ease.out, ease.io);
     rig.setMorph('Fcl_BRW_Surprised', 0.36 * gaspEnv);
     rig.setMorph('Fcl_MTH_Small', 0.28 * gaspEnv);
     P.expr.surprised = Math.max(P.expr.surprised, 0.15 * gaspEnv);
 
     const heroMeshPos = prop.pens[0].mesh.position;
     const edgeLookPt = new V3(0.14, deskTop - 0.06, frontEdge + 0.06);
-    const eyeTrack = c.env4(0.79, 0.92, 3.70, dur, ease.out, ease.io);
-    const headTrack = c.env4(0.89, 1.14, 3.60, dur, ease.io, ease.io);
+    const eyeTrack = c.env4(0.79, 0.92, Math.min(3.70, dur - 0.32), dur, ease.out, ease.io);
+    const headTrack = c.env4(0.89, 1.14, Math.min(3.60, dur - 0.38), dur, ease.io, ease.io);
     const watchPt = t < 2.08 ? heroMeshPos : edgeLookPt;
     P.gaze.lerp(watchPt, eyeTrack);
     P.headFollow = mix(0.68, 0.82, headTrack);
@@ -478,6 +479,7 @@ export function drivePenHolderTidyOrPickup({
   dur,
   wasInitiallyTipped,
   hadHeroInHand,
+  leaveHeroOffscreen = false,
   emitCue,
   stateMem,
 }) {
@@ -602,8 +604,10 @@ export function drivePenHolderTidyOrPickup({
   // Subtle natural torso sway following right-hand reach vs cup release (never stiff, never strained!)
   let torsoSwayYaw = 0;
   let torsoDipPitch = 0;
-  if (u >= 0.275 && u < 0.865) {
-    const seg = (u - 0.275) / 0.590;
+  const fourStartU = leaveHeroOffscreen ? 0.145 : 0.275;
+  const fourSpanU = 0.865 - fourStartU;
+  if (u >= fourStartU && u < 0.865) {
+    const seg = (u - fourStartU) / fourSpanU;
     const slotOff = Math.min(3, Math.floor(seg * 4));
     const locU = clamp((seg * 4) - slotOff, 0, 1);
     const scPen = stateMem.initialScattered[1 + slotOff];
@@ -632,13 +636,13 @@ export function drivePenHolderTidyOrPickup({
   if (u < 0.135) {
     const hu = u / 0.135;
     let curTilt = restTilt;
-    let curSlide = 0.012;
+    let curSlide = 0.014;
     let offX = 0;
     let offZ = 0;
     if (hu >= 0.34) {
       const upK = quintic(clamp((hu - 0.34) / 0.62, 0, 1));
       curTilt = mix(restTilt, 0, upK);
-      curSlide = mix(0.012, 0, upK);
+      curSlide = mix(0.014, 0, upK);
       offX = workOffX * upK;
       offZ = workOffZ * upK;
     }
@@ -657,7 +661,7 @@ export function drivePenHolderTidyOrPickup({
         p.mesh.position.set(sc.x, sc.y, sc.z);
         p.mesh.quaternion.copy(prop.flatQuatForYaw(sc.yaw, 0));
         p.mesh.updateMatrixWorld(true);
-        p.mesh.visible = !(i === 0 && !hadHeroInHand && prop.heroOffscreen);
+        p.mesh.visible = !(i === 0 && (leaveHeroOffscreen || (!hadHeroInHand && prop.heroOffscreen)));
       }
     }
 
@@ -702,34 +706,46 @@ export function drivePenHolderTidyOrPickup({
     P.L.pole.set(0.44, -0.72, -0.54);
     P.L.hl = 0.055;
     P.L.fingers = null;
-  } else if (u < 0.945) {
-    // All 5 pens are inside! Left fingertips lightly slide the filled cup back from WORK_HOLDER_POS -> HOLDER_POS
-    const slideK = quintic((u - 0.865) / 0.080);
-    const curOffX = mix(workOffX, 0, slideK);
-    const curOffZ = mix(workOffZ, 0, slideK);
+  } else if (u < 0.935) {
+    // Slide cup back from WORK_HOLDER_POS -> HOLDER_POS with forward torso lean so left elbow stays softly bent (never straight!)
+    const endOffX = leaveHeroOffscreen ? -0.035 : 0;
+    const endOffZ = leaveHeroOffscreen ? -0.105 : 0;
+    const slideK = quintic((u - 0.865) / 0.070);
+    const curOffX = mix(workOffX, endOffX, slideK);
+    const curOffZ = mix(workOffZ, endOffZ, slideK);
     prop.placeHolderUpright(curOffX, curOffZ);
 
     const pushWallPt = new V3(
-      HOLDER_POS.x + curOffX - 0.008,
-      deskTop + 0.044,
-      HOLDER_POS.z + curOffZ - HOLDER_R - 0.014,
+      HOLDER_POS.x + curOffX - 0.014,
+      deskTop + 0.042,
+      HOLDER_POS.z + curOffZ - HOLDER_R - 0.022,
     );
-    const touchEnv = u < 0.885
-      ? quintic((u - 0.865) / 0.020)
-      : u > 0.930
-        ? 1 - quintic((u - 0.930) / 0.015)
+    const touchEnv = u < 0.882
+      ? quintic((u - 0.865) / 0.017)
+      : u > 0.920
+        ? 1 - quintic((u - 0.920) / 0.015)
         : 1;
     const pL = leftRelaxedRest.clone().lerp(pushWallPt, touchEnv);
     handFlat(P.L, pL, 'L');
     P.L.grip = 'open_palm';
-    P.L.hl = 0.040;
-    P.lean.x += 0.05 * touchEnv;
+    P.L.hl = 0.038;
+    // Accompany left-hand push with natural forward-left shoulder/torso shift so left elbow stays bent ~112°!
+    P.hip.z += 0.055 * touchEnv;
+    P.hip.x += 0.035 * touchEnv;
+    P.lean.x += 0.11 * touchEnv;
+    P.lean.y -= 0.12 * touchEnv;
   } else {
-    prop.placeHolderUpright(0, 0);
+    prop.placeHolderUpright(leaveHeroOffscreen ? -0.035 : 0, leaveHeroOffscreen ? -0.105 : 0);
   }
 
   // Keep already-inserted pens seated inside the upright holder (tracks cup position seamlessly as cup slides back!)
-  for (let i = 0; i < 5; i++) {
+  if (leaveHeroOffscreen) {
+    prop.pens[0].mesh.visible = false;
+    prop.pens[0].inHolder = false;
+    prop.pens[0].offscreen = true;
+    prop.heroOffscreen = true;
+  }
+  for (let i = leaveHeroOffscreen ? 1 : 0; i < 5; i++) {
     if (stateMem[`inserted_${i}`] && u >= 0.135) {
       prop.placePenInSlot(i, 0);
     }
@@ -841,18 +857,24 @@ export function drivePenHolderTidyOrPickup({
         penObj.mesh.updateMatrixWorld(true);
         penObj.inHolder = dropFrac >= 0.98;
       }
-      P.gaze.copy(cupGazePt);
-      P.headFollow = 0.75;
+      P.gaze.set(0.11, deskTop + 0.055, 0.32);
+      P.hl.gazeHead = 0.24;
+      P.headFollow = 0.68;
     } else {
       const curDeskPos = new V3(sc0.x, sc0.y, sc0.z);
       const penAxis = new V3(Math.sin(sc0.yaw), 0, Math.cos(sc0.yaw)).normalize();
       const barrelGripPt = curDeskPos.clone().addScaledVector(penAxis, GRIP_UP_OFFSET).add(new V3(0, 0.004, 0));
       const pinchAtSu = 0.32;
 
-      const gazeBlend = quintic(clamp((su - 0.22) / 0.28, 0, 1));
-      P.gaze.lerpVectors(curDeskPos, cupGazePt, gazeBlend);
-      P.headFollow = mix(0.64, 0.76, ease.sine(clamp(su * 2.0, 0, 1)));
-      P.head.z += 0.035 * (1 - gazeBlend);
+      // Calm, steady workspace gaze: anchor between notebook & cup and shift only ~20% so eyes/head don't swing wildly on every pen!
+      const gazeBlend = quintic(clamp((su - 0.18) / 0.42, 0, 1));
+      const calmAnchor = new V3(0.085, deskTop + 0.046, 0.315);
+      const softFrom = calmAnchor.clone().lerp(curDeskPos, 0.20);
+      const softTo = calmAnchor.clone().lerp(cupGazePt, 0.22);
+      P.gaze.lerpVectors(softFrom, softTo, gazeBlend);
+      P.hl.gazeHead = 0.24;
+      P.headFollow = 0.68;
+      P.head.z += 0.010 * (1 - gazeBlend);
 
       if (su < pinchAtSu) {
         // Low swooping reach down to scattered pen's upper-third barrel
@@ -976,31 +998,43 @@ export function drivePenHolderTidyOrPickup({
     if (hadHeroInHand) {
       prop.setPenHeldByHand(0, waitPt, new V3(0.75, -0.45, 0.48).normalize(), GRIP_UP_OFFSET);
     }
-  } else if (u < 0.275) {
+  } else if (!leaveHeroOffscreen && u < 0.275) {
     const su0 = (u - 0.135) / 0.140;
     driveAngledGravityDrop(0, su0, 0.140 * dur, { fromInHand: hadHeroInHand || prop.heroOffscreen });
   } else if (u < 0.865) {
-    if (!stateMem.inserted_0) {
+    if (!leaveHeroOffscreen && !stateMem.inserted_0) {
       stateMem.inserted_0 = true;
       prop.placePenInSlot(0, 0);
       stateMem.lastRightTarget = new V3(0.08, deskTop + 0.15, 0.25);
       emitCue?.('pen_inserted_0', { phase: 'pen_inserted', index: 0 });
     }
-    const seg = (u - 0.275) / 0.590;
-    const slotOffset = Math.min(3, Math.floor(seg * 4));
-    const penIdx = 1 + slotOffset;
-    for (let done = 1; done < penIdx; done++) {
-      if (!stateMem[`inserted_${done}`]) {
-        stateMem[`inserted_${done}`] = true;
-        prop.placePenInSlot(done, 0);
-        emitCue?.(`pen_inserted_${done}`, { phase: 'pen_inserted', index: done });
+    if (leaveHeroOffscreen && u < 0.145) {
+      const waitPt = new V3(-0.06, deskTop + 0.040, 0.28);
+      P.R.pos.copy(waitPt);
+      P.R.eff = 'volumeGrip';
+      P.R.a1 = 'f'; P.R.d1.set(0.32, -0.14, 0.93).normalize();
+      P.R.a2 = 'p'; P.R.d2.set(0.42, -0.82, -0.38).normalize();
+      P.R.pole.set(-0.44, -0.72, -0.53);
+      P.R.grip = 'relaxed';
+      P.R.hl = 0.045;
+      stateMem.lastRightTarget = waitPt.clone();
+    } else {
+      const seg = (u - fourStartU) / fourSpanU;
+      const slotOffset = Math.min(3, Math.floor(seg * 4));
+      const penIdx = 1 + slotOffset;
+      for (let done = 1; done < penIdx; done++) {
+        if (!stateMem[`inserted_${done}`]) {
+          stateMem[`inserted_${done}`] = true;
+          prop.placePenInSlot(done, 0);
+          emitCue?.(`pen_inserted_${done}`, { phase: 'pen_inserted', index: done });
+        }
       }
+      const localSu = clamp((seg * 4) - slotOffset, 0, 1);
+      driveAngledGravityDrop(penIdx, localSu, (fourSpanU / 4) * dur, { fromInHand: false });
     }
-    const localSu = clamp((seg * 4) - slotOffset, 0, 1);
-    driveAngledGravityDrop(penIdx, localSu, (0.590 / 4) * dur, { fromInHand: false });
   } else {
-    // Ensure all 5 pens committed inside upright holder
-    for (let i = 0; i < 5; i++) {
+    // Commit tidied pens inside upright holder (4 pens if leaveHeroOffscreen, else all 5)
+    for (let i = leaveHeroOffscreen ? 1 : 0; i < 5; i++) {
       if (!stateMem[`inserted_${i}`]) {
         stateMem[`inserted_${i}`] = true;
         prop.placePenInSlot(i, 0);
@@ -1008,32 +1042,45 @@ export function drivePenHolderTidyOrPickup({
       }
     }
     prop.state = 'upright';
-    prop.heroOffscreen = false;
+    if (leaveHeroOffscreen) {
+      prop.pens[0].mesh.visible = false;
+      prop.pens[0].inHolder = false;
+      prop.pens[0].offscreen = true;
+      prop.heroOffscreen = true;
+    } else {
+      prop.heroOffscreen = false;
+    }
     prop.heroCaughtInHand = false;
 
-    // Right hand smoothly glides back to relaxed notebook writing margin while left hand slides cup back (`0.865..0.945`)
-    // and both hands finish with a soft page settle (`0.945..1.000`)!
+    // Draw BOTH hands back to near-body relaxed notebook rest (`z = 0.285m`, elbows softly bent ~98°!) and sit upright (`lean.x -> 0.11`)!
     const retU = clamp((u - 0.865) / 0.135, 0, 1);
-    const fromEndR = stateMem.lastRightTarget || new V3(0.11, deskTop + 0.15, 0.32);
-    const nbRestR = new V3(nb.x - 0.075, nb.top + 0.018, nb.z + 0.02);
-    const pR = fromEndR.clone().lerp(nbRestR, quintic(clamp(retU * 1.35, 0, 1)));
+    const settleBackK = u >= 0.935 ? quintic((u - 0.935) / 0.065) : 0;
+    const fromEndR = stateMem.lastRightTarget || new V3(0.11, deskTop + 0.15, 0.30);
+    const nearRestR = new V3(-0.105, nb.top + 0.018, 0.285);
+    const nearRestL = new V3(0.115, nb.top + 0.018, 0.285);
+    const pR = fromEndR.clone().lerp(nearRestR, quintic(clamp(retU * 1.30, 0, 1)));
     handFlat(P.R, pR, 'R');
+    P.R.pole.set(-0.42, -0.78, -0.45);
     P.R.grip = 'relaxed';
-    P.R.hl = 0.052;
+    P.R.hl = 0.048;
 
-    if (u >= 0.945) {
-      const su = (u - 0.945) / 0.055;
-      const nbRestL = new V3(nb.x + 0.085, nb.top + 0.018, nb.z + 0.02);
-      const slideEndL = new V3(HOLDER_POS.x - 0.008, deskTop + 0.044, HOLDER_POS.z - HOLDER_R - 0.014);
-      handFlat(P.L, slideEndL.lerp(nbRestL, quintic(su)), 'L');
+    if (u >= 0.935) {
+      const eOffX = leaveHeroOffscreen ? -0.035 : 0, eOffZ = leaveHeroOffscreen ? -0.105 : 0;
+      const slideEndL = new V3(HOLDER_POS.x + eOffX - 0.014, deskTop + 0.042, HOLDER_POS.z + eOffZ - HOLDER_R - 0.022);
+      const pL = slideEndL.lerp(nearRestL, settleBackK);
+      pL.y += 0.016 * bell(settleBackK);
+      handFlat(P.L, pL, 'L');
+      P.L.pole.set(0.42, -0.78, -0.45);
       P.L.grip = 'relaxed';
-      P.L.hl = 0.052;
+      P.L.hl = 0.042;
+      P.lean.set(mix(0.16, 0.11, settleBackK), 0, 0);
+      P.hip.set(0, 0, 0);
     }
 
     P.gaze.set(
-      mix(HOLDER_POS.x, nb.x, quintic(retU)),
+      mix(HOLDER_POS.x, 0.0, quintic(retU)),
       mix(deskTop + 0.06, nb.top, quintic(retU)),
-      mix(HOLDER_POS.z, nb.z, quintic(retU)),
+      mix(HOLDER_POS.z, 0.34, quintic(retU)),
     );
     P.headFollow = 0.74;
     P.expr.relaxed = Math.max(P.expr.relaxed, 0.24 * bell(retU));
@@ -1052,16 +1099,22 @@ export const uprightHolderPickOneByOne = {
   hands: 'both',
   pen: 'none',
   interruptible: false,
-  dur: () => 6.8,
+  dur: (_r, opts) => (typeof opts?.duration === 'number' ? opts.duration : 6.84),
   init(c) {
     clearCustomMorphs(c.rig, SUITE_MORPHS);
     const prop = ensurePenHolderProp(c.rig, c.cfg);
+    const leaveHeroOff = Boolean(c.opts?.leaveHeroOffscreen);
     if (prop.state === 'upright' && !c.opts?.keepUpright) {
-      prop.commitTippedScattered({ spillHeroOffscreen: false });
-      prop.heroCaughtInHand = true;
+      prop.commitTippedScattered({ spillHeroOffscreen: leaveHeroOff });
+      prop.heroCaughtInHand = !leaveHeroOff;
+    }
+    if (leaveHeroOff) {
+      prop.heroCaughtInHand = false;
+      prop.heroOffscreen = true;
     }
     c.inst.params._wasTipped = prop.state === 'tipped_scattered';
     c.inst.params._hadHeroInHand = Boolean(prop.heroCaughtInHand);
+    c.inst.params._leaveHeroOffscreen = leaveHeroOff;
     c.inst.params._pickupMem = {};
   },
   run(c) {
@@ -1078,6 +1131,7 @@ export const uprightHolderPickOneByOne = {
       dur: c.dur,
       wasInitiallyTipped: Boolean(c.inst.params._wasTipped),
       hadHeroInHand: Boolean(c.inst.params._hadHeroInHand),
+      leaveHeroOffscreen: Boolean(c.inst.params._leaveHeroOffscreen),
       stateMem: c.inst.params._pickupMem,
       emitCue(key, payload) {
         const k = `cue_${key}`;
@@ -1092,7 +1146,15 @@ export const uprightHolderPickOneByOne = {
     clearCustomMorphs(c.rig, SUITE_MORPHS);
     const prop = c.rig._sharedPenHolderProp;
     if (prop && (c.completed || c.t > c.dur * 0.78)) {
-      prop.resetUpright();
+      if (c.inst.params._leaveHeroOffscreen) {
+        prop.resetUpright(-0.035, -0.105);
+        prop.pens[0].mesh.visible = false;
+        prop.pens[0].inHolder = false;
+        prop.pens[0].offscreen = true;
+        prop.heroOffscreen = true;
+      } else {
+        prop.resetUpright(0, 0);
+      }
     }
     c.perf.penInHand = true;
   },
@@ -1179,6 +1241,7 @@ export const uncaughtPenFadeToBlackout = {
     });
   },
   end(c) {
+    c.rig._allowCupSupination = false;
     clearCustomMorphs(c.rig, SUITE_MORPHS);
     const prop = c.rig._sharedPenHolderProp;
     if (prop) prop.resetUpright();
@@ -1410,6 +1473,7 @@ export const reconnectColdSnatchInsert = {
     c.emit(1.98, 'motionCue', { phase: 'pen_inserted', index: 0 });
   },
   end(c) {
+    c.rig._allowCupSupination = false;
     clearCustomMorphs(c.rig, SUITE_MORPHS);
     const prop = c.rig._sharedPenHolderProp;
     if (prop) prop.resetUpright();
@@ -1544,9 +1608,552 @@ export const provokeFakeDropPenRefuse = {
     c.emit(3.75, 'motionCue', { phase: 'pen_inserted', index: 0 });
   },
   end(c) {
+    c.rig._allowCupSupination = false;
     clearCustomMorphs(c.rig, SUITE_MORPHS);
     const prop = c.rig._sharedPenHolderProp;
     if (prop) prop.resetUpright();
+  },
+};
+
+// -----------------------------------------------------------------------------
+// Helper: Soft bent-elbow (~96° interior angle) WIDE, FLAT-SPREAD upturned palms (`手掌摊得开一点，不像捧水那么深`)
+// so a 14cm horizontal falling pen lands steadily across both flat-open palms!
+// -----------------------------------------------------------------------------
+function setBentElbowOpenPalms(h, side, pos, openWeight = 1.0) {
+  const sgn = side === 'L' ? 1 : -1;
+  h.pos.copy(pos);
+  h.eff = 'palm';
+  h.a1 = 'f';
+  // Natural ~25° inward-forward oblique finger angle avoids camera foreshortening while forming a wide horizontal tray
+  h.d1.set(-0.42 * sgn, 0.16, 0.893).normalize();
+  h.a2 = 'p';
+  // True open flat upward-facing palm normal (+0.91 Y, +0.41 Z toward viewer, +0.02*sgn flat outer thumb roll)
+  h.d2.set(0.02 * sgn, 0.91, 0.41).normalize();
+  // Softly tucked elbow pole beside waist/ribs enables clean 76° supination with zero forearm crease & ~96° bent elbows
+  h.pole.set(0.15 * sgn, -0.92, -0.35);
+  if (openWeight > 0.35) {
+    h.grip = 'flat';
+    h.grip2 = 'splay';
+    h.gmix = 0.50;
+    h.fingers = [-0.18 * openWeight, -0.05 * openWeight, -0.05 * openWeight, -0.06 * openWeight, -0.08 * openWeight];
+  } else {
+    h.grip = 'relaxed';
+    h.grip2 = null;
+    h.gmix = 0;
+    h.fingers = null;
+  }
+}
+
+// Cute, subtle coquettish/pleading "撒娇" expression when looking at the player asking for the dropped pen
+function applySajiaoAskingFace(rig, P, w, swayT = 0) {
+  P.lid = 0.010;
+  if (w > 0.75) P.blink = false;
+  // Soft pleading puppy-brows + sweet upturned smile + cute ~3.8° head tilt & gentle micro-sway
+  rig.setMorph('Fcl_BRW_Sorrow', 0.25 * w);
+  rig.setMorph('Fcl_BRW_Surprised', 0.05 * w);
+  rig.setMorph('Fcl_EYE_Joy', 0.12 * w);
+  rig.setMorph('Fcl_MTH_Small', 0.10 * w * (1 - 0.45 * w));
+  P.expr.happy = Math.max(P.expr.happy, 0.23 * w);
+  const gentleSway = Math.sin(swayT * 3.6) * 0.020 * w;
+  P.head.x += 0.024 * w; // subtle chin-tuck looking softly up through lashes straight at you
+  P.head.z += (0.068 + gentleSway * 0.55) * w;
+  P.lean.z += gentleSway * 0.65;
+  P.shL.x += 0.015 * w * (0.5 + 0.5 * Math.sin(swayT * 3.6));
+}
+
+// -----------------------------------------------------------------------------
+// A09: `after_tidy_notice_missing_and_receive` (`dur = 9.8s`, 100% `front` livestream view!)
+//   1. `0.00–0.58s` (Clean Seated Reset): Sits back upright (`lean.x = 0.11`) with soft bent elbows (`z = 0.285m`).
+//   2. `0.58–1.68s` (Glance at 4-Pen Cup & Mild Surprise): Glances at pen holder, realizes 1 pen is missing ("小吃一惊").
+//   3. `1.68–3.05s` (Search Desktop First -> Spot Under Desk Edge): Scans notebook/desk left-to-right (`1.68–2.40s`),
+//      then peers over front desk edge spotting the yellow pen down below (`2.40–3.05s`).
+//   4. `3.05–4.12s` (FIRST Look Up at Player With Cute "撒娇" Expression — Hands STILL Resting on Desk!):
+//      "他发现笔丢的时候，肯定是先看向玩家，然后表情稍微有点像撒娇那样，然后再把手伸出来"
+//   5. `4.12–5.55s` (THEN Extend Wide, Flat-Spread Open Palms With Bent Elbows While Holding 撒娇 Gaze on Player):
+//      "要把手摊得开一点，手掌摊得开一点"
+//   6. `5.55–7.48s` (Mouse Drags Pen Above Head -> Restrained Gentle Upward Glance -> Release & 9.81 m/s² Gravity Drop):
+//      "当笔在他头上时候，他也不应该向上看幅度这么大" (head lifts only ~4°, eyes glance softly upward!)
+//   7. `7.48–9.80s` (Steady Open-Palm Cushion Catch -> Warm Thank-You Nod -> Bent-Elbow 46° Insert -> Seated Reset).
+// -----------------------------------------------------------------------------
+export const afterTidyNoticeMissingAndReceive = {
+  name: 'after_tidy_notice_missing_and_receive',
+  zh: '先屈肘坐正复位，瞥见少笔小吃一惊并先扫桌面再看到桌底的笔，先抬眼看着玩家露出微微撒娇求助表情再伸出宽平摊开的双掌，克制轻抬视线追随头顶落下的笔稳稳接住并屈肘放回笔筒',
+  group: 'story',
+  layer: 'body',
+  hands: 'both',
+  pen: 'none',
+  interruptible: false,
+  dur: (_r, opts) => (typeof opts?.duration === 'number' ? opts.duration : 9.84),
+  init(c) {
+    clearCustomMorphs(c.rig, SUITE_MORPHS);
+    const prop = ensurePenHolderProp(c.rig, c.cfg);
+    prop.resetUpright(-0.035, -0.105);
+    prop.pens[0].mesh.visible = false;
+    prop.pens[0].inHolder = false;
+    prop.pens[0].offscreen = true;
+    prop.heroOffscreen = true;
+    c.inst.params._mem = {};
+  },
+  run(c) {
+    const { P, rig, cfg, t } = c;
+    const deskTop = cfg.desk.top;
+    const nb = cfg.notebook;
+    const prop = ensurePenHolderProp(rig, cfg);
+    const hero = prop.pens[0];
+    const mem = c.inst.params._mem;
+
+    c.perf.writeActive = false;
+    c.perf.writePause = true;
+    P.penHeld = 0;
+    P.L.fingers = null;
+    P.R.fingers = null;
+    rig._allowCupSupination = true;
+
+    const cupHomeOffX = -0.035, cupHomeOffZ = -0.105;
+    const cupHomeX = HOLDER_POS.x + cupHomeOffX, cupHomeZ = HOLDER_POS.z + cupHomeOffZ;
+    prop.placeHolderUpright(cupHomeOffX, cupHomeOffZ);
+    for (let i = 1; i <= 4; i++) prop.placePenInSlot(i, 0);
+
+    const nearRestL = new V3(0.115, nb.top + 0.018, nb.z - 0.135);
+    const nearRestR = new V3(-0.105, nb.top + 0.018, nb.z - 0.135);
+    // Wide (`±0.070m` = 14.0cm span) flat-open palm tray with softly bent elbows (`z = 0.312m`)!
+    const cupZ = 0.312;
+    const cupL = new V3(0.070, deskTop + 0.106, cupZ);
+    const cupR = new V3(-0.070, deskTop + 0.104, cupZ - 0.002);
+
+    const camPt = c.look('camera');
+    const holderLookPt = new V3(cupHomeX, deskTop + HOLDER_H + 0.08, cupHomeZ);
+    const searchLeftPt = new V3(-0.12, deskTop + 0.02, 0.35);
+    const searchRightPt = new V3(0.16, deskTop + 0.01, 0.48);
+    const bottomPenPt = new V3(0.16, deskTop - 0.13, cfg.desk.front + 0.14);
+    // Restrained overhead gaze point + low `headFollow = 0.28` so head lifts only ~4° while eyes glance upward!
+    const overheadGazePt = new V3(0.0, deskTop + 0.50, cupZ + 0.16);
+
+    if (t < 0.58) {
+      // 1. Clean Bent-Elbow Seated Reset
+      hero.mesh.visible = false;
+      handFlat(P.L, nearRestL, 'L');
+      handFlat(P.R, nearRestR, 'R');
+      P.L.pole.set(0.42, -0.78, -0.45);
+      P.R.pole.set(-0.42, -0.78, -0.45);
+      P.L.grip = 'relaxed';
+      P.R.grip = 'relaxed';
+      P.L.hl = 0.045;
+      P.R.hl = 0.045;
+
+      P.hip.set(0, Math.sin(t * 2.4) * 0.0015, 0);
+      P.lean.set(0.11, 0, 0);
+      P.gaze.set(0.0, nb.top + 0.02, 0.35);
+      P.headFollow = 0.72;
+      P.expr.relaxed = Math.max(P.expr.relaxed, 0.18);
+    } else if (t < 1.68) {
+      // 2. Glance at 4-Pen Cup -> Mild Surprise ("小吃一惊")
+      hero.mesh.visible = false;
+      const gt = t - 0.58;
+      const glanceK = quintic(clamp(gt / 0.30, 0, 1));
+      const surpEnv = c.env4(0.80, 0.98, 1.50, 1.68, ease.out, ease.io);
+
+      handFlat(P.L, nearRestL.clone().add(new V3(0, 0.005 * surpEnv, 0)), 'L');
+      handFlat(P.R, nearRestR.clone().add(new V3(0.006 * surpEnv, 0.008 * surpEnv, 0)), 'R');
+      P.L.pole.set(0.42, -0.78, -0.45);
+      P.R.pole.set(-0.42, -0.78, -0.45);
+      P.L.grip = 'relaxed';
+      P.R.grip = 'relaxed';
+      P.L.hl = 0.045;
+      P.R.hl = 0.045;
+
+      P.lean.set(0.11 - 0.02 * surpEnv, 0.12 * glanceK, -0.025 * glanceK);
+      P.shL.x += 0.018 * surpEnv;
+      P.shR.x += 0.020 * surpEnv;
+      P.gaze.copy(new V3(0.0, nb.top + 0.02, 0.35).lerp(holderLookPt, glanceK));
+      P.headFollow = 0.76;
+      P.head.x += -0.10 * surpEnv;
+      P.head.z += 0.045 * surpEnv;
+
+      rig.setMorph('Fcl_BRW_Surprised', 0.35 * surpEnv);
+      rig.setMorph('Fcl_MTH_Small', 0.25 * surpEnv);
+      P.expr.surprised = Math.max(P.expr.surprised, 0.15 * surpEnv);
+    } else if (t < 3.05) {
+      // 3. Search Desktop First (`1.68–2.40s`) -> Peer Over Front Edge & Spot Bottom Pen (`2.40–3.05s`)
+      hero.mesh.visible = false;
+      handFlat(P.L, nearRestL, 'L');
+      handFlat(P.R, nearRestR, 'R');
+      P.L.pole.set(0.42, -0.78, -0.45);
+      P.R.pole.set(-0.42, -0.78, -0.45);
+      P.L.grip = 'relaxed';
+      P.R.grip = 'relaxed';
+      P.L.hl = 0.050;
+      P.R.hl = 0.050;
+
+      if (t < 2.40) {
+        const su = (t - 1.68) / 0.72;
+        const scanPt = su < 0.48
+          ? holderLookPt.clone().lerp(searchLeftPt, quintic(su / 0.48))
+          : searchLeftPt.clone().lerp(searchRightPt, quintic((su - 0.48) / 0.52));
+        const panYaw = su < 0.48 ? mix(0.12, -0.08, quintic(su / 0.48)) : mix(-0.08, 0.06, quintic((su - 0.48) / 0.52));
+        P.lean.set(0.13, panYaw, 0);
+        P.gaze.copy(scanPt);
+        P.headFollow = 0.78;
+        P.head.x += -0.04;
+        rig.setMorph('Fcl_BRW_Surprised', 0.24);
+        rig.setMorph('Fcl_MTH_Small', 0.16);
+      } else {
+        const pu = quintic((t - 2.40) / 0.65);
+        const aha = c.env4(2.58, 2.74, 2.94, 3.05, ease.out, ease.io);
+        P.hip.set(0, 0, 0.022 * pu);
+        P.lean.set(mix(0.13, 0.19, pu), mix(0.06, 0.04, pu), 0);
+        P.gaze.copy(searchRightPt.clone().lerp(bottomPenPt, pu));
+        P.headFollow = 0.80;
+        P.head.x += 0.05 * pu - 0.03 * aha;
+        rig.setMorph('Fcl_BRW_Surprised', 0.22 + 0.10 * aha);
+        rig.setMorph('Fcl_MTH_Small', 0.16 + 0.06 * aha);
+      }
+    } else if (t < 4.12) {
+      // 4. FIRST Look Up at Player With Cute "撒娇" Expression — Hands STILL Resting on Desk!
+      hero.mesh.visible = false;
+      const lookPlayerK = quintic(clamp((t - 3.05) / 0.40, 0, 1));
+      const sajiaoK = quintic(clamp((t - 3.22) / 0.44, 0, 1));
+
+      handFlat(P.L, nearRestL, 'L');
+      handFlat(P.R, nearRestR, 'R');
+      P.L.pole.set(0.42, -0.78, -0.45);
+      P.R.pole.set(-0.42, -0.78, -0.45);
+      P.L.grip = 'relaxed';
+      P.R.grip = 'relaxed';
+      P.L.hl = 0.048;
+      P.R.hl = 0.048;
+
+      P.hip.set(0, 0, mix(0.022, 0.010, lookPlayerK));
+      P.lean.set(mix(0.19, 0.125, lookPlayerK), 0.04 * (1 - lookPlayerK), 0);
+      P.gaze.copy(bottomPenPt.clone().lerp(camPt, lookPlayerK));
+      P.headFollow = mix(0.80, 0.96, lookPlayerK);
+
+      rig.setMorph('Fcl_BRW_Surprised', 0.20 * (1 - sajiaoK));
+      applySajiaoAskingFace(rig, P, sajiaoK, t - 3.22);
+    } else if (t < 5.55) {
+      // 5. THEN Extend Wide, Flat-Spread Open Palms (`手掌摊得开一点`) With Bent Elbows While Holding 撒娇 Gaze on Player!
+      hero.mesh.visible = false;
+      const reachK = quintic(clamp((t - 4.12) / 0.66, 0, 1));
+      const askPulse = Math.sin(clamp((t - 4.82) / 0.60, 0, 1) * Math.PI) * 0.007;
+
+      const pL = nearRestL.clone().lerp(cupL, reachK);
+      const pR = nearRestR.clone().lerp(cupR, reachK);
+      pL.y += 0.014 * bell(reachK) + askPulse;
+      pR.y += 0.014 * bell(reachK) + askPulse;
+
+      setBentElbowOpenPalms(P.L, 'L', pL, reachK);
+      setBentElbowOpenPalms(P.R, 'R', pR, reachK);
+      P.L.hl = 0.045;
+      P.R.hl = 0.045;
+
+      P.hip.set(0, 0, 0.012);
+      P.lean.set(mix(0.125, 0.145, reachK), 0, 0);
+      P.gaze.copy(camPt);
+      P.headFollow = 0.96;
+      applySajiaoAskingFace(rig, P, 1.0, t - 3.22);
+    } else if (t < 7.48) {
+      // 6. Mouse Drags Pen Above Head (`5.55–6.65s`) -> Hover (`6.65–7.15s`) -> Release & Gravity Drop (`7.15–7.48s`)!
+      //    Restrained upward look ("当笔在他头上时候，他也不应该向上看幅度这么大"): head lifts only ~4°, eyes glance softly upward!
+      const waitFloat = Math.sin(t * 2.4) * 0.0018;
+      setBentElbowOpenPalms(P.L, 'L', cupL.clone().add(new V3(0, waitFloat, 0)), 1.0);
+      setBentElbowOpenPalms(P.R, 'R', cupR.clone().add(new V3(0, waitFloat, 0)), 1.0);
+      P.L.hl = 0.045;
+      P.R.hl = 0.045;
+
+      if (t < 7.15) {
+        hero.mesh.visible = false;
+        const dragUpK = quintic(clamp((t - 5.60) / 1.02, 0, 1));
+        if (dragUpK > 0.25) P.blink = false;
+        P.eyesWide = true;
+
+        P.hip.set(0, 0, 0.012);
+        P.lean.set(mix(0.145, 0.130, dragUpK), 0, 0);
+        P.gaze.copy(camPt.clone().lerp(overheadGazePt, dragUpK));
+        // Low headFollow (0.96 -> 0.26) + near-neutral head.x (0.024 -> 0.00) so her chin barely lifts ~4° while eyes glance up!
+        P.headFollow = mix(0.96, 0.26, dragUpK);
+        P.head.x += mix(0.024, 0.00, dragUpK);
+        P.head.z += 0.055 * (1 - 0.70 * dragUpK);
+        P.lid = 0.008;
+
+        rig.setMorph('Fcl_BRW_Sorrow', 0.22 * (1 - 0.60 * dragUpK));
+        rig.setMorph('Fcl_BRW_Surprised', 0.10 * dragUpK);
+        rig.setMorph('Fcl_EYE_Joy', 0.08);
+        P.expr.happy = Math.max(P.expr.happy, 0.18);
+      } else {
+        // 7.15–7.48s (0.33s): Real 9.81 m/s² gravity free-fall straight onto her wide flat-spread open palms!
+        const dtFall = clamp(t - 7.15, 0, 0.33);
+        const uFall = dtFall / 0.33;
+        const gravFrac = uFall * uFall;
+        const startWorld = new V3(0.0, deskTop + 0.57, cupZ);
+        const catchWorld = cupL.clone().lerp(cupR, 0.5).add(new V3(0, 0.012, 0.012));
+        const curPenPos = new V3(
+          mix(startWorld.x, catchWorld.x, uFall),
+          mix(startWorld.y, catchWorld.y, gravFrac),
+          mix(startWorld.z, catchWorld.z, uFall),
+        );
+        hero.mesh.visible = true;
+        hero.mesh.position.copy(curPenPos);
+        hero.mesh.quaternion.copy(prop.flatQuatForYaw(-Math.PI * 0.5 + 0.05, 0));
+        hero.mesh.updateMatrixWorld(true);
+
+        P.blink = false;
+        P.eyesWide = true;
+        P.hip.set(0, 0, 0.012);
+        P.lean.set(mix(0.130, 0.155, gravFrac), 0, 0);
+        P.gaze.copy(curPenPos);
+        P.headFollow = mix(0.26, 0.72, gravFrac);
+        P.expr.happy = Math.max(P.expr.happy, 0.20);
+      }
+    } else if (t < 8.08) {
+      // 7a (7.48–8.08s): Steady 1.8cm cushion catch on wide open palms (fingers gently cradle slightly 0.14->0.34) + warm thank-you nod!
+      const ct = t - 7.48;
+      const cush = 0.018 * Math.sin(Math.PI * clamp(ct / 0.32, 0, 1));
+      const secureCurl = quintic(clamp(ct / 0.24, 0, 1));
+      const pL = cupL.clone().add(new V3(0, -cush, 0));
+      const pR = cupR.clone().add(new V3(0, -cush, 0));
+      setBentElbowOpenPalms(P.L, 'L', pL, 1.0 - 0.45 * secureCurl);
+      setBentElbowOpenPalms(P.R, 'R', pR, 1.0 - 0.45 * secureCurl);
+      P.L.grip = 'flat'; P.L.grip2 = 'splay'; P.L.gmix = 0.50 * (1 - 0.55 * secureCurl);
+      P.R.grip = 'flat'; P.R.grip2 = 'splay'; P.R.gmix = 0.50 * (1 - 0.55 * secureCurl);
+      P.L.hl = 0.028;
+      P.R.hl = 0.028;
+
+      const cradle = pL.clone().lerp(pR, 0.5).add(new V3(0, 0.012, 0.012));
+      hero.mesh.visible = true;
+      hero.mesh.position.copy(cradle);
+      hero.mesh.quaternion.copy(prop.flatQuatForYaw(-Math.PI * 0.5 + 0.05, 0));
+      hero.mesh.updateMatrixWorld(true);
+      prop.heroOffscreen = false;
+
+      const nodU = clamp((ct - 0.12) / 0.44, 0, 1);
+      const nod = nodU > 0 && nodU < 1 ? Math.sin(Math.PI * nodU) * 0.10 : 0;
+      const lookCamK = quintic(clamp((ct - 0.14) / 0.32, 0, 1));
+      P.hip.set(0, 0, 0.012);
+      P.lean.set(0.155 + 0.012 * Math.sin(Math.PI * clamp(ct / 0.32, 0, 1)), 0, 0);
+      P.gaze.copy(cradle.clone().lerp(camPt, lookCamK));
+      P.headFollow = 0.82;
+      P.head.x += nod;
+      P.head.z += 0.036 * lookCamK;
+      rig.setMorph('Fcl_EYE_Joy', 0.30);
+      P.expr.happy = Math.max(P.expr.happy, 0.28);
+    } else {
+      // 7b (8.08–9.80s): Bent-elbow 46° insert into pen holder & clean seated reset!
+      const st = t - 8.08;
+      const kL = quintic(clamp(st / 0.52, 0, 1));
+      const curL = cupL.clone().lerp(nearRestL, kL);
+      handFlat(P.L, curL, 'L');
+      P.L.pole.set(0.42, -0.78, -0.45);
+      P.L.grip = 'relaxed';
+      P.L.hl = 0.048;
+
+      const DIAG_DIR_DOWN = new V3(0.56, -0.72, 0.41).normalize();
+      const GRIP_UP_OFFSET = 0.020;
+      const TIP_TO_PINCH = PEN_L * 0.5 + GRIP_UP_OFFSET;
+      const rimY = deskTop + HOLDER_H;
+      const spec = hero.spec;
+      const releaseLowerTip = new V3(
+        cupHomeX + 0.014 + spec.slotX * 0.20,
+        rimY + 0.034,
+        cupHomeZ + 0.008 + spec.slotZ * 0.20,
+      );
+      const releasePinchPos = releaseLowerTip.clone().addScaledVector(DIAG_DIR_DOWN, -TIP_TO_PINCH);
+      const startPinch = cupL.clone().lerp(cupR, 0.55).add(new V3(-0.01, 0.018, 0.0));
+      const carryD1 = new V3(0.60, 0.16, 0.78).normalize();
+      const carryD2 = new V3(0.54, -0.75, -0.38).normalize();
+
+      const bodyEnv = st < 0.88 ? quintic(clamp(st / 0.52, 0, 1)) : 1 - quintic(clamp((st - 1.04) / 0.60, 0, 1));
+      P.hip.set(0.052 * bodyEnv, 0.014 * bodyEnv, 0.036 * bodyEnv);
+      P.lean.set(mix(0.11, 0.21, bodyEnv), 0.18 * bodyEnv, -0.055 * bodyEnv);
+      P.shR.y = 0.195 * bodyEnv;
+
+      if (st < 0.80) {
+        const w = quintic(st / 0.80);
+        const pinchPos = startPinch.clone().lerp(releasePinchPos, w);
+        pinchPos.y += 0.036 * bell(w);
+        P.R.pos.copy(pinchPos);
+        P.R.eff = 'volumeGrip';
+        P.R.a1 = 'f'; P.R.d1.copy(carryD1);
+        P.R.a2 = 'p'; P.R.d2.copy(carryD2);
+        P.R.pole.set(-0.38, -0.66, 0.26);
+        P.R.grip = 'pinch';
+        P.R.hl = 0.025;
+
+        const flatDir = new V3(1, 0, 0);
+        const curDir = flatDir.lerp(DIAG_DIR_DOWN, quintic(clamp(w / 0.55, 0, 1))).normalize();
+        const livePinch = measureHandEffectorWorld(rig, 'R', 'pinch', new V3());
+        const anchor = livePinch.distanceTo(pinchPos) < 0.042 ? livePinch : pinchPos;
+        prop.setPenHeldByHand(0, anchor, curDir, GRIP_UP_OFFSET);
+        mem.relTip0 = prop.penLowerTipWorld(0, new V3());
+
+        P.gaze.copy(new V3(cupHomeX, rimY + 0.015, cupHomeZ));
+        P.hl.gazeHead = 0.20;
+        P.headFollow = 0.70;
+        rig.setMorph('Fcl_EYE_Joy', 0.20 * (1 - w * 0.4));
+        P.expr.happy = Math.max(P.expr.happy, 0.20);
+      } else if (st < 1.10) {
+        const dtDrop = st - 0.80;
+        const rw = clamp(dtDrop / 0.30, 0, 1);
+        const recoilPos = releasePinchPos.clone().add(new V3(-0.032 * ease.out(rw), 0.006 * bell(rw) - 0.022 * rw, -0.035 * ease.out(rw)));
+        P.R.pos.copy(recoilPos);
+        P.R.eff = 'volumeGrip';
+        P.R.a1 = 'f'; P.R.d1.copy(carryD1);
+        P.R.a2 = 'p'; P.R.d2.copy(carryD2);
+        P.R.pole.set(-0.38, -0.66, 0.26);
+        P.R.grip = 'relaxed';
+        P.R.hl = 0.028;
+
+        const gravDropM = 0.28 * dtDrop + 0.5 * 9.81 * dtDrop * dtDrop;
+        const { pos: slotCenter, quat: slotQuat } = prop.slotInsideTransform(0, 0);
+        const slotTip = new V3(0, -PEN_L * 0.5, 0).applyQuaternion(slotQuat).add(slotCenter);
+        const releaseQuat = new Q().setFromUnitVectors(new V3(0, 1, 0), DIAG_DIR_DOWN.clone().negate());
+        const startDropTip = mem.relTip0 || releaseLowerTip;
+        const totalDropDist = Math.max(0.06, startDropTip.y - slotTip.y);
+        const dropFrac = clamp(gravDropM / totalDropDist, 0, 1);
+        const funnelK = ease.out2(clamp(dropFrac * 2.15, 0, 1));
+        const curQuat = releaseQuat.clone().slerp(slotQuat, funnelK);
+        const curTip = new V3(
+          mix(startDropTip.x, slotTip.x, funnelK),
+          mix(startDropTip.y, slotTip.y, dropFrac),
+          mix(startDropTip.z, slotTip.z, funnelK),
+        );
+        const curPos = new V3(0, PEN_L * 0.5, 0).applyQuaternion(curQuat).add(curTip);
+        hero.mesh.visible = true;
+        hero.mesh.position.copy(curPos);
+        hero.mesh.quaternion.copy(curQuat);
+        hero.mesh.updateMatrixWorld(true);
+        hero.inHolder = dropFrac >= 0.98;
+        if (dropFrac >= 0.98) prop.placePenInSlot(0, 0);
+
+        P.gaze.copy(new V3(cupHomeX, rimY + 0.01, cupHomeZ));
+        P.hl.gazeHead = 0.20;
+        P.headFollow = 0.70;
+        P.expr.happy = Math.max(P.expr.happy, 0.18);
+      } else {
+        prop.placePenInSlot(0, 0);
+        const kRet = quintic(clamp((st - 1.10) / 0.58, 0, 1));
+        const fromR = releasePinchPos.clone().add(new V3(-0.032, -0.022, -0.035));
+        handFlat(P.R, fromR.lerp(nearRestR, kRet), 'R');
+        P.R.pole.set(-0.42, -0.78, -0.45);
+        P.R.grip = 'relaxed';
+        P.R.hl = 0.046;
+        P.gaze.copy(new V3(cupHomeX, deskTop + 0.06, cupHomeZ).lerp(new V3(0.0, nb.top + 0.02, 0.35), kRet));
+        P.headFollow = 0.72;
+        P.expr.happy = Math.max(P.expr.happy, 0.16 * (1 - kRet * 0.3));
+      }
+    }
+  },
+  end(c) {
+    c.rig._allowCupSupination = false;
+    clearCustomMorphs(c.rig, SUITE_MORPHS);
+    const prop = c.rig._sharedPenHolderProp;
+    if (prop) prop.resetUpright(-0.035, -0.105);
+  },
+};
+
+// -----------------------------------------------------------------------------
+// A10: `after_tidy_unreturned_blackout_stare` (`dur = 4.9s`, 100% `front` livestream view!)
+// -----------------------------------------------------------------------------
+export const afterTidyUnreturnedBlackoutStare = {
+  name: 'after_tidy_unreturned_blackout_stare',
+  zh: '屈肘宽平摊掌微撒娇望着玩家没等到递回的笔，期盼笑意轻轻淡去，黑屏后黄笔自己出现在笔筒里，她自然屈肘安静看着你',
+  group: 'story',
+  layer: 'body',
+  hands: 'both',
+  pen: 'none',
+  interruptible: false,
+  dur: () => 4.9,
+  init(c) {
+    clearCustomMorphs(c.rig, SUITE_MORPHS);
+    const prop = ensurePenHolderProp(c.rig, c.cfg);
+    prop.resetUpright(-0.035, -0.105);
+    prop.pens[0].mesh.visible = false;
+    prop.pens[0].inHolder = false;
+    prop.pens[0].offscreen = true;
+    prop.heroOffscreen = true;
+  },
+  run(c) {
+    const { P, rig, cfg, t } = c;
+    const deskTop = cfg.desk.top;
+    const nb = cfg.notebook;
+    const prop = ensurePenHolderProp(rig, cfg);
+
+    c.perf.writeActive = false;
+    c.perf.writePause = true;
+    P.penHeld = 0;
+    P.L.fingers = null;
+    P.R.fingers = null;
+    rig._allowCupSupination = true;
+
+    const cupZ = 0.312;
+    const cupL = new V3(0.070, deskTop + 0.106, cupZ);
+    const cupR = new V3(-0.070, deskTop + 0.104, cupZ - 0.002);
+    const quietRestL = new V3(0.120, nb.top + 0.018, 0.285);
+    const quietRestR = new V3(-0.110, nb.top + 0.018, 0.285);
+    const camPt = c.look('camera');
+
+    if (t < 1.85) {
+      prop.placeHolderUpright(-0.035, -0.105);
+      for (let i = 1; i <= 4; i++) prop.placePenInSlot(i, 0);
+      prop.pens[0].mesh.visible = false;
+
+      const fade = 1 - clamp((t - 0.45) / 1.25, 0, 1);
+      const lowerK = quintic(clamp((t - 1.00) / 0.82, 0, 1));
+      const floatY = Math.sin(t * 2.2) * 0.0018 * fade;
+
+      const pL = cupL.clone().add(new V3(0, floatY, 0)).lerp(quietRestL, lowerK);
+      const pR = cupR.clone().add(new V3(0, floatY, 0)).lerp(quietRestR, lowerK);
+      if (lowerK > 0.70) {
+        handFlat(P.L, pL, 'L');
+        handFlat(P.R, pR, 'R');
+        P.L.pole.set(0.42, -0.78, -0.45);
+        P.R.pole.set(-0.42, -0.78, -0.45);
+        P.L.grip = 'relaxed';
+        P.R.grip = 'relaxed';
+      } else {
+        setBentElbowOpenPalms(P.L, 'L', pL, 1 - lowerK);
+        setBentElbowOpenPalms(P.R, 'R', pR, 1 - lowerK);
+      }
+      P.L.hl = 0.052;
+      P.R.hl = 0.052;
+
+      P.hip.set(0, 0, 0.012 * (1 - lowerK));
+      P.lean.set(mix(0.145, 0.115, lowerK), 0, 0);
+      P.gaze.copy(camPt);
+      P.headFollow = 0.96;
+      applySajiaoAskingFace(rig, P, fade, t);
+    } else {
+      prop.resetUpright(-0.035, -0.105);
+
+      handFlat(P.L, quietRestL, 'L');
+      handFlat(P.R, quietRestR, 'R');
+      P.L.pole.set(0.42, -0.78, -0.45);
+      P.R.pole.set(-0.42, -0.78, -0.45);
+      P.L.grip = 'relaxed';
+      P.R.grip = 'relaxed';
+      P.L.hl = 0.025;
+      P.R.hl = 0.025;
+
+      P.hip.set(0, 0, 0);
+      P.lean.set(0.11, 0, 0);
+      P.blink = false;
+      P.fixate = 'lock';
+      P.still = 0.94;
+      P.breath = 0.25;
+      P.lid = 0.04;
+      P.expr.happy = 0;
+      P.expr.relaxed = 0.04;
+      clearCustomMorphs(rig, SUITE_MORPHS);
+
+      P.gaze.copy(camPt);
+      P.head.set(0.012, 0, 0.012);
+      P.headFollow = 0.96;
+    }
+  },
+  end(c) {
+    c.rig._allowCupSupination = false;
+    clearCustomMorphs(c.rig, SUITE_MORPHS);
+    const prop = c.rig._sharedPenHolderProp;
+    if (prop) prop.resetUpright(-0.035, -0.105);
   },
 };
 
@@ -1558,4 +2165,6 @@ export const PEN_HOLDER_SUITE_CLIPS = [
   startleKnockHolderScramble,
   reconnectColdSnatchInsert,
   provokeFakeDropPenRefuse,
+  afterTidyNoticeMissingAndReceive,
+  afterTidyUnreturnedBlackoutStare,
 ];

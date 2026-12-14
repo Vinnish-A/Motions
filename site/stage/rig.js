@@ -1606,9 +1606,10 @@ export class Rig {
     if (tw.w < 0) tw.set(-tw.x, -tw.y, -tw.z, -tw.w);
     const sw = rel.clone().multiply(tw.clone().invert()).normalize();
     if (sw.w < 0) sw.set(-sw.x, -sw.y, -sw.z, -sw.w);
+    const maxTw = typeof this._allowCupSupination === 'number' ? (this._allowCupSupination * Math.PI / 180) : (this._allowCupSupination ? 1.326 : 0.78);
     const twistRad = 2 * Math.atan2(clamp(tw.x * sgn, -1, 1), tw.w);
-    const twLim = Math.abs(twistRad) > 0.78
-      ? new Q().setFromAxisAngle(new V3(sgn, 0, 0), clamp(twistRad, -0.78, 0.78))
+    const twLim = Math.abs(twistRad) > maxTw
+      ? new Q().setFromAxisAngle(new V3(sgn, 0, 0), clamp(twistRad, -maxTw, maxTw))
       : tw;
     const ang = 2 * Math.acos(clamp(sw.w, 0, 1));
     const swLim = (max > 0 && ang > max)
@@ -1814,9 +1815,10 @@ export class Rig {
       if (twQ.w < 0) twQ.set(-twQ.x, -twQ.y, -twQ.z, -twQ.w);
       const swQ = qHandLocal.clone().multiply(twQ.clone().invert()).normalize();
       if (swQ.w < 0) swQ.set(-swQ.x, -swQ.y, -swQ.z, -swQ.w);
+      const maxTw2 = typeof this._allowCupSupination === 'number' ? (this._allowCupSupination * Math.PI / 180) : (this._allowCupSupination ? 1.326 : 0.78);
       const twistRad = 2 * Math.atan2(clamp(twQ.x * sgn, -1, 1), twQ.w);
-      if (Math.abs(twistRad) > 0.78) {
-        const clampedTwQ = new Q().setFromAxisAngle(new V3(sgn, 0, 0), clamp(twistRad, -0.78, 0.78));
+      if (Math.abs(twistRad) > maxTw2) {
+        const clampedTwQ = new Q().setFromAxisAngle(new V3(sgn, 0, 0), clamp(twistRad, -maxTw2, maxTw2));
         qHandLocal = swQ.multiply(clampedTwQ).normalize();
       }
     }

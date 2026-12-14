@@ -244,6 +244,7 @@ export class PenHolderProp {
     this.rig = rig;
     this.cfg = cfg;
     this.basePos = { x: HOLDER_POS.x, z: HOLDER_POS.z };
+    this.uprightOff = { x: 0, z: 0 };
     this.state = 'upright'; // 'upright' | 'tipped_scattered'
     this.heroOffscreen = false;
     this.heroCaughtInHand = false;
@@ -308,7 +309,7 @@ export class PenHolderProp {
   syncCfg(cfg) {
     if (cfg) this.cfg = cfg;
     if (this.state === 'upright') {
-      this.placeHolderUpright();
+      this.placeHolderUpright(this.uprightOff.x, this.uprightOff.z);
       for (const p of this.pens) {
         if (p.inHolder) this.placePenInSlot(p.index, 0);
       }
@@ -355,6 +356,7 @@ export class PenHolderProp {
     const deskTop = this.cfg.desk.top;
     this.tiltRad = 0;
     this.slideDist = 0;
+    this.uprightOff = { x: offsetX, z: offsetZ };
     this.holder.position.set(this.basePos.x + offsetX, deskTop, this.basePos.z + offsetZ);
     this.holder.quaternion.identity();
     this.holder.updateMatrixWorld(true);
@@ -415,14 +417,14 @@ export class PenHolderProp {
     return out.set(0, PEN_L * 0.5, 0).applyMatrix4(p.mesh.matrixWorld);
   }
 
-  resetUpright() {
+  resetUpright(offsetX = 0, offsetZ = 0) {
     this.root.visible = true;
     this.state = 'upright';
     this.heroOffscreen = false;
     this.heroCaughtInHand = false;
     if (this.deskShake) this.deskShake.peakDz = 0;
     this.basePos = { x: HOLDER_POS.x, z: HOLDER_POS.z };
-    this.placeHolderUpright();
+    this.placeHolderUpright(offsetX, offsetZ);
     for (let i = 0; i < this.pens.length; i++) {
       this.placePenInSlot(i, 0);
     }
@@ -550,7 +552,7 @@ export class PenHolderProp {
     const restTilt = this.restTiltAngle();
     this.updateSpillAnimation({
       tiltRad: restTilt,
-      slideDist: 0.012,
+      slideDist: 0.014,
       elapsedAfterSpill: 2.0,
       spillHeroOffscreen,
       stopAtProgress,

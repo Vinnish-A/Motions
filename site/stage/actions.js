@@ -1603,7 +1603,7 @@ class Brain {
 class Inst {
   constructor(perf, name, opts, fromIdle) {
     this.name = name; this.def = CLIPS[name]; this.opts = opts || {}; this.t = 0; this.params = {}; this.fired = new Set();
-    const k = this.def.meta.group === 'director' || this.opts.ms ? 1 : perf.rng.range(0.9, 1.1);
+    const k = this.def.meta.group === 'director' || this.def.meta.group === 'story' || this.opts.ms || typeof this.opts.duration === 'number' ? 1 : perf.rng.range(0.9, 1.1);
     this.dur = this.def.dur(perf.rng, this.opts) * k;
     this.fromIdle = fromIdle; this.done = false; this.resolve = null; this.ctx = new Ctx(perf, this);
     // horror glitches (opts.glitch): 'freeze' stops her dead for 2-3 s partway through, 'twice' plays the clip again, identical
