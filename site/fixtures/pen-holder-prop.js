@@ -1,6 +1,7 @@
 // Persistent Shared 3D Pen Holder & 5-Pen Physical State Machine (`site/fixtures/pen-holder-prop.js`).
 // Attached to `rig._sharedPenHolderProp` at `{ x: 0.30, z: 0.49 }` on `cfg.desk.top` (works seamlessly
-// across both `desk_stream` y=1.00m and `study_room` y=0.72m).
+// across both `desk_stream` y=1.00m and `study_room` y=0.72m), with dynamic working-position sliding
+// (`WORK_HOLDER_POS = { x: 0.20, z: 0.39 }`) for comfortable single-arm angled pen drop tidying.
 //
 // Contains:
 //   - Pen 0 (`hero_old_pen`): translucent-yellow old ballpoint pen (`0xd8a62e` barrel + dark ink core + worn white clip)
@@ -19,6 +20,7 @@ const Q = THREE.Quaternion;
 const UP = new V3(0, 1, 0);
 
 export const HOLDER_POS = { x: 0.30, z: 0.49 };
+export const WORK_HOLDER_POS = { x: 0.165, z: 0.315 };
 export const HOLDER_R = 0.036;
 export const HOLDER_H = 0.105;
 export const PEN_L = 0.138;
@@ -28,7 +30,8 @@ export const TIP_DIR = new V3(-0.92, 0, -0.39).normalize();
 export const TIP_AXIS = new V3().crossVectors(UP, TIP_DIR).normalize();
 
 // Slot 0 is `hero_old_pen` (translucent-yellow old ballpoint pen); Slots 1..4 are 4 distinct colored pens.
-// Scattered offsets (`scatterDx`, `scatterDz`) relative to HOLDER_POS guarantee >= 7.5cm pairwise separation on notebook/desk!
+// Scattered offsets (`scatterDx`, `scatterDz`) relative to HOLDER_POS fan out naturally across the open notebook
+// along TIP_DIR with >= 7.5cm pairwise separation and comfortable single-arm right-hand reach!
 export const SHARED_PEN_SPECS = [
   {
     index: 0,
@@ -41,8 +44,8 @@ export const SHARED_PEN_SPECS = [
     leanX: -0.04,
     leanZ: 0.12,
     delay: 0.00,
-    scatterDx: -0.08,
-    scatterDz: 0.06,
+    scatterDx: -0.10,
+    scatterDz: 0.04,
     offscreenDx: -0.15,
     yaw: 0.14,
   },
@@ -56,10 +59,10 @@ export const SHARED_PEN_SPECS = [
     slotZ: -0.007,
     leanX: -0.12,
     leanZ: 0.06,
-    delay: 0.04,
-    scatterDx: -0.14,
-    scatterDz: -0.01, // (0.16, z=0.48) — furthest outer pen, nudged 2cm closer first!
-    yaw: 0.16,
+    delay: 0.035,
+    scatterDx: -0.25,
+    scatterDz: -0.18, // (0.11, z=0.31)
+    yaw: 0.18,
   },
   {
     index: 2,
@@ -71,10 +74,10 @@ export const SHARED_PEN_SPECS = [
     slotZ: -0.009,
     leanX: 0.11,
     leanZ: -0.09,
-    delay: 0.08,
-    scatterDx: -0.20,
-    scatterDz: -0.07, // (0.10, z=0.42)
-    yaw: -0.11,
+    delay: 0.070,
+    scatterDx: -0.30,
+    scatterDz: -0.23, // (0.06, z=0.27)
+    yaw: -0.14,
   },
   {
     index: 3,
@@ -86,10 +89,10 @@ export const SHARED_PEN_SPECS = [
     slotZ: 0.008,
     leanX: -0.13,
     leanZ: -0.05,
-    delay: 0.12,
-    scatterDx: -0.26,
-    scatterDz: -0.12, // (0.04, z=0.37)
-    yaw: 0.21,
+    delay: 0.105,
+    scatterDx: -0.35,
+    scatterDz: -0.17, // (0.00, z=0.32)
+    yaw: 0.22,
   },
   {
     index: 4,
@@ -101,10 +104,10 @@ export const SHARED_PEN_SPECS = [
     slotZ: 0.008,
     leanX: 0.12,
     leanZ: 0.08,
-    delay: 0.16,
-    scatterDx: -0.32,
-    scatterDz: -0.05, // (-0.02, z=0.44)
-    yaw: -0.15,
+    delay: 0.140,
+    scatterDx: -0.40,
+    scatterDz: -0.22, // (-0.06, z=0.28)
+    yaw: -0.16,
   },
 ];
 
@@ -187,7 +190,6 @@ function buildPenMesh(spec) {
     cap.position.y = PEN_L * 0.45;
     pen.add(cap);
 
-    // Worn off-white clip
     const clip = new THREE.Mesh(new THREE.BoxGeometry(0.0020, PEN_L * 0.29, 0.0028), toon(spec.clipColor));
     clip.position.set(0, PEN_L * 0.28, PEN_R + 0.0011);
     pen.add(clip);
@@ -319,6 +321,36 @@ export class PenHolderProp {
     return Math.PI * 0.5 - Math.atan2(nbStep, HOLDER_H);
   }
 
+  // Real physical inverted-pendulum cup topple triggered by sharp under-desk knee impact:
+  //   0.00..0.15s: slow teeter climbing toward 0.32 rad base-edge balance threshold
+  //   0.15..0.33s: quadratic/cubic gravitational acceleration slamming "啪!" onto desktop restTilt
+  //   >= 0.33s: crisp wood-on-wood 0.062 rad damped rebound bounce
+  computePendulumTopple(dtSinceImpact) {
+    if (dtSinceImpact < 0) {
+      return { tiltRad: 0, slideDist: 0, elapsedAfterSpill: -1 };
+    }
+    const restTilt = this.restTiltAngle();
+    if (dtSinceImpact < 0.15) {
+      const u1 = dtSinceImpact / 0.15;
+      const tiltRad = 0.32 * (0.72 * ease.out(u1) + 0.28 * u1) + 0.026 * Math.sin(u1 * Math.PI * 2.0);
+      return { tiltRad, slideDist: 0.002 * u1, elapsedAfterSpill: -1 };
+    }
+    if (dtSinceImpact < 0.33) {
+      const u2 = (dtSinceImpact - 0.15) / 0.18;
+      const gravAccel = 0.55 * (u2 * u2) + 0.45 * (u2 * u2 * u2);
+      const tiltRad = mix(0.32, restTilt, gravAccel);
+      const slideDist = 0.002 + 0.008 * gravAccel;
+      return { tiltRad, slideDist, elapsedAfterSpill: dtSinceImpact - 0.21 };
+    }
+    const bt = dtSinceImpact - 0.33;
+    const bounce = Math.abs(Math.sin(bt * 22.0)) * Math.exp(-bt * 10.5) * 0.062;
+    return {
+      tiltRad: restTilt - bounce,
+      slideDist: 0.010 + 0.004 * ease.out(clamp(bt / 0.28, 0, 1)),
+      elapsedAfterSpill: dtSinceImpact - 0.21,
+    };
+  }
+
   placeHolderUpright(offsetX = 0, offsetZ = 0) {
     const deskTop = this.cfg.desk.top;
     this.tiltRad = 0;
@@ -345,9 +377,42 @@ export class PenHolderProp {
     p.mesh.visible = true;
     p.mesh.position.copy(pos);
     p.mesh.quaternion.copy(quat);
+    p.mesh.updateMatrixWorld(true);
     p.inHolder = true;
     p.offscreen = false;
     p.restPose = { x: pos.x, y: pos.y, z: pos.z, yaw: p.spec.yaw };
+  }
+
+  // Natural upper-third barrel pinch at an angled tilt (`dirDown` points from upper cap toward lower writing tip,
+  // e.g. ~46° diagonal tilt toward cup opening; `gripUpOffset = +0.020m` above pen center toward cap).
+  setPenHeldByHand(index, pinchWorld, dirDown, gripUpOffset = 0.020) {
+    const p = this.pens[index];
+    if (!p) return null;
+    const downDir = dirDown.clone().normalize();
+    const upAxis = downDir.clone().negate();
+    const penQuat = new Q().setFromUnitVectors(UP, upAxis);
+    const centerWorld = pinchWorld.clone().addScaledVector(downDir, gripUpOffset);
+    p.mesh.visible = true;
+    p.mesh.position.copy(centerWorld);
+    p.mesh.quaternion.copy(penQuat);
+    p.mesh.updateMatrixWorld(true);
+    p.inHolder = false;
+    p.offscreen = false;
+    return { centerWorld, penQuat };
+  }
+
+  penLowerTipWorld(index, out = new V3()) {
+    const p = this.pens[index];
+    if (!p) return out.set(0, 0, 0);
+    p.mesh.updateMatrixWorld(true);
+    return out.set(0, -PEN_L * 0.5, 0).applyMatrix4(p.mesh.matrixWorld);
+  }
+
+  penUpperCapWorld(index, out = new V3()) {
+    const p = this.pens[index];
+    if (!p) return out.set(0, 0, 0);
+    p.mesh.updateMatrixWorld(true);
+    return out.set(0, PEN_L * 0.5, 0).applyMatrix4(p.mesh.matrixWorld);
   }
 
   resetUpright() {
@@ -369,13 +434,13 @@ export class PenHolderProp {
     const spec = p.spec;
     const frontEdge = this.cfg.desk.front;
     if (spec.isHero && spillHeroOffscreen) {
-      const x = this.basePos.x + spec.offscreenDx;
+      const x = HOLDER_POS.x + spec.offscreenDx;
       const z = frontEdge + 0.025; // > 0.75 in desk_stream (0.775), > 0.66 in study_room (0.685)
       const y = this.cfg.desk.top - 0.035;
       return { x, y, z, yaw: 0.06, offscreen: true };
     }
-    const x = this.basePos.x + spec.scatterDx;
-    const z = clamp(this.basePos.z + spec.scatterDz, (this.cfg.desk.front - this.cfg.desk.depth) + 0.05, frontEdge - 0.045);
+    const x = HOLDER_POS.x + spec.scatterDx;
+    const z = clamp(HOLDER_POS.z + spec.scatterDz, (this.cfg.desk.front - this.cfg.desk.depth) + 0.05, frontEdge - 0.045);
     const y = deskSurfaceY(this.cfg, x, z) + PEN_R;
     return { x, y, z, yaw: spec.yaw, offscreen: false };
   }
@@ -390,20 +455,23 @@ export class PenHolderProp {
     return flatQ;
   }
 
-  // Continuously drives a tip-and-spill trajectory at normalized/elapsed time `elapsedAfterImpact` (>= 0 when hit starts, < 0 pre-hit rock)
+  // Continuously drives a tip-and-spill trajectory (supports optional `baseOffsetX/Z` when sliding cup while uprighting)
   updateSpillAnimation({
     tiltRad = 0,
     slideDist = 0,
     elapsedAfterSpill = -1,
     spillHeroOffscreen = false,
     stopAtProgress = null,
+    baseOffsetX = 0,
+    baseOffsetZ = 0,
   } = {}) {
     this.root.visible = true;
     this.tiltRad = tiltRad;
     this.slideDist = slideDist;
     const hPos = new V3();
     const hQuat = new Q();
-    computeHolderTransform(this.cfg, this.basePos, tiltRad, slideDist, hPos, hQuat, TIP_DIR);
+    const activeBase = { x: this.basePos.x + baseOffsetX, z: this.basePos.z + baseOffsetZ };
+    computeHolderTransform(this.cfg, activeBase, tiltRad, slideDist, hPos, hQuat, TIP_DIR);
     this.holder.position.copy(hPos);
     this.holder.quaternion.copy(hQuat);
     this.holder.updateMatrixWorld(true);
@@ -417,6 +485,7 @@ export class PenHolderProp {
         p.mesh.visible = true;
         p.mesh.position.copy(insidePos);
         p.mesh.quaternion.copy(insideQuat);
+        p.mesh.updateMatrixWorld(true);
         p.inHolder = true;
         p.offscreen = false;
         continue;
@@ -464,6 +533,7 @@ export class PenHolderProp {
         p.mesh.quaternion.copy(this.flatQuatForYaw(target.yaw, -rolledDist / PEN_R));
         p.restPose = { x: curX, y: curY, z: curZ, yaw: target.yaw };
       }
+      p.mesh.updateMatrixWorld(true);
     }
 
     if (elapsedAfterSpill > 0.05) {
@@ -471,12 +541,12 @@ export class PenHolderProp {
     }
   }
 
-  // Snap immediately into tipped_scattered state (useful if pickup is triggered directly or after end() commit)
   knockOver(opts = {}) {
     return this.commitTippedScattered(opts);
   }
 
   commitTippedScattered({ spillHeroOffscreen = false, stopAtProgress = null } = {}) {
+    this.basePos = { x: HOLDER_POS.x, z: HOLDER_POS.z };
     const restTilt = this.restTiltAngle();
     this.updateSpillAnimation({
       tiltRad: restTilt,
@@ -489,7 +559,7 @@ export class PenHolderProp {
     this.heroOffscreen = Boolean(spillHeroOffscreen && stopAtProgress == null);
   }
 
-   fallenBodyGraspWorld(out = new V3()) {
+  fallenBodyGraspWorld(out = new V3()) {
     this.holder.updateMatrixWorld(true);
     return out.set(0, HOLDER_H * 0.52, 0).applyQuaternion(this.holder.quaternion).add(this.holder.position);
   }
@@ -508,16 +578,17 @@ export class PenHolderProp {
     const t = ds.elapsed;
     const deskTop = this.cfg.desk.top;
     const pivotZ = this.cfg.desk.front - this.cfg.desk.depth * 0.5;
-    if (t > 0.95) {
+    if (t > 0.92) {
       ds.active = false;
       ds.dz = 0;
       ds.pitch = 0;
       this.root.position.set(0, 0, 0);
       this.root.rotation.set(0, 0, 0);
     } else {
-      const wave = Math.exp(-7.0 * t) * Math.sin(t * 88.0) * ds.intensity;
-      const dz = 0.012 * wave;
-      const pitch = 0.008 * wave;
+      // Crisp 18mm peak damped impact jolt ("咚!") synced 1-to-1 with `room.js` `deskShakeGroup`
+      const wave = Math.exp(-7.2 * t) * Math.sin(t * 84.0) * ds.intensity;
+      const dz = 0.0205 * wave;
+      const pitch = 0.011 * wave;
       ds.dz = dz;
       ds.pitch = pitch;
       ds.peakDz = Math.max(ds.peakDz, Math.abs(dz));
@@ -546,6 +617,8 @@ export class PenHolderProp {
   }
 
   snapshot() {
+    const tmpTip = new V3();
+    const tmpCap = new V3();
     return {
       state: this.state,
       deskShakePeakDz: Number((this.deskShake?.peakDz || 0).toFixed(5)),
@@ -553,20 +626,26 @@ export class PenHolderProp {
       heroCaughtInHand: this.heroCaughtInHand,
       holderPos: this.holder.position.toArray().map((v) => Number(v.toFixed(4))),
       tiltDeg: Number(((this.tiltRad * 180) / Math.PI).toFixed(1)),
-      pens: this.pens.map((p) => ({
-        index: p.index,
-        id: p.id,
-        inHolder: p.inHolder,
-        offscreen: p.offscreen,
-        visible: p.mesh.visible,
-        restPose: {
-          x: Number(p.restPose.x.toFixed(4)),
-          y: Number(p.restPose.y.toFixed(4)),
-          z: Number(p.restPose.z.toFixed(4)),
-          yaw: Number(p.restPose.yaw.toFixed(3)),
-        },
-        worldPos: p.mesh.position.toArray().map((v) => Number(v.toFixed(4))),
-      })),
+      pens: this.pens.map((p) => {
+        this.penLowerTipWorld(p.index, tmpTip);
+        this.penUpperCapWorld(p.index, tmpCap);
+        return {
+          index: p.index,
+          id: p.id,
+          inHolder: p.inHolder,
+          offscreen: p.offscreen,
+          visible: p.mesh.visible,
+          restPose: {
+            x: Number(p.restPose.x.toFixed(4)),
+            y: Number(p.restPose.y.toFixed(4)),
+            z: Number(p.restPose.z.toFixed(4)),
+            yaw: Number(p.restPose.yaw.toFixed(3)),
+          },
+          worldPos: p.mesh.position.toArray().map((v) => Number(v.toFixed(4))),
+          lowerTipPos: tmpTip.toArray().map((v) => Number(v.toFixed(4))),
+          upperCapPos: tmpCap.toArray().map((v) => Number(v.toFixed(4))),
+        };
+      }),
     };
   }
 }
@@ -578,7 +657,6 @@ export function ensurePenHolderProp(rig, cfg) {
     rig[SHARED_PROP_KEY].syncCfg(activeCfg);
     return rig[SHARED_PROP_KEY];
   }
-  // Hide legacy single-clip duplicate if it existed
   if (rig._teasePenHolderProp?.root) {
     rig._teasePenHolderProp.root.visible = false;
   }
