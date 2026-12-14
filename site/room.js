@@ -991,13 +991,14 @@ export function buildRoom(desk) {
   const fabricMat = stdMat(0x3e4450, 0.90);
   const fabricTrimMat = stdMat(0x323742, 0.88);
   const chairGroup = new THREE.Group();
+  chairGroup.name = 'study_chair_group';
   box(0.42, 0.46, 0.052, 0, 1.14, -0.30, fabricMat, 0, chairGroup);
   addMesh(new THREE.CylinderGeometry(0.026, 0.026, 0.42, 14), fabricMat, 0, 1.37, -0.30, 0, 0, Math.PI / 2, chairGroup);
   box(0.045, 0.42, 0.058, -0.205, 1.13, -0.292, fabricTrimMat, 0.14, chairGroup);
   box(0.045, 0.42, 0.058, 0.205, 1.13, -0.292, fabricTrimMat, -0.14, chairGroup);
-  box(0.46, 0.065, 0.44, 0, 0.62, -0.11, fabricMat, 0, chairGroup);
-  box(0.048, 0.36, 0.032, 0, 0.78, -0.32, ironMat, 0, chairGroup);
-  addMesh(new THREE.CylinderGeometry(0.026, 0.030, 0.52, 12), ironMat, 0, 0.33, -0.13, 0, 0, 0, chairGroup);
+  box(0.46, 0.065, 0.44, 0, 0.79, -0.11, fabricMat, 0, chairGroup);
+  box(0.048, 0.26, 0.032, 0, 0.87, -0.32, ironMat, 0, chairGroup);
+  addMesh(new THREE.CylinderGeometry(0.026, 0.030, 0.70, 12), ironMat, 0, 0.42, -0.13, 0, 0, 0, chairGroup);
   for (let k = 0; k < 5; k++) {
     const a = (k / 5) * Math.PI * 2;
     box(0.032, 0.024, 0.28, Math.sin(a) * 0.14, 0.055, -0.13 + Math.cos(a) * 0.14, ironMat, a, chairGroup);
@@ -1307,12 +1308,12 @@ export function buildRoom(desk) {
     if (!deskShakeState.active) return deskShakeState;
     deskShakeState.elapsed += dt;
     const t = deskShakeState.elapsed;
-    if (t > 0.95) {
+    if (t > 0.92) {
       deskShakeState.active = false;
       applyDeskShakeTransform(0, 0);
     } else {
-      const wave = Math.exp(-7.0 * t) * Math.sin(t * 88.0) * deskShakeState.intensity;
-      applyDeskShakeTransform(0.012 * wave, 0.008 * wave);
+      const wave = Math.exp(-7.2 * t) * Math.sin(t * 84.0) * deskShakeState.intensity;
+      applyDeskShakeTransform(0.0205 * wave, 0.011 * wave);
     }
     return deskShakeState;
   }

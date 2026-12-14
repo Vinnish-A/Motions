@@ -948,6 +948,7 @@ try {
         lighting: preview.lighting,
         eye: eyeController ? eyeController.snapshot() : null,
         horror: horrorController ? horrorController.snapshot() : null,
+        ibBlackoutCut: Number(rig?._ibBlackoutCut || 0),
         curtainHorror: preview.getCurtainHorror(),
         storySlots: Object.keys(preview.storySlots || {}),
         time: elapsed,

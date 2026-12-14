@@ -965,7 +965,8 @@ def('small_laugh', { layer: 'head', dur: (r) => r.range(1.4, 1.9), run(c) {
   const bounce = Math.max(0, Math.sin(c.t * TAU * 4.6)) * (1 - u) * 0.07;
   c.P.shL.x += bounce; c.P.shR.x += bounce * 0.9; c.P.head.x += 0.06 * env + bounce * 0.3;
   c.P.expr.happy = Math.max(c.P.expr.happy, 0.28 * env); c.P.expr.relaxed = Math.max(c.P.expr.relaxed, 0.1 * env);
-} });
+  c.env?.setChairOffset?.(0, 0, -0.025 * env, 0);
+}, end(c) { c.env?.setChairOffset?.(0, 0, 0, 0); } });
 def('pout', { layer: 'head', dur: (r) => r.range(1.5, 2.0), run(c) {
   const k = c.env4(0, 0.3, c.dur - 0.5, c.dur), turn = c.env4(0.25, 0.5, c.dur - 0.8, c.dur - 0.3);
   c.perf.mouthShape = 'ou'; c.perf.mouthW = 0.35 * k; c.P.expr.angry = Math.max(c.P.expr.angry, 0.08 * k);
@@ -990,8 +991,10 @@ def('cover_mouth_laugh', { dur: (r) => r.range(2.2, 2.9), run(c) {
   P.L.hl = 0.055;
   const sh = Math.max(0, Math.sin(c.t * TAU * 4.2)) * k * 0.045;
   P.shL.x += sh; P.shR.x += sh; P.head.x += 0.08 * k; P.head.y -= 0.10 * k; P.head.z -= 0.05 * k;
+  P.hip.z -= 0.032 * k;
+  c.env?.setChairOffset?.(0, 0, -0.032 * k, 0);
   P.expr.happy = 0.3 * k; P.headFollow = 0.4;
-}, end(c) { c.rig._allowNearFaceFlex = false; } });
+}, end(c) { c.rig._allowNearFaceFlex = false; c.env?.setChairOffset?.(0, 0, 0, 0); } });
 function gestureL(c, pos, f, p, grip, look = 'camera', extra) {
   const d = c.dur, P = c.P; const k = c.env4(0.05, Math.min(0.55, d * 0.3), d - Math.min(0.6, d * 0.3), d - 0.05, ease.reach, ease.io);
   const from = c.saved('l', () => P.L.pos.clone());
@@ -2286,6 +2289,7 @@ export class Performer {
     this.rig.unfreeze();
     for (const l of ['head', 'body']) if (this.layers[l]) this._stop(l, false);
     this.special = null; this.typingOn = false; this.typingOff = -1; this.gazeOv = null; this.softUntil = 0;
+    this.env?.resetChairAndDesk?.();
     this._fillBase(this.P); this.rig.snapAll(this.P); this.rig.resetPhysics();
   }
   // upright, square to the camera, dead still (the climax close shot). Ends on play()/recover().
