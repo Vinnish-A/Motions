@@ -7,7 +7,7 @@ export function frameCamera(camera,id) {
   const peek=id==='empty_chair_peek';
   camera.position.set(0,1.24,2.15);
   camera.lookAt(0,peek?1.32:1.07,0);
-  camera.fov=2*Math.atan((peek?0.884:0.88)/(1.49*camera.aspect))*180/Math.PI;
+  camera.fov=2*Math.atan((peek?0.921:0.88)/(1.49*camera.aspect))*180/Math.PI;
   camera.updateProjectionMatrix();
 }
 
@@ -30,7 +30,7 @@ export function registerEdgePeek(registry) {
     id:'peek_from_edge',zh:'从画框边探头',category:'posture',timeout:4,
     resources:['head','gaze','pelvis','torso','root'], cancelPolicy:'at_safe_point',
     breakdowns:[{
-      id:'look', nominalDur:2.08,minDur:1.82,
+      id:'look', nominalDur:2.08,minDur:2.08,
       drive({legIk,P},u) {
         const bell=x=>Math.sin(Math.PI*Math.max(0,Math.min(1,x)))**2;
         const lean=bell((u-0.10)/0.84);
@@ -39,7 +39,7 @@ export function registerEdgePeek(registry) {
         P.head.y-=0.36*look;
         P.head.z+=0.35*look;
         P.lean.z+=0.60*lean;
-        legIk.rootPos.x=outside[0]-0.092*lean;
+        legIk.rootPos.x=outside[0]-0.135*lean;
         P.blink=false;
       },
     }],

@@ -186,23 +186,44 @@ def render(page, name):
 with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=root/'site')) as server, sync_playwright() as pw:
     Thread(target=server.serve_forever,daemon=True).start()
     browser=pw.chromium.launch(args=['--use-angle=swiftshader','--enable-unsafe-swiftshader'])
-    page=browser.new_page(viewport={'width':900,'height':700})
-    page.on('pageerror',lambda e:print(e,flush=True))
-    page.route('**/scene.js*',lambda r:r.fulfill(content_type='text/javascript',body=(root/'site/scene.js').read_text().replace('const controller = {','window.reviewCamera=camera;window.reviewRenderer=renderer;const controller = {')))
-    page.route('**/data/action-slots.json',lambda r:r.fulfill(path=host/'data/action-slots.json'))
-    model='wraith' if 'horror_wraith_stalk' in sys.argv else 'momo'
-    page.goto(f'http://127.0.0.1:{server.server_port}/?paused=1&model={model}')
-    page.wait_for_function('!!window.motionLab')
-    page.add_script_tag(path=host/'js/world/action.js')
-    page.evaluate(setup)
+    def open_preview(model):
+        page=browser.new_page(viewport={'width':900,'height':700})
+        page.on('pageerror',lambda e:print(e,flush=True))
+        page.route('**/scene.js*',lambda r:r.fulfill(content_type='text/javascript',body=(root/'site/scene.js').read_text().replace('const controller = {','window.reviewCamera=camera;window.reviewRenderer=renderer;const controller = {')))
+        page.route('**/data/action-slots.json',lambda r:r.fulfill(path=host/'data/action-slots.json'))
+        page.goto(f'http://127.0.0.1:{server.server_port}/?paused=1&model={model}')
+        page.wait_for_function('!!window.motionLab')
+        page.add_script_tag(path=host/'js/world/action.js')
+        page.evaluate(setup)
+        return page
+
+    page=None
+    previous=None
+    batch=0
+    model=None
     (root/'review').mkdir(exist_ok=True)
     errors=[]
     for name in sys.argv[1:]:
+        target='wraith' if name=='horror_wraith_stalk' else 'momo'
+        paired=previous=='stand_up' and name=='sit_down'
+        # Bound WebGL resource use while preserving the actual seated transition.
+        if model!=target or (batch>=4 and not paired):
+            if page: page.close()
+            page=open_preview(target)
+            model=target
+            batch=0
         if name=='--list':
             print(json.dumps(page.evaluate('catalog'),ensure_ascii=False))
         else:
-            try: render(page,name)
+            try:
+                if name=='sit_down' and not paired:
+                    # Reproduce the standing state without overwriting stand_up.png.
+                    page.evaluate("shoot('stand_up',1).then(()=>true)")
+                render(page,name)
+                previous=name
+                batch+=1
             except Exception as e:
+                previous=None
                 errors.append(name)
                 print('FAIL',name,e,flush=True)
     browser.close()
