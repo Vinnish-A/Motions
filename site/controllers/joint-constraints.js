@@ -277,7 +277,8 @@ export class JointConstraintController {
       const armCfg = side === 'L' ? cfgL : cfgR;
       const armScale = clamp(armCfg.jointLimitScale ?? scale, 0.35, 1.35);
       const h = P[side];
-      if (h.grip !== 'desk_brace' && !(h.eff==='palm' && h.grip==='rest') && h.eff!=='pen' && world.fixtureId !== 'desk_stream' && world.staticObstacles?.some((o) => o.id === 'desk_01')) {
+      const touchingSwitch=h.eff==='tip' && h.grip==='point' && world._studyLampCtrl && h.pos.distanceToSquared(world._studyLampCtrl.switchWorld)<.0016;
+      if (!touchingSwitch && h.grip !== 'desk_brace' && !(h.eff==='palm' && h.grip==='rest') && h.eff!=='pen' && world.fixtureId !== 'desk_stream' && world.staticObstacles?.some((o) => o.id === 'desk_01')) {
         const d = world.perf.env.cfg.desk;
         const dRear = d.front - d.depth;
         const curW = this.rig.s?.[side]?.wrist?.x;

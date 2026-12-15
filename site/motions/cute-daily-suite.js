@@ -68,6 +68,7 @@ export const welcomePauseTuckWave = {
     // Tucked-elbow low feminine wave position (22°-30° lateral abduction, zero chicken-wing!)
     const waveCenter = new V3(0.165, deskTop + 0.195, 0.34);
 
+    P.penMotion={angle:Math.PI*c.env4(0,.39,1.31,1.82)};
     if (t < 1.32) {
       // Soft hair tuck behind left ear (wrist >= 10.5cm clear of head!)
       const u = t / 1.32;
@@ -155,9 +156,12 @@ export const penSpinFumbleCuteSave = {
     const fromRD2 = c.saved('fromRD2', () => P.R.d2.clone());
 
     const restL = c.nbPt(0.105, -0.085, 0.02);
-    const spinSpot = new V3(nb.x - 0.05, nb.top + 0.078, nb.z + 0.02);
-    const catchL = new V3(nb.x + 0.032, nb.top + 0.048, nb.z + 0.03);
-    const catchR = new V3(nb.x - 0.042, nb.top + 0.046, nb.z + 0.03);
+    const flight=c.w(1.08,1.42,ease.lin);
+    P.penMotion={angle:Math.PI*2*c.w(.32,1.08)+Math.PI*2*flight,
+      height:4.905*.34*.34*flight*(1-flight),cradle:c.env4(1.08,1.42,1.79,2.26)};
+    const spinSpot=new V3(-.074,nb.top+.131,.273);
+    const catchL = new V3(.042,nb.top+.094,.32);
+    const catchR = new V3(-.056,nb.top+.09,.282);
     const writeWrist = c.perf.writer.toWorld({ ...c.perf.writer.cur, h: 0.042 }).add(new V3(-0.04, 0, 0.03));
 
     const spinD1 = new V3(0.24, -0.16 + Math.sin(t * 9.5) * 0.10, 0.95).normalize();
@@ -206,7 +210,7 @@ export const penSpinFumbleCuteSave = {
       P.R.grip = 'penrest';
       P.R.hl = 0.06;
 
-      rig.setMorph('Fcl_BRW_Surprised', 0.28 * bell(fu));
+      P.expr.surprised=.79*bell(fu); P.hl.expr=.045;rig.setMorph('Fcl_BRW_Surprised',.66*bell(fu));
       rig.setMorph('Fcl_MTH_Small', 0.22 * bell(fu));
       P.lean.x += 0.07 * bell(fu);
       P.gaze.copy(catchR);
@@ -283,9 +287,10 @@ export const eraseBlowSweepCrumbs = {
     P.R.grip = 'pen';
     P.R.hl = 0.065;
 
+    P.penMotion={angle:Math.PI*c.env4(0,.39,1.31,1.82)};
     if (t < 1.32) {
       const into = quintic(clamp(t / 0.36, 0, 1));
-      const rub = Math.sin(t * 19.0) * 0.008 * c.env4(0.24, 0.42, 1.05, 1.28);
+      const rub = Math.sin(t * 19.0)*.025 * c.env4(0.24, 0.42, 1.05, 1.28);
       const targetR = eraseWrist.clone().add(new V3(rub, 0, rub * 0.35));
       P.R.pos.lerpVectors(fromR, targetR, into);
       P.R.d1.copy(fromRD1).lerp(eraseD1, into).normalize();
@@ -299,7 +304,7 @@ export const eraseBlowSweepCrumbs = {
       P.R.d1.copy(eraseD1).lerp(fromRD1, liftK).normalize();
       P.R.d2.copy(eraseD2).lerp(fromRD2, liftK).normalize();
 
-      P.lean.x += 0.06 + 0.09 * blowW;
+      P.lean.x+=.08+.23*blowW; c.perf.mouthShape="ou";c.perf.mouthW=.63*blowW;
       P.head.x += 0.08 * blowW;
       rig.mouthShapes = { ou: 0.26 * blowW, aa: 0 };
       rig.setMorph('Fcl_MTH_Small', 0.24 * blowW);
@@ -543,7 +548,7 @@ export const phoneTouchPeekMute = {
   run(c) {
     const { P, rig, cfg, t, dur } = c;
     const deskTop = cfg.desk.top;
-    const pr = cfg.phone?.rest || [0.371, 0.352];
+    const pr=[rig.phoneDesk.pos.x,rig.phoneDesk.pos.z];
     const phonePt = new V3(pr[0], deskTop + 0.011, pr[1]);
     const muteCornerPt = new V3(pr[0] - 0.022, deskTop + 0.011, pr[1] - 0.048);
 
@@ -559,7 +564,7 @@ export const phoneTouchPeekMute = {
     if (t < 0.72) {
       const u = ease.reach(t / 0.72);
       P.L.pos.lerpVectors(fromL, phonePt, u);
-      P.L.pos.y += 0.034 * bell(u);
+      P.L.pos.y+=.076*bell(u);P.L.pos.z-=.112*bell(u);
     } else if (t < 0.96) {
       // Tap 1: wake screen
       const u = bell((t - 0.72) / 0.24);
@@ -579,7 +584,7 @@ export const phoneTouchPeekMute = {
     } else {
       const u = quintic((t - 2.38) / (dur - 2.38));
       P.L.pos.lerpVectors(hoverPt, c.nbPt(0.105, -0.085, 0.02), u);
-      P.L.pos.y += 0.024 * bell(u);
+      P.L.pos.y+=.072*bell(u);P.L.pos.z-=.108*bell(u);
     }
 
     if (t < 2.45) {
@@ -654,15 +659,15 @@ export const stifleYawnPatCheeks = {
       const into = c.env4(1.95, 2.22, 2.90, 3.15, quintic, quintic);
       const pat = pu > 0.18 && pu < 0.85 ? Math.abs(Math.sin((pu - 0.18) * Math.PI * 3.0)) * 0.016 : 0;
 
-      const cheekL = rig.headWorld(new V3(0.106 + pat, -0.032, 0.072));
-      const cheekR = rig.headWorld(new V3(-0.106 - pat, -0.032, 0.072));
+      const cheekL = rig.headWorld(new V3(.068 + pat,.009,.079));
+      const cheekR = rig.headWorld(new V3(-.068 - pat,.009,.079));
 
       P.L.pos.lerpVectors(mouthCoverL, cheekL, clamp((t - 1.95) / 0.28, 0, 1));
       P.R.pos.lerpVectors(fromR, cheekR, into);
 
       for (const [sd, sgn] of [['L', 1], ['R', -1]]) {
         P[sd].eff = 'palm';
-        P[sd].a1 = 'f'; P[sd].d1.set(-0.08 * sgn, 0.92, 0.38).normalize();
+        P[sd].a1 = 'f'; P[sd].d1.set(-0.26 * sgn, .90, -.38).normalize();
         P[sd].a2 = 'p'; P[sd].d2.set(-0.92 * sgn, -0.15, 0.36).normalize();
         P[sd].pole.set(0.38 * sgn, -0.76, -0.52);
         P[sd].grip = 'open_palm';
@@ -705,9 +710,9 @@ export const danmakuGlanceShyNod = {
     const eyeW = c.env4(0.02, 0.26, dur - 0.42, dur, ease.out, ease.io);
     const headW = c.env4(0.12, 0.48, dur - 0.50, dur, ease.io, ease.io);
     P.gaze.lerp(mon, eyeW);
-    P.headFollow = mix(0.66, 0.78, headW);
+    P.headFollow=mix(.66,.38,headW);P.hl.gazeHead=.08;P.hl.head=.063;
 
-    const nodPhase = t > 1.05 && t < 1.95 ? Math.abs(Math.sin(((t - 1.05) / 0.90) * Math.PI * 2)) * 0.11 : 0;
+    const nodPhase = t > 1.05 && t < 1.95 ? Math.abs(Math.sin(((t - 1.05) / 0.90) * Math.PI * 2)) * 0.25 : 0;
     P.head.x += nodPhase;
     P.head.z += 0.05 * headW;
 
@@ -746,9 +751,9 @@ export const notebookPageTurnSmooth = {
       P.R.hl = 0.055;
     }
 
-    const cornerR = new V3(nb.x - nb.w * 0.42, nb.top + 0.018, nb.z + nb.d * 0.36);
-    const arcMid = new V3(nb.x, nb.top + 0.095, nb.z + nb.d * 0.28);
-    const cornerL = new V3(nb.x + nb.w * 0.40, nb.top + 0.018, nb.z + nb.d * 0.32);
+    const cornerR = new V3(nb.x - nb.w * 0.42, nb.top + 0.018, nb.z - nb.d * .30);
+    const arcMid = new V3(nb.x, nb.top + 0.095, nb.z - nb.d * .30);
+    const cornerL = new V3(nb.x + nb.w * 0.40, nb.top + 0.018, nb.z - nb.d * .30);
     const spineTop = new V3(nb.x + 0.015, nb.top + 0.018, nb.z - 0.06);
     const spineBot = new V3(nb.x + 0.015, nb.top + 0.018, nb.z + 0.08);
     const restL = c.nbPt(0.105, -0.085, 0.02);
@@ -845,9 +850,9 @@ export const adjustCollarFocusSettle = {
     const chestBone = rig.nb('upperChest') || rig.nb('chest');
     const chestW = chestBone.getWorldPosition(new V3());
     // >= 11cm clear of chest bone (`minChestDist >= 0.072m` gate!)
-    const collarPt = chestW.clone().add(new V3(0.045, 0.085, 0.125));
+    const collarPt=rig.nb('neck').localToWorld(new V3(.042,-.037,.076));
     const tug = t > 0.65 && t < 1.75 ? Math.sin((t - 0.65) * Math.PI * 3.0) * 0.008 : 0;
-    collarPt.z += Math.max(0, tug);
+    collarPt.z+=2.3*Math.max(0,tug);
 
     const fromL = c.saved('fromL', () => P.L.pos.clone());
     P.L.pos.lerpVectors(fromL, collarPt, envW);

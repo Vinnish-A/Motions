@@ -25,6 +25,7 @@ export default {
   dur: () => 9.6,
   run(c) {
     const { P, t, env } = c;
+    if(t>=7.45)P.penHeld=0;
     const st = c.saved('climaxState', () => ({
       origView: env.getView ? env.getView() : 'front',
       stage: '',

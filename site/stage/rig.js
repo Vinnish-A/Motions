@@ -100,7 +100,7 @@ export function copyPose(d, s) {
   }
   for (const k in s.expr) d.expr[k] = s.expr[k];
   d.lid = s.lid; d.mouth = s.mouth; d.breath = s.breath; d.noise = s.noise; d.blink = s.blink;
-  d.penHeld = s.penHeld; d.mugHeld = s.mugHeld; d.cupPath=s.cupPath; d.page = s.page; d.pageDir = s.pageDir; d.phoneHeld = s.phoneHeld; d.phoneMix = s.phoneMix;
+  d.penMotion=s.penMotion; d.penHeld = s.penHeld; d.mugHeld = s.mugHeld; d.cupPath=s.cupPath; d.page = s.page; d.pageDir = s.pageDir; d.phoneHeld = s.phoneHeld; d.phoneMix = s.phoneMix;
   Object.assign(d.hl, s.hl); d.still = s.still;
   return d;
 }
@@ -1280,6 +1280,27 @@ export class Rig {
     kb.add(caps);
     kb.position.set(0,c.desk.top+.0045,.185);
     this.scene.add(kb);
+    const paper=document.createElement('canvas');
+    paper.width=510;paper.height=290;
+    const ink=paper.getContext('2d');
+    const map=new THREE.CanvasTexture(paper);
+    map.colorSpace=THREE.SRGBColorSpace;
+    const card=new THREE.Mesh(new THREE.PlaneGeometry(.154,.089),new THREE.MeshBasicMaterial({map}));
+    card.rotation.order='YXZ';card.rotation.x=-Math.PI/2;
+    card.userData.clear=()=>{
+      ink.fillStyle='#f6c668'; ink.fillRect(0,0,paper.width,paper.height);
+      ink.strokeStyle='#df9b47';ink.lineWidth=5; ink.strokeRect(10,10,490,270);
+      ink.strokeStyle='#33293b';ink.lineWidth=4;ink.lineCap='round';ink.beginPath();
+      map.needsUpdate=true;
+    };
+    card.userData.trace=point=>{
+      const p=card.worldToLocal(point.clone());
+      const x=(.5+p.x/.154)*510,y=(.5-p.y/.089)*290;
+      if(Math.abs(p.z)<.0025){ink.lineTo(x,y);ink.stroke();map.needsUpdate=true;}
+      else ink.beginPath();
+    };
+    card.name='note-card';card.visible=false;
+    this.scene.add(card);this.card=card;
     // pen: local +Y = toward the back end, tip at -Y
     const pen = new THREE.Group(); pen.name = 'pen';
     const L = 0.138, r = 0.0043;
@@ -2192,12 +2213,26 @@ export class Rig {
       }
     }
     else { this.pen.position.lerpVectors(this.penRest.pos, wpos, ease.sine(w)); this.pen.quaternion.slerpQuaternions(this.penRest.q, wq, ease.sine(w)); }
+    // Spin about the solved grip. During a fumble the centre follows
+    // a gravity arc, then rests across the two moving palms.
+    const motion=pose.penMotion;
+    if(motion && pose.penHeld>.5){
+      this.pen.quaternion.premultiply(new Q().setFromAxisAngle(new V3(0,0,1),motion.angle));
+      if(motion.cradle){
+        const pt=this.effectorWorld('R','palm').lerp(this.effectorWorld('L','palm'),.5);
+        pt.y+=.014;
+        this.pen.position.lerp(pt,motion.cradle);
+        this.pen.position.y+=motion.height;
+      }
+      this.pen.updateMatrixWorld(true);
+    }
   }
   _updateProps(pose, dt = 0) {
     this.keyboard.visible = Math.abs(this.cfg.desk.top-this.keyboard.position.y)<.02;
     const T = this._tmp;
     const hand = this.nb('rightHand');
     this._lastPose = pose; this._placePen(pose, dt);
+    if(this.card.visible)this.card.userData.trace(this.penTipWorld());
     // mug
     const mw = clamp(pose.mugHeld, 0, 1);
     if (mw <= 0.001) { this.mug.position.copy(this.mugRest.pos); this.mug.quaternion.copy(this.mugRest.q); }
@@ -2258,7 +2293,7 @@ export class Rig {
     const on = this.phoneState === 'held' ? clamp((pose.phoneHeld - 0.2) / 0.5, 0, 1) : 0;
     const flare = this.phoneFlare || 0;
     this.phoneGlow = this.phoneState === 'held' || (F && F.t < F.T * 0.6) ? Math.max(on, F ? 1 - F.t / (F.T * 0.6) : 0) : 0;
-    const k = clamp(this.phoneGlow * (0.86 + flare * 0.14), 0, 1);
+    const k=clamp(Math.max(flare,this.phoneGlow*(.86+flare*.14)),0,1);
     this.phoneScreen.color.setRGB(0.043 + 0.957 * k, 0.051 + 0.949 * k, 0.075 + 0.925 * k);
     // contact shadow: full on the desk, fades as it lifts
     const sh = this.phoneShadow, hgt = ph.position.y - this.phoneRest.pos.y;

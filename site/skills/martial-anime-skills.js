@@ -1,3 +1,4 @@
+import { beam, salute } from '../motions/seated-gestures.js';
 // Category 2 (M12–M21): Martial Arts, Combat & Anime Chuunibyou Segmented Skills (`site/skills/martial-anime-skills.js`)
 //   M12 `shadow_boxing_combo` (空气打拳 / 组合拳)
 //   M13 `tai_chi_cloud_hands` (太极推手 / 云手)
@@ -752,75 +753,30 @@ export function registerMartialAnimeSkills(registry) {
         id: 'B1_wide_gather_arc',
         label: '中割1：双掌手刀向两侧大弧度展开蓄能',
         nominalDur: 0.36,
-        minDur: 0.30,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          rig._allowWideSeatedArm = true;
-          const k = quintic(u);
-          P.lean.x = state.startLean.x - 0.05 * k;
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(bodyLocalToWorld(world, rig, 0.32, 0.36, 0.19), k), {
-            d1: [0.35, 0.90, 0.2], d2: [-1, 0, 0.2], preset: 'martial_palm', elbowSpread: 0.72, deskClearance: 0.10, hl: 0.036,
-          });
-          setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(bodyLocalToWorld(world, rig, -0.32, 0.36, 0.19), k), {
-            d1: [-0.35, 0.90, 0.2], d2: [1, 0, 0.2], preset: 'martial_palm', elbowSpread: 0.72, deskClearance: 0.10, hl: 0.036,
-          });
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.12 });
+        minDur: 0.36,
+        drive(ctx,u) {
+          const k=.47*quintic(u);
+          beam(ctx,k);
         },
       },
       {
         id: 'B2_spacium_cross_hold',
         label: '中割2：右臂竖直手刀 + 左臂水平横搭右小臂成标准斯派修姆「+」十字定格',
         nominalDur: 1.25,
-        minDur: 1.05,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          rig._allowWideSeatedArm = true;
-          const { chestPos } = getBodyLandmarks(world, rig);
-          const k = quintic(Math.min(1, u * 3.2));
-          if (k > 0.82) state.crossFormed = true;
-          P.lean.x = state.startLean.x - 0.03;
-
-          // True Ultraman '+' Spacium Cross anchored to chestPos:
-          // Right forearm vertical (elbow down-inward -> wrist at chestY + 0.07, fingers straight UP [0, 1, 0])
-          // Left forearm horizontal (left elbow raised level with chestY - 0.02 -> left wrist across midline touching right inner wrist, fingers pointing RIGHT [-1, 0, 0])!
-          const gatherR = bodyLocalToWorld(world, rig, -0.32, 0.36, 0.19);
-          const gatherL = bodyLocalToWorld(world, rig, 0.32, 0.36, 0.19);
-          const crossR = chestPos.clone().add(new V3(-0.055, 0.065, 0.225));
-          const crossL = chestPos.clone().add(new V3(-0.015, -0.022, 0.205));
-
-          setSafeHandTarget(world, rig, P, 'R', gatherR.lerp(crossR, k), {
-            d1: [0, 1, 0],
-            d2: [1, 0, 0],
-            preset: 'martial_palm',
-            elbowSpread: 0.18,
-            elbowDown: -0.92,
-            deskClearance: 0.10,
-            hl: 0.022,
-          });
-          setSafeHandTarget(world, rig, P, 'L', gatherL.lerp(crossL, k), {
-            d1: [-1, 0, 0],
-            d2: [0, -1, 0],
-            preset: 'martial_palm',
-            elbowSpread: 0.95,
-            elbowDown: -0.04,
-            deskClearance: 0.09,
-            hl: 0.022,
-          });
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.10 });
+        minDur: 1.25,
+        drive(ctx,u) {
+          const k=.47+.53*quintic(u/.37);
+          beam(ctx,k);
+          if(k>.93)ctx.state.crossFormed=true;
         },
       },
       {
         id: 'B3_lower_to_desk',
         label: '中割3：收掉十字手势平顺回落',
         nominalDur: 0.44,
-        minDur: 0.36,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          const k = quintic(u);
-          P.lean.lerp(state.startLean, k);
-          setSafeHandTarget(world, rig, P, 'L', P.L.pos.clone().lerp(state.startL, k), { preset: 'relaxed', hl: 0.05 });
-          setSafeHandTarget(world, rig, P, 'R', P.R.pos.clone().lerp(state.startR, k), { preset: 'relaxed', hl: 0.05 });
-          applyPerformanceMood(ctx, 1 - u, { variant: state.variant, normalSmile: 0.20, shy: 0.25 });
+        minDur: 0.44,
+        drive(ctx,u) {
+          beam(ctx,1-quintic(u));
         },
         onExit({ rig, P }) {
           clearPerformanceMood(rig, P);
@@ -1250,38 +1206,20 @@ export function registerMartialAnimeSkills(registry) {
         id: 'B1_form_fist_palm_salute',
         label: '中割1：双臂环抱胸前左掌覆右拳拱手并微欠身颔首',
         nominalDur: 1.15,
-        minDur: 0.96,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          const k = quintic(Math.min(1, u * 2.2));
-          const bow = bell(u);
-          if (k > 0.82) state.saluted = true;
-
-          // Left open martial palm wraps outside (+Z/right) of Right closed fist
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(bodyLocalToWorld(world, rig, 0.022, 0.34, 0.285), k), {
-            d1: [-0.25, 0.95, 0.15], d2: [-0.85, 0, -0.45], preset: 'martial_palm', elbowSpread: 0.72, deskClearance: 0.09, hl: 0.035,
-          });
-          setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(bodyLocalToWorld(world, rig, -0.024, 0.335, 0.265), k), {
-            d1: [0.35, 0.90, 0.2], d2: [0, 0, -1], preset: 'fist', elbowSpread: 0.72, deskClearance: 0.09, hl: 0.035,
-          });
-          enforceTwoHandSeparation(P, 0.044);
-          P.lean.x = state.startLean.x + 0.11 * bow;
-          P.head.x += 0.12 * bow;
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.22 });
+        minDur: 1.15,
+        drive(ctx,u) {
+          const k=quintic(u/.58);
+          salute(ctx,k);
+          if(k>.92)ctx.state.saluted=true;
         },
       },
       {
         id: 'B2_release_salute',
         label: '中割2：松手回落桌面',
         nominalDur: 0.42,
-        minDur: 0.34,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          const k = quintic(u);
-          P.lean.lerp(state.startLean, k);
-          setSafeHandTarget(world, rig, P, 'L', P.L.pos.clone().lerp(state.startL, k), { preset: 'relaxed', hl: 0.05 });
-          setSafeHandTarget(world, rig, P, 'R', P.R.pos.clone().lerp(state.startR, k), { preset: 'relaxed', hl: 0.05 });
-          applyPerformanceMood(ctx, 1 - u, { variant: state.variant, normalSmile: 0.18 });
+        minDur: 0.42,
+        drive(ctx,u) {
+          salute(ctx,1-quintic(u));
         },
         onExit({ rig, P }) {
           clearPerformanceMood(rig, P);

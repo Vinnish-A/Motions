@@ -15,7 +15,7 @@ function volumeSliderPoint(desk, value) {
 
 export default {
   name: 'volume_reach',
-  zh: '半成品：起身探出，左手撑桌，右手捏住滑块拉高音量，再坐回去',
+  zh: '退椅撑桌起身探出，左手撑桌，右手捏住滑块拉高音量，再坐回去',
   group: 'body',
   layer: 'body',
   hands: 'both',
@@ -27,7 +27,9 @@ export default {
     const t = c.u * duration;
     const fade = (start, end) => ease.sine((t - start) / (end - start));
     const sit = fade(lift + 0.77, duration);
-    const stand = fade(0.14, 1.02) * (1 - sit);
+    const stand=fade(.55,1.38)*(1-sit);
+    const scoot=fade(.05,.50)*(1-fade(duration-.38,duration));
+    c.env.setChairOffset?.(0,0,-.115*scoot,0);
     const seatFold = Math.sin(Math.PI * sit);
     const brace = fade(1.03, 1.64) * (1 - fade(lift + 0.55, lift + 0.83));
     const risingLoad = fade(0, 0.33) * (1 - fade(0.32, 0.83));
@@ -59,7 +61,7 @@ export default {
 
     const poseWeight = fade(0, 0.38) * (1 - fade(lift + 0.96, duration));
     const pitch = (0.12 + 0.08 * stand + 0.18 * load + 0.19 * seatFold) * (1 - lean) + 1.05 * lean;
-    P.hip.set(0, 0.19 * stand - 0.08 * lean, -0.045 * lean - 0.035 * seatFold);
+    P.hip.set(0, 0.19 * stand - 0.08 * lean, -.045*lean-.035*seatFold-.088*scoot*(1-stand));
     P.lean.lerp(new Vector3(pitch, -0.15 * lean, 0.44 * lean), poseWeight);
     P.head.set(0.03 * lean, 0, 0.05 * lean);
     P.shL.set((-0.04 * stand - 0.07 * lean + 0.045 * load * brace) * poseWeight, (0.13 + 0.09 * load) * poseWeight);
@@ -119,6 +121,15 @@ export default {
       }
     }
 
+    const press=Math.max(fade(.05,.41)*(1-fade(1.14,1.58)),fade(4.10,4.43)*(1-fade(4.68,4.99)));
+    for(const [arm,s] of [[P.L,1],[P.R,-1]]){
+      if(!press)break;
+      arm.pos.lerp(new Vector3(.19*s,desk.top+.018,desk.front-desk.depth+.04),press);
+      arm.d1.lerp(new Vector3(0,-.06,1),press).normalize();
+      arm.d2.lerp(new Vector3(0,-1,0),press).normalize();
+      if(press>.42){arm.eff='palm';arm.grip='desk_brace';arm.grip2=null;}
+    }
+    P.lean.x+=.26*press;
     const timeScale = c.dur / duration;
     c.emit(touch * timeScale, 'motionCue', { phase: 'grip' });
     c.emit(dragStart * timeScale, 'motionCue', { phase: 'drag' });
@@ -126,6 +137,7 @@ export default {
   },
   end(c) {
     c.P.L.grip2 = c.P.R.grip2 = null;
-    c.env.showVolumeSlider?.(null, c.u >= 1);
+    c.env.setChairOffset?.(0,0,0,0);
+    c.env.showVolumeSlider?.(null,c.u>=1);
   },
 };

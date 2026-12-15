@@ -1,3 +1,4 @@
+import { poseHand, poseWeight, settle } from '../motions/seated-gestures.js';
 // Categories 5, 6, 7 & 8 (M40–M64): Emote/Playful, Turing Live-Verification, Study-Room Environment,
 // and Impossible/Boundary Request Fallback Segmented Skills (`site/skills/emote-turing-env-skills.js`).
 import * as THREE from 'three';
@@ -117,24 +118,13 @@ export function registerEmoteTuringEnvSkills(registry) {
         id: 'B1_layered_arm_cross',
         label: '中割1：胸前前后错层抱臂并微抬下巴轻哼定格',
         nominalDur: 1.75,
-        minDur: 1.45,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          const w = u < 0.22 ? quintic(u / 0.22) : u > 0.78 ? quintic((1 - u) / 0.22) : 1;
-          if (w > 0.85) state.crossed = true;
-
-          // Layered Y & Z separation (`L` at dy=0.26, z=0.225; `R` at dy=0.215, z=0.180) prevents forearm-on-forearm & chest clipping!
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(bodyLocalToWorld(world, rig, -0.075, 0.265, 0.225), w), {
-            d1: [-0.92, 0.12, -0.32], d2: [0, -0.2, -0.95], preset: w > 0.2 ? 'open_palm' : 'relaxed', elbowSpread: 0.56, deskClearance: 0.08, hl: 0.04,
-          });
-          setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(bodyLocalToWorld(world, rig, 0.075, 0.220, 0.185), w), {
-            d1: [0.92, 0.12, -0.32], d2: [0, -0.2, -0.95], preset: w > 0.2 ? 'open_palm' : 'relaxed', elbowSpread: 0.52, deskClearance: 0.07, hl: 0.04,
-          });
-          enforceTwoHandSeparation(P, 0.048);
-          P.lean.x = state.startLean.x - 0.05 * w;
-          P.head.x -= 0.06 * w;
-          P.head.y += 0.08 * w;
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.14 });
+        minDur: 1.75,
+        drive(ctx,u) {
+          const {P,state}=ctx,k=poseWeight(u);
+          settle(ctx,k);
+          poseHand(ctx,'L',[-.112,.148,.018],k,[-1,.26,-.15],[0,0,-1],'relaxed');
+          poseHand(ctx,'R',[.101,.082,.046],poseWeight(u,.30),[1,.34,-.31],[0,0,-1],'relaxed');
+          P.head.z+=.081*k;if(k>.92)state.crossed=true;
         },
         onExit({ rig, P }) {
           clearPerformanceMood(rig, P);
@@ -226,7 +216,7 @@ export function registerEmoteTuringEnvSkills(registry) {
   registry.register({
     id: 'cover_ears',
     category: 'emote_playful',
-    zh: 'M43 捂耳朵（双掌向上内扣真捂双耳 + 缩肩轻轻摇头「不听不听」）',
+    zh: 'M43 捂耳朵（双手贴住耳侧 + 缩肩轻轻摇头「不听不听」）',
     capabilities: ['armsAndWrists', 'handsAndFingers', 'headAndNeck', 'gazeAndEyes'],
     resources: ['torso', 'head', 'gaze', 'arm.L', 'arm.R', 'hand.L', 'hand.R'],
     cancelPolicy: 'immediate_safe',
@@ -242,43 +232,21 @@ export function registerEmoteTuringEnvSkills(registry) {
         id: 'B1_cup_ears_shake',
         label: '中割1：双手掌心向内向上紧贴捂住左右双耳并轻轻摇头',
         nominalDur: 1.75,
-        minDur: 1.45,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          rig._allowNearFaceFlex = true;
-          const w = u < 0.20 ? quintic(u / 0.20) : u > 0.80 ? quintic((1 - u) / 0.20) : 1;
-          if (w > 0.85) state.covered = true;
-          const shake = u > 0.20 && u < 0.80 ? Math.sin(((u - 0.20) / 0.60) * Math.PI * 4) * 0.13 : 0;
-          P.head.y += shake;
-          P.head.x += 0.04 * w;
-          P.shL.x += 0.055 * w;
-          P.shR.x += 0.055 * w;
-
-          // Wrists placed directly below/beside left & right ears so upturned cupped palms cover both ears!
-          const earL = rig.headWorld(new V3(0.105, -0.045, 0.035));
-          const earR = rig.headWorld(new V3(-0.105, -0.045, 0.035));
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(earL, w), {
-            d1: [-0.18, 0.96, 0.15],
-            d2: [-0.96, -0.18, 0.15],
-            preset: w > 0.2 ? 'cup' : 'relaxed',
-            elbowSpread: 0.44,
-            elbowDown: -0.52,
-            allowFaceSurface: true,
-            deskClearance: 0.09,
-            hl: 0.032,
-          });
-          setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(earR, w), {
-            d1: [0.18, 0.96, 0.15],
-            d2: [0.96, -0.18, 0.15],
-            preset: w > 0.2 ? 'cup' : 'relaxed',
-            elbowSpread: 0.44,
-            elbowDown: -0.52,
-            allowFaceSurface: true,
-            deskClearance: 0.09,
-            hl: 0.032,
-          });
-          rig.setMorph('Fcl_EYE_Close', 0.45 * w);
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.14 });
+        minDur: 1.75,
+        drive(ctx,u) {
+          const {P,state,rig}=ctx,k=poseWeight(u);
+          settle(ctx,k);
+          rig._allowNearFaceFlex=true;
+          P.head.y+=.13*Math.sin(u*Math.PI*5)*k;
+          P.lean.x+=.42*k; P.head.x+=.29*k; P.shL.y-=.18*k; P.shR.y-=.18*k;
+          P.shL.x+=.13*k;P.shR.x+=.13*k;
+          for(const s of [-1,1]){
+            const ear=rig.headWorld(new V3(s*.079,.023,.001));
+            poseHand(ctx,s===1?'L':'R',ear,k,[-s*.42,.42,-.82],[-s,0,0],'relaxed','tip');
+            P[s===1?'L':'R'].pole.set(.24*s,-.87,.26);
+          }
+          P.lid=.64*k;
+          if(k>.9)state.covered=true;
         },
         onExit({ rig, P }) {
           rig._allowNearFaceFlex = false;
@@ -322,50 +290,16 @@ export function registerEmoteTuringEnvSkills(registry) {
     breakdowns: [
       {
         id: 'B1_frantic_nod_and_rattle',
-        label: '中割1：双掌胸侧抬起配合高频点头与拨浪鼓摆手摇头',
+        label: '中割1：双掌留桌，先连点再左右摇头',
         nominalDur: 1.75,
-        minDur: 1.45,
-        drive(ctx, u) {
-          const { world, rig, P, state, intensity = 1 } = ctx;
-          const deskTop = world?.perf?.env?.cfg?.desk?.top ?? rig?.cfg?.desk?.top ?? 0.72;
-          const envW = bell(u, 0.35);
-          state.cycles = Math.max(state.cycles, u * 5);
-          const doNod = state.mode === 'nod' || (state.mode === 'combo' && u < 0.52);
-          let handBobY = 0;
-          let handSwayX = 0;
-          if (doNod) {
-            const localU = state.mode === 'combo' ? u / 0.52 : u;
-            const nod = Math.sin(localU * Math.PI * 6) * 0.18 * intensity * envW;
-            P.head.x += nod;
-            P.lean.x = state.startLean.x + nod * 0.28;
-            handBobY = -nod * 0.14;
-          } else {
-            const localU = state.mode === 'combo' ? (u - 0.52) / 0.48 : u;
-            const shake = Math.sin(localU * Math.PI * 6) * 0.23 * intensity * envW;
-            P.head.y += shake;
-            P.head.z += -shake * 0.26;
-            P.lean.y = state.startLean.y + shake * 0.20;
-            handSwayX = shake * 0.22;
-          }
-          const tgtL = new V3(0.175 + handSwayX, deskTop + 0.22 + handBobY, 0.28);
-          const tgtR = new V3(-0.175 + handSwayX, deskTop + 0.22 + handBobY, 0.28);
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(tgtL, envW), {
-            d1: [-0.10 + handSwayX * 2.2, 0.88, 0.44],
-            d2: [-0.55, -0.15, 0.82],
-            preset: envW > 0.2 ? 'open_palm' : 'relaxed',
-            elbowSpread: 0.36,
-            deskClearance: 0.08,
-            hl: 0.028,
-          });
-          setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(tgtR, envW), {
-            d1: [0.10 + handSwayX * 2.2, 0.88, 0.44],
-            d2: [0.55, -0.15, 0.82],
-            preset: envW > 0.2 ? 'open_palm' : 'relaxed',
-            elbowSpread: 0.36,
-            deskClearance: 0.08,
-            hl: 0.028,
-          });
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.24 });
+        minDur: 1.75,
+        drive(ctx,u) {
+          const {P,state}=ctx,k=poseWeight(u);
+          settle(ctx,k);
+          const nod=state.mode==='nod'||(state.mode==='combo'&&u<.52);
+          if(nod)P.head.x+=.39*Math.sin(10*Math.PI*u)*k;
+          else P.head.y+=.58*Math.sin(10*Math.PI*u)*k;
+          state.cycles=Math.max(state.cycles,u*5);
         },
         onExit({ rig, P }) {
           clearPerformanceMood(rig, P);
@@ -389,7 +323,7 @@ export function registerEmoteTuringEnvSkills(registry) {
   registry.register({
     id: 'silly_grimace_eyeroll',
     category: 'emote_playful',
-    zh: 'M45 做鬼脸/歪嘴翻白眼（左掌颊侧搞怪扮鬼脸耸肩歪头 + 歪嘴半眯眼翻白眼吐槽）',
+    zh: 'M45 做鬼脸/歪嘴翻白眼（双手落桌耸肩歪头 + 歪嘴半眯眼翻白眼吐槽）',
     capabilities: ['armsAndWrists', 'handsAndFingers', 'spineAndPelvis', 'headAndNeck', 'gazeAndEyes'],
     resources: ['torso', 'head', 'gaze', 'arm.L', 'hand.L'],
     cancelPolicy: 'immediate_safe',
@@ -403,7 +337,7 @@ export function registerEmoteTuringEnvSkills(registry) {
     breakdowns: [
       {
         id: 'B1_asymmetric_grimace_and_eyeroll',
-        label: '中割1：左掌颊旁俏皮张指耸肩歪头 + 歪嘴翻白眼做鬼脸',
+        label: '中割1：双手留桌，歪嘴翻白眼做鬼脸',
         nominalDur: 1.65,
         minDur: 1.35,
         drive(ctx, u) {
@@ -412,19 +346,8 @@ export function registerEmoteTuringEnvSkills(registry) {
           const w = u < 0.22 ? quintic(u / 0.22) : u > 0.80 ? quintic((1 - u) / 0.20) : 1;
           if (w > 0.75) state.grimaced = true;
 
-          // Cheeky playful left-hand claw/splay gesture beside left cheek/temple + head-cock & mini shrug!
-          const wiggle = Math.sin(u * Math.PI * 6) * 0.015 * w;
-          const cheekGestureL = rig.headWorld(new V3(0.122, -0.024 + wiggle, 0.092));
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(cheekGestureL, w), {
-            d1: [0.16, 0.92, 0.34],
-            d2: [-0.28, -0.26, 0.92],
-            preset: w > 0.25 ? 'splay_wide' : 'relaxed',
-            elbowSpread: 0.38,
-            allowFaceSurface: true,
-            deskClearance: 0.08,
-            hl: 0.032,
-          });
-
+          settle(ctx,w);
+          P.mouth=.17*w;
           // Distinct mocking grimace + asymmetric smirk + upward-sideways eye-roll!
           rig.setMorph('Fcl_MTH_Fun', 0.56 * w);
           rig.setMorph('Momo_MTH_DetachedSmile_L', 0.74 * w);
@@ -500,28 +423,15 @@ export function registerEmoteTuringEnvSkills(registry) {
         id: 'B1_lean_and_triple_knuckle_knock',
         label: '中割1：上半身前倾，指节在镜头前玻璃平面连叩三下（「喂，在看吗」）',
         nominalDur: 1.85,
-        minDur: 1.55,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          const envW = u < 0.20 ? quintic(u / 0.20) : u > 0.80 ? quintic((1 - u) / 0.20) : 1;
-          const activeU = clamp((u - 0.20) / 0.60, 0, 1);
-          const tap = u >= 0.20 && u <= 0.80 ? Math.max(0, Math.sin(activeU * Math.PI * 3.0)) : 0;
-          state.knocks = Math.max(state.knocks, Math.round(activeU * 3));
-
-          P.lean.x = state.startLean.x + 0.16 * envW;
-          P.head.x -= 0.08 * envW;
-          P.head.z += 0.07 * envW;
-
-          const glassPt = bodyLocalToWorld(world, rig, 0.08, 0.39, 0.36 + 0.032 * tap);
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(glassPt, envW), {
-            d1: [0, 0.92, 0.35],
-            d2: [0, 0, -1], // Back/knuckle of curled finger faces camera glass!
-            preset: envW < 0.2 ? 'relaxed' : 'knuckle_knock',
-            elbowSpread: 0.45,
-            deskClearance: 0.09,
-            hl: 0.022,
-          });
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.18 });
+        minDur: 1.85,
+        drive(ctx,u) {
+          const {P,state}=ctx,k=poseWeight(u),p=quintic((u-.19)/.58);
+          settle(ctx,k);
+          const beat=Math.max(0,-Math.cos(6*Math.PI*p));
+          P.lean.x+=.37*k;P.hip.z+=.061*k;
+          poseHand(ctx,'R',[-.055,.196,.29+.079*beat],k,[.1,.28,.95],[.94,-.26,.03],'fist');
+          P.R.hl=.016;
+          state.knocks=Math.max(state.knocks,Math.round(3*p));
         },
         onExit({ rig, P }) {
           clearPerformanceMood(rig, P);
@@ -563,36 +473,15 @@ export function registerEmoteTuringEnvSkills(registry) {
         id: 'B1_fold_arms_and_rest_cheek',
         label: '中割1：双前臂平叠于桌面，俯身侧头枕臂趴桌小憩',
         nominalDur: 2.25,
-        minDur: 1.90,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          const w = u < 0.26 ? quintic(u / 0.26) : u > 0.76 ? quintic((1 - u) / 0.24) : 1;
-          const leanAdd = 0.34 * w;
-          state.maxLean = Math.max(state.maxLean, leanAdd);
-
-          P.lean.x = state.startLean.x + leanAdd;
-          P.head.y += -0.34 * w;
-          P.head.z += 0.14 * w;
-
-          // Forearms folded cleanly above desk top (`y = deskTop + 0.048m`, separated in Z so zero overlap!)
-          const pillowL = bodyLocalToWorld(world, rig, -0.05, 0.08, 0.32);
-          const pillowR = bodyLocalToWorld(world, rig, 0.06, 0.06, 0.27);
-          pillowL.y = Math.max(pillowL.y, state.deskTop + 0.052);
-          pillowR.y = Math.max(pillowR.y, state.deskTop + 0.042);
-
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(pillowL, w), {
-            d1: [-0.95, 0.05, 0.15], d2: [0, -1, 0], preset: 'relaxed', deskClearance: 0.048, hl: 0.05,
-          });
-          setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(pillowR, w), {
-            d1: [0.95, 0.05, 0.15], d2: [0, -1, 0], preset: 'relaxed', deskClearance: 0.038, hl: 0.05,
-          });
-          if (w > 0.3) enforceTwoHandSeparation(P, 0.045);
-          if (state.variant === 'anomaly') {
-            applyPerformanceMood(ctx, u, { variant: 'anomaly' });
-          } else {
-            P.lid = 0.38 * w;
-            P.expr.relaxed = 0.32 * w;
-          }
+        minDur: 2.25,
+        drive(ctx,u) {
+          const {P,state}=ctx,k=poseWeight(u,.37);
+          settle(ctx,k);
+          poseHand(ctx,'R',[.061,.03,.174],poseWeight(u),[.92,-.1,.31],[0,-1,0],'rest');
+          poseHand(ctx,'L',[-.066,.066,.208],poseWeight(u),[-.92,-.1,.31],[0,-1,0],'rest');
+          P.lean.x+=.93*k;P.hip.y-=.09*k;
+          P.head.y-=.83*k;P.head.x+=.36*k;P.lid=k*(u<.6?.92:.21);
+          state.maxLean=Math.max(state.maxLean,.93*k);
         },
         onExit({ rig, P }) {
           P.lid = 0.06;
@@ -855,24 +744,13 @@ export function registerEmoteTuringEnvSkills(registry) {
         id: 'B1_lean_in_inspect_viewer',
         label: '中割1：前倾逼近摄像头，微歪头上下左右打量屏幕外玩家后坐回',
         nominalDur: 2.05,
-        minDur: 1.75,
-        drive(ctx, u) {
-          const { world, rig, P, perf, state } = ctx;
-          const w = u < 0.26 ? quintic(u / 0.26) : u > 0.78 ? quintic((1 - u) / 0.22) : 1;
-          state.maxForwardLean = Math.max(state.maxForwardLean, 0.26 * w);
-
-          P.lean.x = state.startLean.x + 0.26 * w;
-          P.head.x -= 0.17 * w; // Lift face squarely toward camera while leaning forward
-          P.head.z += 0.08 * w * Math.sin(u * Math.PI * 2);
-
-          const braceL = bodyLocalToWorld(world, rig, 0.19, 0.08, 0.34);
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(braceL, w), {
-            preset: 'open_palm', deskClearance: 0.032, hl: 0.045,
-          });
-
-          const cam = perf?.env?.camPos?.() || new V3(0, 1.45, 1.55);
-          const scanPt = cam.clone().add(new V3(Math.sin(u * Math.PI * 3) * 0.05 * w, 0, 0));
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.16, focusTarget: scanPt });
+        minDur: 2.05,
+        drive(ctx,u) {
+          const {P,state}=ctx,k=poseWeight(u,.32);
+          settle(ctx,k);
+          P.lean.x+=.56*k;P.hip.z+=.097*k;P.head.z+=.113*k;
+          P.head.x-=.25*k;P.lean.z+=.051*k;
+          state.maxForwardLean=Math.max(state.maxForwardLean,.56*k);
         },
         onExit({ rig, P }) {
           clearPerformanceMood(rig, P);
@@ -977,26 +855,11 @@ export function registerEmoteTuringEnvSkills(registry) {
         minDur: 1.15,
         drive(ctx, u) {
           const { world, rig, P, state } = ctx;
-          const nosePt = rig.headWorld(new V3(0.012, -0.018, 0.132));
-          const earPt = rig.headWorld(new V3(0.112, -0.020, 0.018));
-          let target;
-          if (u < 0.45) {
-            target = state.startL.clone().lerp(nosePt, quintic(u / 0.45));
-          } else if (u < 0.85) {
-            target = nosePt.clone().lerp(earPt, quintic((u - 0.45) / 0.40));
-          } else {
-            target = earPt.clone();
-          }
-          setSafeHandTarget(world, rig, P, 'L', target, {
-            d1: [-0.35, 0.72, -0.55],
-            d2: [-0.8, 0, -0.5],
-            preset: 'num_1',
-            elbowSpread: 0.68,
-            allowFaceSurface: true,
-            deskClearance: 0.08,
-            hl: 0.032,
-          });
-          applyPerformanceMood(ctx, u, { variant: 'normal', normalSmile: 0.18 });
+          const k=quintic(u/.37),slide=quintic((u-.47)/.36);
+          settle(ctx,k); rig._allowNearFaceFlex=true; P.lean.x+=.29*k; P.shL.y-=.22*k; P.head.x+=.085*k;
+          const target=rig.headWorld(new V3(.01+.078*slide,.045-.017*slide,.112-.112*slide));
+          target.x+=.05*Math.sin(slide*Math.PI);
+          poseHand(ctx,'L',target,k,[-.42,.38,-.84],[-.65,0,-.58],'point','tip');
         },
       },
       {
@@ -1006,13 +869,12 @@ export function registerEmoteTuringEnvSkills(registry) {
         minDur: 1.05,
         drive(ctx, u) {
           const { world, rig, P, state } = ctx;
-          const retK = quintic(Math.min(1, u * 1.8));
-          setSafeHandTarget(world, rig, P, 'L', P.L.pos.clone().lerp(state.startL, retK), {
-            preset: 'relaxed', hl: 0.045,
-          });
+          const keep=1-quintic(u/.32);
+          settle(ctx,keep);
+          poseHand(ctx,'L',rig.headWorld(new V3(.088,.028,0)),keep,[-.42,.38,-.84],[-.65,0,-.58],'point','tip');
           // Suppress random blink & drive 3 crisp deliberate 1-2-3 blinks!
           P.blink = false;
-          const blinkVal = Math.pow(Math.max(0, Math.sin(u * Math.PI * 3.0)), 1.6);
+          const blinkVal = Math.pow(Math.abs(Math.sin(u * Math.PI * 3.0)), 1.6);
           state.blinksCompleted = Math.max(state.blinksCompleted, Math.min(3, Math.floor(u * 3.0) + 1));
           rig.setMorph('Fcl_EYE_Close_L', 0.98 * blinkVal);
           rig.setMorph('Fcl_EYE_Close_R', 0.98 * blinkVal);
@@ -1020,7 +882,7 @@ export function registerEmoteTuringEnvSkills(registry) {
           P.blink = false;
         },
         onExit({ rig, P, state }) {
-          rig.setMorph('Fcl_EYE_Close_L', 0);
+          rig._allowNearFaceFlex=false;rig.setMorph('Fcl_EYE_Close_L',0);
           rig.setMorph('Fcl_EYE_Close_R', 0);
           clearPerformanceMood(rig, P);
           if (state.variant === 'anomaly') P.blink = false;
@@ -1036,7 +898,7 @@ export function registerEmoteTuringEnvSkills(registry) {
       },
     },
     cleanup({ rig, P }) {
-      rig.setMorph('Fcl_EYE_Close_L', 0);
+      rig._allowNearFaceFlex=false;rig.setMorph('Fcl_EYE_Close_L',0);
       rig.setMorph('Fcl_EYE_Close_R', 0);
       clearPerformanceMood(rig, P);
     },
@@ -1136,7 +998,7 @@ export function registerEmoteTuringEnvSkills(registry) {
       },
       {
         id: 'B2_present_mug_to_camera',
-        label: '中割2：将杯子端至镜头前微倾展示，左手在旁摊掌介绍',
+        label: '中割2：将杯子端至镜头前，左手托住底缘',
         nominalDur: 1.15,
         minDur: 0.96,
         drive(ctx, u) {
@@ -1149,7 +1011,7 @@ export function registerEmoteTuringEnvSkills(registry) {
           P.R.grip = 'mug';
           P.mugHeld = 1;
 
-          const pointL = bodyLocalToWorld(world, rig, 0.11, 0.31, 0.29);
+          const pointL=rig.mug.position.clone().add(new V3(.041,-.008,.007));
           setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(pointL, w), {
             d1: [-0.65, 0.45, 0.55], d2: [0, 0.85, 0.45], preset: 'open_palm', deskClearance: 0.07, hl: 0.04,
           });
@@ -1344,7 +1206,7 @@ export function registerEmoteTuringEnvSkills(registry) {
         id: 'B1_press_lamp_switch_twice',
         label: '中割1：伸手按灭台灯查看冷光，再按亮恢复自习暖光',
         nominalDur: 1.95,
-        minDur: 1.65,
+        minDur: 1.95,
         drive({ world, rig, P, state }, u) {
           const reachW = u < 0.22 ? quintic(u / 0.22) : u > 0.80 ? quintic((1 - u) / 0.20) : 1;
           const press1 = u >= 0.24 && u <= 0.38 ? bell((u - 0.24) / 0.14) : 0;
@@ -1357,12 +1219,13 @@ export function registerEmoteTuringEnvSkills(registry) {
             state.toggledBack = true;
             world.toggleStudyLamp?.(true);
           }
-          const hover = state.switchPt.clone().add(new V3(0, 0.032 - 0.018 * Math.max(press1, press2), 0.02));
-          setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(hover, reachW), {
-            d1: [0.15, -0.35, -0.92], d2: [0, -1, 0], preset: reachW > 0.2 ? 'num_1' : 'relaxed', deskClearance: 0.024, hl: 0.035,
-          });
-          P.gaze.copy(state.switchPt);
-          P.headFollow = 0.75;
+          const hover=state.switchPt.clone();
+          hover.y+=.026*(1-Math.max(press1,press2));
+          poseHand({P,world},'L',hover,reachW,[.45,-.34,.85],[0,-1,0],'point','tip');
+          P.L.grip='point'; P.L.hl=.012;
+          P.R.grip='rest';
+          P.gaze.copy(hover).lerp(new V3(.22,.99,.16),bell((u-.32)/.36));
+          P.headFollow=.52;
         },
         onExit({ world, rig, P }) {
           world.toggleStudyLamp?.(true);
@@ -1515,15 +1378,20 @@ export function registerEmoteTuringEnvSkills(registry) {
           id: state.wasTipped ? 'B1_upright_holder_and_pick_pens_1by1' : 'B1_adjust_holder_tap_tops_and_smooth_book',
           label: state.wasTipped
             ? '中割1：左手扶正笔筒挪近立刻松手歇桌边，右手46度斜捏散落笔移至筒口松手顺重力滑入后推回笔筒'
-            : '中割1：左手微调笔筒1.5cm、右手逐一点顺笔尾后双手向两侧抹平书页',
+            : '中割1：左手轻扶筒壁确认放稳，撤手后沿中缝向两侧抹平书页',
           nominalDur: state.dur,
-          minDur: state.dur * 0.92,
+          minDur: state.dur,
           maxDur: state.dur + 1.2,
           drive(ctx, u) {
             const { world, rig, P } = ctx;
             const cfg = world.perf.env.cfg;
             P.penHeld = 0;
             if (u > 0.75) state.tidied = true;
+            if(!state.wasTipped) {
+              const lean=quintic(u/.20)*(1-quintic((u-.48)/.21));
+              ctx.legIk.pelvisPitch=.53*lean;
+              P.hl.body=.046;
+            }
 
             drivePenHolderTidyOrPickup({
               rig,
@@ -1565,6 +1433,7 @@ export function registerEmoteTuringEnvSkills(registry) {
       },
     },
     cleanup({ world, rig, P }) {
+      world.legIk.pelvisPitch=0;
       clearPerformanceMood(rig, P);
       if (rig._sharedPenHolderProp && world?.perf?.env?.cfg) {
         rig._sharedPenHolderProp.syncCfg(world.perf.env.cfg);
@@ -1654,22 +1523,12 @@ export function registerEmoteTuringEnvSkills(registry) {
         id: 'B1_double_palm_wave_no',
         label: '中割1：胸前双掌朝外同步左右轻摆三次并摇头浅笑',
         nominalDur: 1.65,
-        minDur: 1.40,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          const envW = u < 0.18 ? quintic(u / 0.18) : u > 0.82 ? quintic((1 - u) / 0.18) : 1;
-          if (envW > 0.85) state.wavedOff = true;
-          const sw = Math.sin(u * Math.PI * 5) * 0.055 * envW;
-
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(bodyLocalToWorld(world, rig, 0.12 + sw, 0.35, 0.27), envW), {
-            d1: [sw * 3, 0.95, 0.15], d2: [0, 0, 1], preset: envW > 0.2 ? 'open_palm' : 'relaxed', deskClearance: 0.08, hl: 0.032,
-          });
-          setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(bodyLocalToWorld(world, rig, -0.12 + sw, 0.35, 0.27), envW), {
-            d1: [sw * 3, 0.95, 0.15], d2: [0, 0, 1], preset: envW > 0.2 ? 'open_palm' : 'relaxed', deskClearance: 0.08, hl: 0.032,
-          });
-          enforceTwoHandSeparation(P, 0.06);
-          P.head.y += sw * 2.2;
-          applyPerformanceMood(ctx, u, { variant: 'normal', normalSmile: 0.24, shy: 0.4 });
+        minDur: 1.65,
+        drive(ctx,u) {
+          const {P,state}=ctx,k=poseWeight(u);
+          settle(ctx,k);P.head.y+=.25*Math.sin(4*Math.PI*u)*k;
+          for(const s of [-1,1])poseHand(ctx,s===1?'L':'R',[s*(.134+.04*Math.sin(5*Math.PI*u)),.19,.168],k,[.12*s,.94,.23],[0,-.2,.96],'flat');
+          if(k>.85)state.wavedOff=true;
         },
         onExit({ rig, P }) {
           clearPerformanceMood(rig, P);
@@ -1799,6 +1658,7 @@ export function registerEmoteTuringEnvSkills(registry) {
           const { rig, P, perf, state } = ctx;
           state.stared = true;
           P.R.pos.copy(state.freezeR);
+          P.R.pos.y+=.072*poseWeight(u);
           if (state.hadPen) { P.R.grip = 'pen'; P.R.eff = 'pen'; P.penHeld = 1; }
           P.still = 0.94;
           P.breath = 0.08;

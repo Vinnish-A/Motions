@@ -96,7 +96,7 @@ export default {
         .add(p);
     });
 
-    const approachArc = new V3(0.36, deskTop + 0.175, 0.43);
+    const approachArc = new V3(0.23, deskTop + 0.135, 0.316);
     const flickFollow = pushEnd.clone().add(new V3(-0.02, 0.052, -0.02));
     const handLift = pushEnd.clone().add(new V3(0.025, 0.088, -0.07));
 
@@ -170,7 +170,7 @@ export default {
         handTarget.lerpVectors(pushEnd, flickFollow, ease.out(u1));
         targetD1.lerpVectors(d1Flick, d1Flourish, u1).normalize();
         targetD2.lerpVectors(d2Flick, d2Flourish, u1).normalize();
-        grip = u1 > 0.35 ? 'wave' : 'point';
+        grip = u1 > 0.35 ? 'relaxed' : 'point';
         eff = u1 > 0.35 ? 'wrist' : 'tip';
       } else {
         const u2 = (u - 0.45) / 0.55;

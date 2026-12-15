@@ -527,66 +527,27 @@ export function drivePenHolderTidyOrPickup({
   // ---------------------------------------------------------------------------
   if (!wasInitiallyTipped) {
     const u = clamp(t / Math.max(0.1, dur), 0, 1);
-    if (u < 0.32) {
-      const su = u / 0.32;
-      const w = bell(su);
-      const slideX = -0.018 * bell(su);
-      prop.placeHolderUpright(slideX, slideX * 0.6);
-      for (let i = 0; i < 5; i++) prop.placePenInSlot(i, 0);
-
-      P.gaze.set(HOLDER_POS.x + slideX, deskTop + 0.06, HOLDER_POS.z);
-      P.headFollow = 0.76;
-      P.lean.x += 0.14 * w;
-      P.lean.y += 0.08 * w;
-
-      P.L.pos.set(HOLDER_POS.x + slideX + HOLDER_R + 0.008, deskTop + 0.056, HOLDER_POS.z - 0.01);
-      P.L.eff = 'palm';
-      P.L.a1 = 'f'; P.L.d1.set(-0.25, -0.05, 0.96).normalize();
-      P.L.a2 = 'p'; P.L.d2.set(-0.94, -0.22, -0.25).normalize();
-      P.L.pole.set(0.45, -0.70, -0.54);
-      P.L.grip = w > 0.25 ? 'mug' : 'open_palm';
-      P.L.hl = 0.045;
-    } else if (u < 0.64) {
-      // Left hand rests relaxed on left desk margin while right fingertips lightly tap pen tops
-      prop.placeHolderUpright(-0.04, -0.04);
-      const su = (u - 0.32) / 0.32;
-      const idx = Math.min(4, Math.floor(su * 5));
-      const localU = (su * 5) - idx;
-      const tapDip = -0.006 * bell(localU);
-      for (let i = 0; i < 5; i++) prop.placePenInSlot(i, i === idx ? tapDip * 0.4 : 0);
-
-      P.lean.set(0.18, 0.16, -0.06);
-      P.hip.set(0.03, 0.015, -0.008);
-      P.shR.y = 0.11;
-
-      handFlat(P.L, new V3(0.24, deskTop + 0.022, 0.25), 'L');
-      P.L.grip = 'relaxed';
-      P.L.hl = 0.055;
-
-      const sp = prop.pens[idx].spec;
-      P.R.pos.set(HOLDER_POS.x - 0.04 + sp.slotX, deskTop + PEN_L + 0.012 + tapDip, HOLDER_POS.z - 0.04 + sp.slotZ);
-      P.R.eff = 'palm';
-      P.R.a1 = 'f'; P.R.d1.set(0.45, -0.08, 0.89).normalize();
-      P.R.a2 = 'p'; P.R.d2.set(0, -1, 0);
-      P.R.pole.set(-0.44, -0.72, -0.52);
-      P.R.grip = 'open_palm';
-      P.R.hl = 0.038;
-      P.gaze.set(HOLDER_POS.x - 0.04, deskTop + PEN_L, HOLDER_POS.z - 0.04);
-    } else {
-      const su = (u - 0.64) / 0.36;
-      const slideBack = 1 - quintic(clamp(su * 1.8, 0, 1));
-      prop.placeHolderUpright(-0.04 * slideBack, -0.04 * slideBack);
-      for (let i = 0; i < 5; i++) prop.placePenInSlot(i, 0);
-
+    if(u<.64){
+      // Anchor the cup for a fingertip check. No translation without a grip.
+      const reach=quintic(u/.20)*(1-quintic((u-.48)/.16));
+      const target=new V3(HOLDER_POS.x-HOLDER_R-.006,deskTop+.065,HOLDER_POS.z-.021);
+      P.hip.z+=.086*reach;P.lean.x+=.22*reach;P.hip.x+=.043*reach;
+      P.L.pos.lerp(target,reach); P.L.pos.y+=.042*Math.sin(Math.PI*reach);
+      P.L.eff='tip';P.L.grip='relaxed';P.L.hl=.023;
+      P.L.d1.set(.69,-.09,.74);P.L.d2.set(.13,-1,-.08);
+      handFlat(P.R,new V3(-.113,deskTop+.034,.193),'R');
+      P.gaze.copy(target);P.headFollow=.43;
+    }else{
+      const su=(u-.64)/.36;
       const w = bell(su);
       const sweep = quintic(su) * 0.11;
       P.lean.set(0.15, 0, 0);
       P.hip.set(0, 0, 0);
 
-      handFlat(P.L, new V3(nb.x + 0.032 + sweep, nb.top + 0.018, nb.z + 0.01), 'L');
-      handFlat(P.R, new V3(nb.x - 0.032 - sweep, nb.top + 0.018, nb.z + 0.01), 'R');
-      P.L.grip = 'open_palm';
-      P.R.grip = 'open_palm';
+      handFlat(P.L, new V3(nb.x + 0.032 + sweep, nb.top + 0.018, nb.z - 0.103), 'L');
+      handFlat(P.R, new V3(nb.x - 0.032 - sweep, nb.top + 0.018, nb.z - 0.103), 'R');
+      P.L.grip = 'rest';
+      P.R.grip = 'rest';
       P.L.hl = 0.045;
       P.R.hl = 0.045;
       P.gaze.set(nb.x, nb.top, nb.z);

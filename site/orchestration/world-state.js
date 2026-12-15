@@ -493,12 +493,19 @@ export class WorldState {
       lampShade.rotation.z = 0.35;
       const lampBulb = new THREE.Mesh(new THREE.SphereGeometry(0.018, 10, 8), lampBulbMat);
       lampBulb.position.set(0.21, deskCfg.top + 0.245, 0.17);
-      this.roomGroup.add(lampBase, lampStem, lampShade, lampBulb);
+      const switchWorld=new V3(.212,deskCfg.top+.020,.15);
+      const button=new THREE.Mesh(new THREE.CylinderGeometry(.011,.011,.006,16),mat(0xdda858));
+      button.position.copy(switchWorld);
+      const pool=new THREE.PointLight(0xffca81,.31,.76,.85);
+      pool.position.set(.186,deskCfg.top+.212,.188);
+      this.roomGroup.add(lampBase,lampStem,lampShade,lampBulb,button,pool);
       this._studyLampCtrl = {
         on: true,
-        switchWorld: new V3(0.25, deskCfg.top + 0.026, 0.14),
+        switchWorld,
         toggle(forceOn = null) {
           this.on = forceOn != null ? Boolean(forceOn) : !this.on;
+          pool.intensity=this.on ? .31 : 0;
+          lampShade.material.color.setHex(this.on?0xe5cfad:0x525057);
           lampBulbMat.color.setHex(this.on ? 0xffe4b5 : 0x262c36);
           return this.on;
         },

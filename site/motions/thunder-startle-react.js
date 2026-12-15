@@ -41,9 +41,9 @@ export default {
       c.perf.writePause = tier !== 'subtle';
       const u = t / 0.36;
       const spike = Math.sin(Math.PI * Math.pow(u, 0.5));
-      P.shL.x += 0.062 * spike * k;
-      P.shR.x += 0.058 * spike * k;
-      P.lean.x -= 0.048 * spike * k;
+      P.shL.x += 0.17*spike * k;
+      P.shR.x += 0.16*spike * k;
+      P.lean.x-=.21*spike*k;P.hip.y+=.04*spike*k;P.hl.sh=.023;P.hl.body=.03;P.L.pos.y+=.062*spike*k;
       P.head.x -= 0.075 * spike * k;
       P.R.pos.y += 0.022 * spike * k;
       P.gaze.lerp(st.winPos, clamp(u * 1.4, 0, 1));
@@ -68,7 +68,7 @@ export default {
       P.shL.x += 0.018 * (1 - u) * k + breath * 0.4;
 
       if (tier === 'startle') {
-        const chestPos = new V3(-0.045, 1.235 + breath * 0.45, 0.165);
+        const chestPos = c.rig.nb('upperChest').localToWorld(new V3(.016,.044,.119));
         P.L.pos.lerpVectors(st.baseL, chestPos, clamp(bell * 1.35, 0, 1));
         P.L.grip = 'relaxed'; P.L.eff = 'palm';
       }

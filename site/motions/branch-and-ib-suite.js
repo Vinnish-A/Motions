@@ -260,7 +260,7 @@ export const tauntLonelyChuckle = {
     P.shR.x += 0.032 * chucklePulse;
 
     // Proven zero-clip jawline prop geometry (tucked elbow <= 36°, wristSwing <= 33°!)
-    const jawProp = rig.headWorld(new V3(0.084, -0.106, 0.136));
+    const jawProp=rig.headWorld(new V3(.066,-.088,.155));
     const fromL = c.saved('fromL', () => rig.wristFor('L', P.L));
     const fromLD1 = c.saved('fromLD1', () => P.L.d1.clone());
     const fromLD2 = c.saved('fromLD2', () => P.L.d2.clone());
@@ -283,7 +283,7 @@ export const tauntLonelyChuckle = {
     const fromR = c.saved('fromR', () => rig.wristFor('R', P.R));
     const fromRD1 = c.saved('fromRD1', () => P.R.d1.clone());
     const fromRD2 = c.saved('fromRD2', () => P.R.d2.clone());
-    const penHover = c.nbPt(-0.075, 0.015, 0.044 - 0.008 * tap);
+    const penHover = c.nbPt(-.112,-.14,.065-.018*tap);
 
     P.R.pos.lerpVectors(fromR, penHover, envW);
     P.R.eff = 'wrist';
@@ -519,7 +519,7 @@ export const qboxCasualBrushOff = {
     const fromLD2 = c.saved('fromLD2', () => P.L.d2.clone());
     const lEnv = c.env4(0.08, 0.46, 1.25, 1.75, quintic, quintic);
     const flick = (t > 0.46 && t < 1.25) ? Math.sin(((t - 0.46) / 0.79) * Math.PI * 2) * 0.016 : 0;
-    const cornerL = c.nbPt(0.135 + flick * 0.4, 0.035, 0.032 + Math.abs(flick));
+    const cornerL = c.nbPt(.14+flick*1.55,-.133,.023+Math.abs(flick));
 
     P.L.pos.lerpVectors(fromL, cornerL, lEnv);
     P.L.eff = 'wrist';
@@ -537,7 +537,7 @@ export const qboxCasualBrushOff = {
     const fromRD2 = c.saved('fromRD2', () => P.R.d2.clone());
     const rEnv = c.env4(0.75, 1.12, 1.95, 2.45, quintic, quintic);
     const waveX = (t > 1.05 && t < 2.02) ? Math.sin((t - 1.05) * Math.PI * 4.2) * 0.022 : 0;
-    const brushR = c.nbPt(-0.085 + waveX, 0.01, 0.075);
+    const brushR = c.nbPt(-.112+waveX,-.142,.086);
 
     P.R.pos.lerpVectors(fromR, brushR, rEnv);
     P.R.eff = 'wrist';
@@ -587,7 +587,7 @@ export const qboxBoundaryLeanBite = {
 
     P.lean.x += 0.35 * envW;
     P.hip.y += 0.028 * envW;
-    P.hip.z -= 0.010 * envW;
+    P.hip.z += .062*envW; P.hl.body=.068;
     P.head.z -= 0.175 * envW; // Exact -10.0° cold examining head tilt
     P.gaze.copy(c.look('camera'));
     P.headFollow = 0.90;
@@ -596,7 +596,7 @@ export const qboxBoundaryLeanBite = {
     const fromL = c.saved('fromL', () => rig.wristFor('L', P.L));
     const fromLD1 = c.saved('fromLD1', () => P.L.d1.clone());
     const fromLD2 = c.saved('fromLD2', () => P.L.d2.clone());
-    const braceL = new V3(0.155, deskTop + 0.032, Math.min(0.52, cfg.desk.front - 0.10));
+    const braceL = new V3(0.155, deskTop + 0.032, Math.min(.29,cfg.desk.front-.10));
 
     P.L.pos.lerpVectors(fromL, braceL, envW);
     P.L.eff = 'wrist';
@@ -650,7 +650,7 @@ export const vodDmInterceptErase = {
   run(c) {
     const { P, rig, cfg, t, dur } = c;
     const deskTop = cfg.desk.top;
-    const edgeZ = Math.min(0.58, cfg.desk.front - 0.08);
+    const edgeZ = Math.min(.313,cfg.desk.front-.08);
     c.perf.writeActive = false;
     c.perf.writePause = true;
 
@@ -668,8 +668,8 @@ export const vodDmInterceptErase = {
     const restL = c.nbPt(0.105, -0.085, 0.030);
 
     // 14cm horizontal swipe across front desk edge: x = -0.01 -> +0.13
-    const swipeStart = new V3(-0.01, deskTop + 0.032, edgeZ);
-    const swipeEnd = new V3(0.13, deskTop + 0.032, edgeZ);
+    const swipeStart = new V3(-.064,deskTop+.035,edgeZ);
+    const swipeEnd = new V3(.182,deskTop+.035,edgeZ);
     const handW = c.env4(0.24, 0.68, 2.15, dur, quintic, quintic);
 
     if (t < 0.88) {
@@ -678,7 +678,7 @@ export const vodDmInterceptErase = {
       P.L.pos.y += 0.024 * bell(u);
     } else if (t < 1.36) {
       // Decisive 14cm horizontal erase swipe!
-      const u = quintic((t - 0.88) / 0.48);
+      const u = quintic((t - 0.88) / 0.33);
       P.L.pos.lerpVectors(swipeStart, swipeEnd, u);
     } else if (t < 2.15) {
       P.L.pos.copy(swipeEnd);

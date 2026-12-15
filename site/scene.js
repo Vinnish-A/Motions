@@ -337,7 +337,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     if (rig) {
       if (horrorController) horrorController.dispose();
       if (eyeController) eyeController.dispose();
-      for (const obj of [rig.vrm.scene, rig.keyboard, rig.pen, rig.mug, rig.cup2, rig.phone, rig.phoneShadow, rig.page, rig._sharedPenHolderProp?.root, rig._teasePenHolderProp?.root]) {
+      for (const obj of [rig.vrm.scene, rig.keyboard, rig.card, rig.pen, rig.mug, rig.cup2, rig.phone, rig.phoneShadow, rig.page, rig._sharedPenHolderProp?.root, rig._teasePenHolderProp?.root]) {
         if (obj) scene.remove(obj);
       }
     }

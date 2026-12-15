@@ -43,10 +43,17 @@ setup="""async () => {
    ghost.root.visible=!item; vrm.scene.visible=!!item;
    const frames=[], last=Math.round(60*(item?.dur||[2.4,3,1,1.5][phase]));
    const m={mode:phase===3?'chase':'search',speed:phase===1?2.2:phase===3?3.4:0,whisper:phase===2,x:0,z:0,yaw:0};
+   if(!item){
+     ghost.initialized=false;ghost.poseId=null;ghost.screamBlend=0;
+     ghost.root.position.z=0;
+   }
    records.length=0;
    for(let f=0;f<=last;f++){
      const t=f/60,u=f/last;
-     if(item)applySafeDancePose(THREE,dancer,item,t,f===0);
+     if(item){
+       applySafeDancePose(THREE,dancer,item,t,f===0);
+       if(f===0)for(let i=0;i<36;i++)vrm.springBoneManager?.update(1/60);
+     }
      else {
        m.animPhase=t*7.1;
        ghost.root.position.z=phase===3?1.12*(1-Math.exp(-Math.max(0,t-.135)*5)):phase===1?u*0.68:0;
@@ -54,7 +61,7 @@ setup="""async () => {
      }
      if(f!==Math.round(frames.length*last/9))continue;
      const close=phase===2;
-     cam.position.set(phase===1?.98:.12,close?1.51:1.18,close?.89:phase===0?1.53:phase===1?2.56:2.48);
+     cam.position.set(phase===1?.98:.12,close?1.51:1.18,id==="street_thomas_groove"?2.88:close?.89:phase===0?1.53:phase===1?2.56:2.48);
      cam.lookAt(0,close?1.43:phase===0?1.125:phase===3?1.04:.91,0);
      renderer.render(scene,cam);
      frames.push([t,renderer.domElement.toDataURL().split(',')[1]]);

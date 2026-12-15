@@ -1,5 +1,6 @@
+import { poseHand, poseWeight, settle, heart, wipeBrow } from '../motions/seated-gestures.js';
 // Category 4 (M29–M39): Streamer Idol, Traditional Live-Room & Study-Desk Signature Skills (`site/skills/stream-idol-skills.js`)
-//   M29 `heart_gestures` (手指比心 + 脸颊比心 / 头顶大比心)
+//   M29 `heart_gestures` (单手指心与歪头笑)
 //   M30 `peace_v_sign` (剪刀手 / 耶)
 //   M31 `flying_kiss_wink` (飞吻 + 单眼 Wink)
 //   M32 `thumbs_ok_666` (点赞 + 666 + OK 三合一精准手势)
@@ -29,12 +30,12 @@ const V3 = THREE.Vector3;
 
 export function registerStreamIdolSkills(registry) {
   // ===========================================================================
-  // M29: `heart_gestures` (手指比心 + 双手脸颊/头顶比心)
+  // M29: `heart_gestures` (脸侧单手比心)
   // ===========================================================================
   registry.register({
     id: 'heart_gestures',
     category: 'stream_idol',
-    zh: 'M29 比心合集（镜头前单手拇食指比心 → 双手脸颊比心/头顶大比心 → 柔和收手）',
+    zh: 'M29 镜头前单手拇食指比心，歪头后柔和收手',
     capabilities: ['armsAndWrists', 'handsAndFingers', 'headAndNeck', 'gazeAndEyes'],
     resources: ['torso', 'head', 'gaze', 'arm.L', 'arm.R', 'hand.L', 'hand.R'],
     cancelPolicy: 'immediate_safe',
@@ -52,76 +53,27 @@ export function registerStreamIdolSkills(registry) {
         id: 'B1_finger_heart_present',
         label: '中割1：抬手向镜头递出精致拇食指小心心并轻轻捻动',
         nominalDur: 0.96,
-        minDur: 0.80,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          const k = clamp(anticipationDriveSettle(Math.min(1, u * 1.8), { ant: 0.08, over: 0.05 }), 0, 1.05);
-          state.formed = true;
-          const pulse = Math.sin(u * Math.PI * 3) * 0.008;
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(bodyLocalToWorld(world, rig, 0.12, 0.36 + pulse, 0.30), k), {
-            d1: [-0.15, 0.92, 0.32], d2: [-0.25, 0, 0.95], preset: 'finger_heart', deskClearance: 0.08, hl: 0.035,
-          });
-          setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(bodyLocalToWorld(world, rig, -0.14, 0.24, 0.24), k * 0.5), {
-            preset: 'relaxed', deskClearance: 0.05, hl: 0.05,
-          });
-          P.head.z += 0.08 * bell(u);
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.30, shy: 0.3 });
+        minDur: 0.96,
+        drive(ctx,u) {
+          heart(ctx,quintic(u));
         },
       },
       {
         id: 'B2_double_cheek_or_overhead_heart',
-        label: '中割2：双手弧线上移贴近脸颊比心（或头顶大比心）定格',
+        label: '中割2：单手指心移到脸侧，歪头笑，短暂停留',
         nominalDur: 1.15,
-        minDur: 0.96,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          const k = quintic(Math.min(1, u * 2.1));
-          const isOverhead = state.style === 'overhead';
-          let targetL, targetR;
-          if (isOverhead) {
-            targetL = rig.headWorld(new V3(0.095, 0.215, 0.05));
-            targetR = rig.headWorld(new V3(-0.095, 0.215, 0.05));
-          } else {
-            targetL = rig.headWorld(new V3(0.118, -0.025, 0.085));
-            targetR = rig.headWorld(new V3(-0.118, -0.025, 0.085));
-          }
-          setSafeHandTarget(world, rig, P, 'L', P.L.pos.clone().lerp(targetL, k), {
-            d1: isOverhead ? [-0.65, 0.65, 0.2] : [-0.2, 0.92, 0.3],
-            d2: [-0.5, isOverhead ? -0.7 : 0, 0.5],
-            preset: 'cheek_heart',
-            elbowSpread: isOverhead ? 0.88 : 0.65,
-            elbowDown: isOverhead ? -0.18 : -0.62,
-            allowFaceSurface: !isOverhead,
-            deskClearance: 0.10,
-            hl: 0.035,
-          });
-          setSafeHandTarget(world, rig, P, 'R', P.R.pos.clone().lerp(targetR, k), {
-            d1: isOverhead ? [0.65, 0.65, 0.2] : [0.2, 0.92, 0.3],
-            d2: [0.5, isOverhead ? -0.7 : 0, 0.5],
-            preset: 'cheek_heart',
-            elbowSpread: isOverhead ? 0.88 : 0.65,
-            elbowDown: isOverhead ? -0.18 : -0.62,
-            allowFaceSurface: !isOverhead,
-            deskClearance: 0.10,
-            hl: 0.035,
-          });
-          enforceTwoHandSeparation(P, 0.055);
-          P.head.z += -0.07 * bell(u);
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.34, shy: 0.35 });
+        minDur: 1.15,
+        drive(ctx,u) {
+          heart(ctx,1);ctx.state.formed=true;
         },
       },
       {
         id: 'B3_lower_hands',
         label: '中割3：害羞浅笑落手回桌',
         nominalDur: 0.44,
-        minDur: 0.36,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          const k = quintic(u);
-          P.lean.lerp(state.startLean, k);
-          setSafeHandTarget(world, rig, P, 'L', P.L.pos.clone().lerp(state.startL, k), { preset: 'relaxed', hl: 0.05 });
-          setSafeHandTarget(world, rig, P, 'R', P.R.pos.clone().lerp(state.startR, k), { preset: 'relaxed', hl: 0.05 });
-          applyPerformanceMood(ctx, 1 - u, { variant: state.variant, normalSmile: 0.20 });
+        minDur: 0.44,
+        drive(ctx,u) {
+          heart(ctx,1-quintic(u));
         },
         onExit({ rig, P }) {
           clearPerformanceMood(rig, P);
@@ -335,7 +287,7 @@ export function registerStreamIdolSkills(registry) {
           }
           const preset = sub === 'thumbs' ? 'thumbs_up' : sub === '666' ? 'call_666' : 'ok_sign';
           const shake = sub === '666' ? Math.sin(u * Math.PI * 10) * 0.032 : 0;
-          const target = bodyLocalToWorld(world, rig, 0.16 + shake, 0.36 + (sub === 'thumbs' ? 0.015 * Math.sin(u * Math.PI * 4) : 0), 0.30);
+          const target = bodyLocalToWorld(world, rig, 0.124 + shake, 0.29 + (sub === 'thumbs' ? 0.015 * Math.sin(u * Math.PI * 4) : 0), 0.30);
 
           setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(target, envW), {
             d1: sub === '666' ? [-0.25 + shake * 8, 0.92, 0.25] : [0, 0.95, 0.2],
@@ -399,9 +351,9 @@ export function registerStreamIdolSkills(registry) {
           state.claps = Math.max(state.claps, Math.round(activeU * nClaps));
 
           // Separation bounces cleanly from 0.021m (touching palm pads) to 0.085m (open)!
-          const halfGap = 0.021 + 0.064 * clapWave;
-          const pL = bodyLocalToWorld(world, rig, halfGap, 0.34, 0.27);
-          const pR = bodyLocalToWorld(world, rig, -halfGap, 0.335, 0.27);
+          const halfGap=.009+.117*clapWave;
+          const pL = bodyLocalToWorld(world, rig, halfGap, .225, .33);
+          const pR = bodyLocalToWorld(world, rig, -halfGap, .225, .33);
 
           setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(pL, envW), {
             d1: [-0.15, 0.88, 0.42], d2: [-0.95, 0, 0.22], preset: envW < 0.2 ? 'relaxed' : 'open_palm', elbowSpread: 0.56, deskClearance: 0.08, hl: 0.022,
@@ -409,7 +361,7 @@ export function registerStreamIdolSkills(registry) {
           setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(pR, envW), {
             d1: [0.15, 0.88, 0.42], d2: [0.95, 0, 0.22], preset: envW < 0.2 ? 'relaxed' : 'open_palm', elbowSpread: 0.56, deskClearance: 0.08, hl: 0.022,
           });
-          if (envW > 0.3) enforceTwoHandSeparation(P, 0.038);
+          if (envW > 0.3) enforceTwoHandSeparation(P, 0.023);
           if (state.variant !== 'anomaly') {
             P.head.z += 0.05 * Math.sin(activeU * Math.PI * 2);
           }
@@ -556,28 +508,13 @@ export function registerStreamIdolSkills(registry) {
         id: 'B1_prop_cheek_and_tilt',
         label: '中割1：前倾支肘托腮并歪头注视镜头',
         nominalDur: 1.95,
-        minDur: 1.65,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          const envW = u < 0.22 ? quintic(u / 0.22) : u > 0.80 ? quintic((1 - u) / 0.20) : 1;
-          const tiltAngle = (state.variant === 'anomaly' ? 0.30 : 0.145) * envW;
-          state.maxTilt = Math.max(state.maxTilt, tiltAngle);
-
-          P.lean.x = state.startLean.x + 0.08 * envW;
-          P.lean.z = state.startLean.z + 0.05 * envW;
-          P.head.z += tiltAngle;
-
-          const jawSurface = rig.headWorld(new V3(0.106, -0.068, 0.068));
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(jawSurface, envW), {
-            d1: [0.15, 0.92, 0.32],
-            d2: [-0.88, 0.38, 0.2],
-            preset: envW < 0.2 ? 'relaxed' : 'cheek_heart',
-            elbowSpread: 0.38,
-            allowFaceSurface: true,
-            deskClearance: 0.08,
-            hl: 0.04,
-          });
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.26, shy: 0.2 });
+        minDur: 1.95,
+        drive(ctx,u) {
+          const {P,state,rig}=ctx,k=poseWeight(u);
+          settle(ctx,k); P.lean.x+=.32*k;P.head.z-=.25*k; P.lean.z-=.08*k;
+          state.maxTilt=Math.max(state.maxTilt,.25*k);
+          poseHand(ctx,'L',rig.headWorld(new V3(.046,-.021,.095)),k,[-.24,.79,-.47],[-.68,.35,-.53],'loose','knuckle');
+          P.L.pole.set(.45,-1,.68);
         },
         onExit({ rig, P }) {
           clearPerformanceMood(rig, P);
@@ -620,24 +557,13 @@ export function registerStreamIdolSkills(registry) {
         id: 'B1_fold_hands_and_bow',
         label: '中割1：双手合十于胸前并平稳前倾欠身鞠躬',
         nominalDur: 1.75,
-        minDur: 1.45,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          const handW = u < 0.18 ? quintic(u / 0.18) : u > 0.82 ? quintic((1 - u) / 0.18) : 1;
-          const bowW = u > 0.14 && u < 0.86 ? bell((u - 0.14) / 0.72, 0.85) : 0;
-          state.maxBow = Math.max(state.maxBow, bowW * 0.22);
-
-          P.lean.x = state.startLean.x + 0.22 * bowW;
-          P.head.x += 0.16 * bowW;
-
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(bodyLocalToWorld(world, rig, 0.022, 0.31, 0.25), handW), {
-            d1: [0, 0.92, 0.35], d2: [-0.95, 0, 0.2], preset: handW < 0.2 ? 'relaxed' : 'martial_palm', elbowSpread: 0.56, deskClearance: 0.08, hl: 0.04,
-          });
-          setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(bodyLocalToWorld(world, rig, -0.022, 0.31, 0.25), handW), {
-            d1: [0, 0.92, 0.35], d2: [0.95, 0, 0.2], preset: handW < 0.2 ? 'relaxed' : 'martial_palm', elbowSpread: 0.56, deskClearance: 0.08, hl: 0.04,
-          });
-          if (handW > 0.25) enforceTwoHandSeparation(P, 0.040);
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.26 });
+        minDur: 1.75,
+        drive(ctx,u) {
+          const {P,state}=ctx,k=poseWeight(u),bow=bell((u-.22)/.55,2);
+          settle(ctx,k);
+          for(const s of [-1,1])poseHand(ctx,s===1?'L':'R',[.014*s,.156-.052*bow,.135],k,[0,.81,.59],[-s,0,0],'flat');
+          P.lean.x+=.51*bow;P.head.x+=.35*bow;P.lid=.78*bow;
+          state.maxBow=Math.max(state.maxBow,.51*bow);
         },
         onExit({ rig, P }) {
           clearPerformanceMood(rig, P);
@@ -834,52 +760,23 @@ export function registerStreamIdolSkills(registry) {
         id: 'B1_wipe_brow_sweat',
         label: '中割1：左手抬至左额角横向轻拭擦汗',
         nominalDur: 0.82,
-        minDur: 0.68,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          const envW = bell(u, 0.75);
-          const wipeX = mix(0.02, 0.12, u);
-          const browPt = rig.headWorld(new V3(wipeX, 0.068, 0.128));
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(browPt, envW), {
-            d1: [-0.85, 0.35, 0.25],
-            d2: [0, 0, 1], // Back of hand wipes brow!
-            preset: 'open_palm',
-            elbowSpread: 0.72,
-            allowFaceSurface: true,
-            deskClearance: 0.08,
-            hl: 0.038,
-          });
-          P.head.x += 0.05 * envW;
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.14 });
+        minDur: 0.82,
+        drive(ctx,u) {
+          const k=quintic(u/.42);
+          settle(ctx,k);wipeBrow(ctx,k,quintic((u-.38)/.55));
         },
       },
       {
         id: 'B2_pat_chest_relief',
         label: '中割2：掌心落于胸前轻拍顺气两下，双肩随呼气自然放松下沉',
         nominalDur: 1.05,
-        minDur: 0.88,
-        drive(ctx, u) {
-          const { world, rig, P, state } = ctx;
-          state.patted = true;
-          const retK = u > 0.72 ? quintic((u - 0.72) / 0.28) : 0;
-          const pat = Math.abs(Math.sin(u * Math.PI * 3)) * 0.018 * (1 - retK);
-          const { chestPos } = getBodyLandmarks(world, rig);
-          const chestFront = chestPos.clone().add(new V3(0.02, 0.02, 0.128 + pat));
-
-          setSafeHandTarget(world, rig, P, 'L', chestFront.lerp(state.startL, retK), {
-            d1: [-0.75, 0.55, 0.2],
-            d2: [0, 0, -1], // Palm gently facing chest
-            preset: retK > 0.3 ? 'relaxed' : 'open_palm',
-            elbowSpread: 0.48,
-            allowFaceSurface: true,
-            deskClearance: 0.06,
-            hl: 0.038,
-          });
-          const breathRise = u < 0.35 ? bell(u / 0.35) * 0.09 : 0;
-          P.shL.x += breathRise;
-          P.shR.x += breathRise;
-          P.lean.x = state.startLean.x + 0.04 * (1 - retK);
-          applyPerformanceMood(ctx, 1 - retK, { variant: state.variant, normalSmile: 0.22 });
+        minDur: 1.05,
+        drive(ctx,u) {
+          const {P,state,rig}=ctx,k=1-quintic((u-.62)/.38);
+          settle(ctx,k);
+          const chest=rig.nb('upperChest').localToWorld(new V3(.025,.048,.11+.028*bell(u*1.5)));
+          poseHand(ctx,'L',rig.headWorld(new V3(.114,.090,.08)).lerp(chest,quintic(u/.37)),k,[-.9,.2,.11],[-.15,-.14,-1],'relaxed');
+          if(u>.42)state.patted=true;
         },
         onExit({ rig, P }) {
           clearPerformanceMood(rig, P);

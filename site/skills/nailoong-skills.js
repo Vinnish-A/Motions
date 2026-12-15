@@ -1,3 +1,4 @@
+import { poseHand, poseWeight, settle } from '../motions/seated-gestures.js';
 // Category 9 (M65–M70): Nailoong (奶龙) High-Frequency Signature Poses & Master Belly-Laugh Fallback
 // (`site/skills/nailoong-skills.js`).
 //
@@ -805,63 +806,14 @@ export function registerNailoongSkills(registry) {
         id: 'B1_pout_hunch_and_poke_index_tips',
         label: '中割1：委屈缩肩鼓腮，双腕宽距相对使伸直的双食指尖在胸前清晰对点而不相撞',
         nominalDur: 2.48,
-        minDur: 2.30,
-        drive(ctx, u) {
-          const { world, rig, P, perf, state } = ctx;
-          const w = u < 0.16 ? quintic(u / 0.16) : u > 0.86 ? quintic((1 - u) / 0.14) : 1;
-          const activeU = clamp((u - 0.12) / 0.76, 0, 1);
-          // Unaliased 2.6-cycle large bashful wrist-and-fingertip taps (`👉👈`: wrists travel ±0.125m <-> ±0.235m, tips meet at ±0.015m <-> ±0.125m!)
-          const pokeWave = Math.pow(Math.abs(Math.sin(activeU * Math.PI * 2.65)), 0.72);
-          const wristHalfSpan = 0.122 + 0.115 * pokeWave;
-          state.pokes = Math.max(state.pokes, Math.max(3, Math.round(activeU * 4.5)));
-
-          // Expressive 2-stage shy squirm: big alternating bashful shoulder-hunch twists (`±14°`) + shy upward peek!
-          const shyTwist = Math.sin(u * Math.PI * 2.8) * w;
-          const stage2Peek = u > 0.48 ? Math.sin(((u - 0.48) / 0.52) * Math.PI) : 0;
-          P.lean.x = state.startLean.x + 0.145 * w + 0.065 * stage2Peek;
-          P.lean.y = 0.255 * shyTwist;
-          P.lean.z = state.startLean.z + 0.225 * shyTwist - 0.10 * stage2Peek;
-          P.shL.x += (0.095 + 0.055 * Math.max(0, shyTwist)) * w;
-          P.shR.x += (0.095 + 0.055 * Math.max(0, -shyTwist)) * w;
-
-          const camPt = perf?.env?.camPos?.() || new V3(0, 1.45, 1.55);
-          P.gaze.copy(camPt);
-          P.headFollow = 0.45;
-          P.head.x += 0.28 * w - 0.16 * stage2Peek;
-          P.head.z += 0.18 * w - 0.22 * shyTwist;
-          P.head.y += -0.18 * shyTwist;
-          rig.eyeOv = camPt.clone().add(new V3(0, 0.16 * w, 0));
-
-          const wrL = bodyLocalToWorld(world, rig, wristHalfSpan + 0.065 * shyTwist, 0.315 + 0.048 * stage2Peek + 0.025 * (1 - pokeWave), 0.345);
-          const wrR = bodyLocalToWorld(world, rig, -wristHalfSpan + 0.065 * shyTwist, 0.315 + 0.048 * stage2Peek + 0.025 * (1 - pokeWave), 0.345);
-          setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(wrL, w), {
-            d1: [-0.94, 0.14, 0.30],
-            d2: [-0.12, -0.42, -0.90],
-            preset: w > 0.2 ? 'num_1' : 'relaxed',
-            elbowSpread: 0.34,
-            elbowDown: -0.72,
-            deskClearance: 0.095,
-            hl: 0.016,
-          });
-          setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(wrR, w), {
-            d1: [0.94, 0.14, 0.30],
-            d2: [0.12, -0.42, -0.90],
-            preset: w > 0.2 ? 'num_1' : 'relaxed',
-            elbowSpread: 0.46,
-            elbowDown: -0.72,
-            deskClearance: 0.095,
-            hl: 0.016,
-          });
-
-          if (state.variant === 'anomaly') {
-            applyPerformanceMood(ctx, u, { variant: 'anomaly' });
-          } else {
-            rig.setMorph('Fcl_MTH_SkinFung', 0.62 * w);
-            rig.setMorph('Fcl_MTH_U', 0.44 * w);
-            rig.setMorph('Fcl_MTH_Down', 0.32 * w);
-            rig.setMorph('Fcl_EYE_Sorrow', 0.65 * w);
-            rig.setMorph('Fcl_BRW_Sorrow', 0.72 * w);
-          }
+        minDur: 2.48,
+        drive(ctx,u) {
+          const {P,state}=ctx,k=poseWeight(u),p=quintic((u-.18)/.62);
+          settle(ctx,k);
+          const gap=.008+.042*(1+Math.cos(Math.PI*8*p))*.5;
+          for(const s of [-1,1])poseHand(ctx,s===1?'L':'R',[s*gap,.145,.141],k,[-s,.25,.12],[0,-.84,.35],'point','tip');
+          P.head.x+=.18*k;P.head.z-=.11*k;P.shL.x+=.095*k;P.shR.x+=.095*k;P.mouth=.06*k;
+          state.pokes=Math.max(state.pokes,Math.round(4*p));
         },
         onExit({ rig, P }) {
           clearNailoongMorphs(rig, P);

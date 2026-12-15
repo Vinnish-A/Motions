@@ -453,23 +453,13 @@ export const twistedPerfunctoryDemo = {
 
     // Unattenuated energetic double cheer target:
     const fullL = new V3(0.28 + sw, deskTop + 0.34, 0.36);
-    const fullR = new V3(-0.28 + sw, deskTop + 0.34, 0.36);
-    const neutralL = new V3(0.135, deskTop + 0.048, 0.28);
-    const neutralR = new V3(-0.135, deskTop + 0.048, 0.28);
-
-    // Apply exact 48% attenuation toward neutral torso/desk anchor + damped wrist bounce!
-    P.L.pos.copy(fullL.lerp(neutralL, 0.48));
-    P.R.pos.copy(fullR.lerp(neutralR, 0.48));
-
-    for (const [sd, sgn] of [['L', 1], ['R', -1]]) {
-      P[sd].eff = 'wrist';
-      P[sd].a1 = 'f'; P[sd].d1.set(sw * 0.6, 0.72, 0.68).normalize();
-      P[sd].a2 = 'p'; P[sd].d2.set(-0.22 * sgn, -0.55, 0.80).normalize();
-      P[sd].pole.set(0.38 * sgn, -0.76, -0.52);
-      P[sd].grip = 'wave';
-      P[sd].hl = 0.085;
-    }
-
+    const neutralL = new V3(.135,deskTop+.035,.272);
+    P.L.pos.lerpVectors(neutralL,fullL,envW*.46);
+    P.L.eff='wrist';
+    P.L.a1='f';P.L.d1.set(sw*.46,.48*envW,.93).normalize();
+    P.L.a2='p';P.L.d2.set(-.26,-1+.91*envW,.78*envW).normalize();
+    P.L.grip='relaxed'; P.L.hl=.047;
+    handFlat(P.R,c.nbPt(-.128,-.116,.022),'R');
     P.blink = false;
     P.fixate = 'lock';
     P.gaze.copy(c.look('camera'));
@@ -822,19 +812,13 @@ export const curtainGlanceDoubleTake = {
   },
   run(c) {
     const { P, rig, t, dur } = c;
-    const curtain = c.env.points?.curtain || new V3(-0.54, 1.54, -1.34);
-    const cam = c.look('camera');
-    const eyeW = c.env4(0.05, 0.25, 2.55, 3.05, ease.out, ease.io);
-    const headW = c.env4(0.22, 0.68, 2.25, 2.85, ease.io, ease.io);
-
-    P.gaze.lerp(curtain, eyeW);
-    if (t > 2.65) {
-      const snapCam = c.env4(2.65, 2.88, dur - 0.15, dur);
-      P.gaze.lerp(cam, snapCam);
-      P.blink = false;
-    }
-    P.headFollow = mix(0.65, 0.85, headW);
-    P.lean.y += 0.18 * headW;
+    const curtain=new V3(-1.18,1.46,-.48);
+    const first=c.env4(.05,.20,.69,1.13), second=c.env4(1.25,1.42,2.56,3.13);
+    const eyeW=Math.max(first,second);
+    const headW=.45*c.env4(.12,.45,.72,1.14)+c.env4(1.33,1.71,2.48,3.14);
+    P.gaze.lerp(curtain,eyeW);
+    P.headFollow=mix(.62,.41,eyeW);P.hl.head=.051;P.hl.gazeHead=.041;
+    P.lean.y-=.34*headW;P.head.y-=.31*headW;P.blink=false;
     rig.setMorph('Momo_EYE_Wide_L', 0.22 * eyeW);
     rig.setMorph('Momo_EYE_Wide_R', 0.22 * eyeW);
     c.emit(0.26, 'motionCue', { phase: 'curtain_double_take' });
@@ -868,9 +852,9 @@ export const penHoverPhantomTrace = {
     const w = c.env4(0.0, 0.5, dur - 0.5, dur, quintic, quintic);
     const ang = t * Math.PI * 2.2;
     const phantomPt = new V3(
-      nb.x - 0.04 + Math.cos(ang) * 0.028 * w,
-      nb.top + 0.0055,
-      nb.z + 0.01 + Math.sin(ang) * 0.022 * w,
+      nb.x - 0.04 + Math.cos(ang)*.064*w,
+      nb.top+.058*w,
+      nb.z + 0.01 + Math.sin(ang)*.044*w,
     );
     handPen(P.R, phantomPt);
     P.R.hl = 0.035;

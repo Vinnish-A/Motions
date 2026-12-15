@@ -21,8 +21,8 @@ function yellowPen(c, mode, start = 0) {
   const rest = hand.pos.clone();
   const reclaim = mode === 'reclaim', toss = mode === 'throw';
   const at = (a,b) => c.w(start+a,start+b,ease.io);
-  const hold = new V3(0.11,cfg.desk.top+0.18,0.245);
-  const tap = new V3(0.095,cfg.desk.top+PEN_L/2+0.044,0.31);
+  const hold = new V3(.145,cfg.desk.top+.169,.282);
+  const tap = new V3(.13,cfg.desk.top+PEN_L/2+.044,.291);
   const gripAt = reclaim ? 0 : 0.95;
   const release = toss ? 2.24 : reclaim ? 5.48 : 3.96;
   const held = t >= start+gripAt && t < start+release;
@@ -62,7 +62,7 @@ function yellowPen(c, mode, start = 0) {
   if (held) {
     prop.heroOffscreen=false;
     prop.heroCaughtInHand=true;
-    const palm=rig.effectorWorld('L','palm');
+    const palm=rig.effectorWorld('L','volumeGrip');
     if (reclaim && t < start+0.2) palm.lerp(hold,1-at(0,0.2));
     prop.setPenHeldByHand(0,palm,up.clone().negate(),0.044);
   } else if (t>=start+release) {

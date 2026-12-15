@@ -66,9 +66,9 @@ setup = """async () => {
    }
    const n=eventsSeen.length;
    const side=id==='stand_up'||id==='sit_down';
-   const detail=side||id==='sip'||id==='finger_heart'||id==='act1_return_knock_holder_spill'||id==='hold_hands_out_wait_and_catch'||id==='horror_wraith_stalk'||id==='upright_holder_pick_one_by_one';
+   const detail=side||id==='sip'||id==='finger_heart'||id==='act1_return_knock_holder_spill'||id==='hold_hands_out_wait_and_catch'||id==='horror_wraith_stalk'||id==='upright_holder_pick_one_by_one'||id==='volume_reach';
    const trace=[];
-   const phrase=[];
+   const phrase=[],travelFrames={};
    const travel=new Set(['put_pen_if_held','take_pen_if_required','clear_seat_space',
      'stand_up','sit_down','walk_to','turn_to','look_at','release_gaze','pause_activity','resume_activity']);
    function measure(){
@@ -96,6 +96,7 @@ setup = """async () => {
        p.update(1/60);tick++;if(detail)measure();
        if(plan && !estimate) {
          for(const sk of p.executor.currentRun?.activeSkills||[]) {
+           (travelFrames[sk.def.id]??=[]).push(tick);
            if (!travel.has(sk.def.id)) { phrase.push(tick); break; }
          }
        }
@@ -119,6 +120,9 @@ setup = """async () => {
        sit_down:[0,.66,1.30,1.86,2.23,2.69,3.16,3.64,4.14,4.64,5.40,6.12],
        sip:[0,.58,1.04,1.52,1.96,2.23,2.55,2.91,3.31,3.78,4.12,4.76],
        finger_heart:[0,.33,.63,.86,1.08,1.39,1.75,2.15,2.48,2.72,2.99,3.35],
+       volume_reach:[0,.29,.51,.84,1.20,1.86,2.46,2.86,3.42,4.09,4.55,5],
+       clap_silent:[0,.32,.56,.78,.87,1.05,1.21,1.37,1.52,1.85],
+       pen_spin_fumble_cute_save:[0,.37,.58,.82,1.08,1.22,1.39,1.54,1.93,3.19],
        upright_holder_pick_one_by_one:[0,.35,.79,1.47,2.38,3.46,4.33,5.61,5.97,6.24,6.42,6.83],
        ib_crawl_lunge_snatch_blackout:[0,.38,.55,.8,.99,1.18,1.42,1.68,1.9,2.59],
        ib_spot_escape_brace_frame_exit:[0,.16,.48,.77,1,1.37,1.59,1.76,2.2,2.83],
@@ -130,12 +134,19 @@ setup = """async () => {
        act1_return_knock_holder_spill:[0,.27,.62,.76,.95,1.08,1.4,1.70,1.96,2.24,2.9,4.32],
        hold_hands_out_wait_and_catch:[0,.28,.65,1.2,1.96,2.14,2.32,2.94,3.21,3.82,4.14,4.38],
      };
-     const samples=seconds[id]?seconds[id].map(v=>tick+Math.round(v*60)):
+     const stages=estimate.travelFrames;
+     const wide=plan && /^M/.test(id) && cat.getRequestedActionSpec(id).leaveChair;
+     const pick=(track,k)=>track[Math.round(k*(track.length-1))];
+     const samples=wide&&stages?.stand_up&&stages?.sit_down&&beats?.length?
+       [0,pick(stages.clear_seat_space,.73),pick(stages.stand_up,.16),
+        pick(stages.stand_up,.46),pick(stages.stand_up,.84),
+        pick(stages.walk_to||beats,.18),...(id==='M28'?[.23,.48,.59,.69]:[.12,.37,.62,.86]).map(k=>pick(beats,k)),
+        pick(stages.sit_down,.54),end]:
+       seconds[id]?seconds[id].map(v=>tick+Math.round(v*60)):
        beats?.length>1 && /^M/.test(id)?[0,...Array.from({length:8},(_,i)=>beats[Math.round((beats.length-1)*(i+0.24)/7.5)]),end]:
        Array.from({length:10},(_,i)=>Math.round(start+(end-start)*i/9));
      // Never parent the camera to the character. The desk, feet and chair
      // must be comparable in screen space from the first to the last frame.
-     const wide=plan && /^M/.test(id) && cat.getRequestedActionSpec(id).leaveChair;
      let eye=[0,1.39,1.43], focus=[0,1.24,.18], fov=34;
      if (side) {
        eye=[-1.23,1.13,.32];focus=[0,.80,-.095];fov=71;
@@ -146,7 +157,20 @@ setup = """async () => {
      } else if (id==='sip'||id==='sip_cocoa_cup_both_hands') {
        eye=[-.52,1.42,1.44];focus=[-.145,1.24,.18];fov=39;
      } else if (wide) {
-       eye=[.15,1.24,3.32];focus=[.12,.96,.68];fov=56;
+       eye=[-1.41,1.35,3.14];focus=[.13,.77,.48];fov=51;
+       if(id==='M61'){
+         eye=[.24,1.52,2.32];focus=[.49,.85,-.28];fov=49;
+       }else if(id==='M28'){
+         eye=[-1.28,1.13,2.31];focus=[.09,.74,.43];fov=59;
+       }else if(id==='M56'){
+         eye=[-1.27,1.46,2.18];focus=[-.52,.81,-.24];fov=49;
+       }else if(id==='M57'){
+         eye=[-.42,1.57,2.47];focus=[-.42,.79,-.35];fov=57;
+       }
+     } else if (['M29','M35','M43','M45','M53'].includes(id)) {
+       eye=[0,1.08,1.02];focus=[0,.974,-.07];fov=31;
+     } else if (['M58','M60'].includes(id)) {
+       eye=[.30,1.41,1.37];focus=[.106,.90,.20];fov=42;
      } else if (plan && /^M/.test(id)) {
        eye=[-.16,1.16,1.53];focus=[0,.99,.08];fov=36;
      } else if (plan) {
@@ -157,8 +181,18 @@ setup = """async () => {
        eye=[.085,1.69,1.12];focus=[.035,1.085,.35];fov=43;
      } else if (/^(rooster_|perk_cold|smirk_|neck_snap|stance_|lamp_flicker|twisted_perfunctory_demo)/.test(id)) {
        eye=[0,1.39,1.37];focus=[0,1.255,.18];fov=32;
+     } else if (id==='tick_todo'||id==='nb_cross'||id==='doodle_small'||id==='erase'||id==='read_finger') {
+       eye=[-.06,1.64,1.04];focus=[.02,1.04,.33];fov=38;
+     } else if(id==='asymmetric_eye_lag_stare') {
+       eye=[0,1.414,.95];focus=[0,1.408,.026];fov=21;
+     } else if (id==='write_card') {
+       eye=[-.23,1.57,1.29];focus=[-.04,1.14,.25];fov=40;
+     } else if (id==='volume_reach') {
+       eye=[-.03,1.39,1.74];focus=[-.07,1.32,.23];fov=42;
+     } else if (id==='phone_touch_peek_mute') {
+       eye=[.05,1.73,1.31];focus=[.12,1.165,.255];fov=43;
      } else if (id==='ib_spot_escape_brace_frame_exit') {
-       eye=[0,1.40,1.63];focus=[0,1.235,0];fov=38;
+       eye=[.84,1.52,1.61];focus=[.23,1.24,.05];fov=47;
      } else if (id==='ib_crawl_lunge_snatch_blackout'||id==='ib_blackout_crawl_demand_pen') {
        eye=[-.28,1.44,1.83];focus=[0,1.33,.38];fov=42;
      } else if (id==='fourth_wall_lean_close_whisper') {
@@ -186,12 +220,29 @@ setup = """async () => {
        if(camera===cam) camera.copy(fixed);
        return render.call(this,scene,camera);
      };
-     reviewRenderer.setSize(detail?552:368,detail?480:320,false);
+     reviewRenderer.setSize(detail||wide?552:368,detail||wide?480:320,false);
      for(const t of samples){
        await step(t-tick);
        cam.copy(fixed);
        p.render();
-       frames.push([tick,canvas.toDataURL().split(',')[1]]);
+       let frame=canvas;
+       if(id==='volume_reach' && p.perf.layers.body?.name===id){
+         // The live slider is a DOM element. Project the actual control's
+         // knob and both ends into this wider fixed review view.
+         const ui=document.createElement('canvas');ui.width=canvas.width;ui.height=canvas.height;
+         const g=ui.getContext('2d'); g.drawImage(canvas,0,0);
+         const env=p.perf.env, depth=env.cfg.desk.front-.30;
+         cam.updateMatrixWorld();
+         const pt=()=>{const v=env.volumeTarget(depth).project(cam);return [(1+v.x)*ui.width/2,(1-v.y)*ui.height/2];};
+         const val=Number(document.querySelector('#stream-volume').value)/100;
+         env.showVolumeSlider(val);const dot=pt();
+         env.showVolumeSlider(0);const lo=pt();env.showVolumeSlider(1);const hi=pt();env.showVolumeSlider(val);
+         g.lineCap='round';g.lineWidth=6;g.strokeStyle='#647990';g.beginPath();g.moveTo(...lo);g.lineTo(...hi);g.stroke();
+         g.strokeStyle='#e4cc9e';g.beginPath();g.moveTo(...lo);g.lineTo(...dot);g.stroke();
+         g.beginPath();g.arc(...dot,6,0,Math.PI*2);g.fillStyle='white';g.fill();
+         frame=ui;
+       }
+       frames.push([tick,frame.toDataURL().split(',')[1]]);
      }
      reviewRenderer.render=render;
    }
@@ -199,7 +250,7 @@ setup = """async () => {
    for(let i=0;i<12;i++)await Promise.resolve();
    if(!result?.done||eventsSeen.length!==n+1||!eventsSeen[n].done)
      throw Error(id+JSON.stringify(result)+' at '+tick);
-   return {tick,frames,trace,phrase};
+   return {tick,frames,trace,phrase,travelFrames};
  };
 }"""
 
@@ -285,6 +336,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=root/'site')) a
                 batch+=1
             except Exception as e:
                 previous=None
+                batch=1
                 errors.append(name)
                 print('FAIL',name,e,flush=True)
     browser.close()
