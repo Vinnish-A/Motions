@@ -2,7 +2,7 @@
 
 用于编写、编排和验证**寞寞（Momo）**角色动作模组、三态眼神与全身交互任务的独立预览工作台。仓库同时集成：
 1. **寞寞（Momo）清冷疏离精修 VRM 1.0 模型与三态眼部系统**（`site/models/momo-aloof.vrm` + `site/eye-state.js`：轻盈齐眉防塌陷刘海、柔和杏眼与栗棕琥珀虹膜、圆润自然鹅蛋下巴、右鬓 3D 香槟银珍珠发卡、收窄垂坠袖筒与重磅棉针织法线/亨利贝母扣/微刺绣口袋，以及 `daily / gaze / anomaly` 三态眼神渐进与笑眼分离）。
-2. **单动作与神态模式**（兼容 Wu v5 直播桌面环境，内置 `write_listen_briefly`、`volume_reach`、`tease_tip_pen_holder` 挑逗式推倒笔筒滚笔及全部内置片段，支持普通直播与雨夜冷窗双光照及 11 个检查机位）。
+2. **单动作与神态模式**（兼容 Momo 直播桌面环境，内置 `write_listen_briefly`、`volume_reach`、`tease_tip_pen_holder` 挑逗式推倒笔筒滚笔及全部内置片段，支持普通直播与雨夜冷窗双光照及 11 个检查机位）。
 3. **Phase 1–3 连续动作编排、极简 DSL、反应式抢占与恐怖导演运行时**（支持 **57 项**三段式连续技能、`flow` 预热重叠与 $C^1$ 最小加加速度无定格衔接、`steps` 简写与 `motionLab.dsl()` 链式编译、`triggerSignal` 实时弹幕/惊雷/手机/恐怖异变平滑抢占、精修桌面直播间与**缩短版 3D 窗帘三层藏脸系统**、六态实时 3D 恐怖表情控制器、全身步行 A* 绕障、视线/表情/手势同步重叠协同、接触闭环交互、Swing-Twist 解剖关节活动度 ROM 限位、速度/强度实时调节，以及高动态**跳跃投篮**与**带摇闪潜闪的四连击拳击**）。
 
 ## 拉取、构建、启动
@@ -38,7 +38,7 @@ python3 -m http.server 8000 --bind 127.0.0.1 --directory dist
 | `site/skills/` | 50 项显式分段技能（`Entry 起始 → Breakdowns 中割序列 → Terminal 终末提交`） |
 | `site/controllers/` | 接触闭环修正、双腿双骨解析 IK 与足底锁定、解剖关节活动度与肘向限位（Swing-Twist）、A* 绕障规划、FACS 面部适配 |
 | `site/fixtures/`、`site/plans/` | 铰链窗、可挪书椅、音量滑块、篮球架/抛体篮球、单摆重沙袋/闪避杆及 6 个内置核心展示 JSON 计划 |
-| `site/motions/`、`site/stage/` | 单动作模组（含 `tease_tip_pen_holder`、`volume_reach`、`write_listen_briefly`）与 Wu v5 `Performer` / `Rig` / `Ink` 运行时 |
+| `site/motions/`、`site/stage/` | 单动作模组（含 `tease_tip_pen_holder`、`volume_reach`、`write_listen_briefly`）与 Momo `Performer` / `Rig` / `Ink` 运行时 |
 | `tools/smoke.py`、`tools/verify_momo_model.py`、`tools/verify_orchestration.py` | 旧动作回归 + 寞寞模型/三态眼神验收 + 38 项全身编排/限位/跳投/摇闪拳击全量浏览器验收套件 |
 | `docs/` | [寞寞增量改模说明](docs/momo-refinement.md)、[能力与限位矩阵](docs/capabilities.md)、[编排协议与上游差异](docs/orchestration.md)、[量化验证报告](docs/validation.md) |
 
@@ -76,4 +76,4 @@ python3 tools/verify_phase3_and_horror.py
 
 - `site/models/momo-aloof.vrm` 是 Momo 游戏使用的新模型源文件。游戏服务器直接从该路径提供模型。
 - 新角色模型、表情、贴图和动作用工作台现有位置。游戏房间与小游戏的模型、场景参考、纹理和许可放入 [assets/momo-games](assets/momo-games/)，可运行场景用 `site/fixtures/`，计划和分镜用 `site/plans/`。
-- 重构旧动作时直接对照 [Momo 游戏里的现行代码](https://github.com/Vinnish-A/Momo/tree/main/v5/site/js)。[动作缺口](docs/momo-motion-gaps.md)和[黑脸、全黑与突脸编排](docs/momo-scare-orchestration.md)记录下一批制作任务。
+- 重构旧动作时直接对照 [Momo 游戏里的现行代码](https://github.com/Vinnish-A/Momo/tree/main/site/js)。[动作缺口](docs/momo-motion-gaps.md)和[黑脸、全黑与突脸编排](docs/momo-scare-orchestration.md)记录下一批制作任务。

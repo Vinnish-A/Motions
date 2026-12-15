@@ -1,6 +1,6 @@
 # 中式白衣女鬼终局模型与四拍非线性猎杀动作规范 (`momo-wraith.md`)
 
-本文记录面向 `Momo` v5 终局「阴间筒子楼逃杀」与「筒子楼暗室丢手绢」构建的第二核心角色模型 `site/models/momo-wraith.vrm`、离线确定性生成脚本 `tools/build_momo_wraith.py` 及四拍非线性恐怖动作模组 `site/motions/horror-wraith-stalk.js`。
+本文记录面向 `Momo` 终局「阴间筒子楼逃杀」与「筒子楼暗室丢手绢」构建的第二核心角色模型 `site/models/momo-wraith.vrm`、离线确定性生成脚本 `tools/build_momo_wraith.py` 及四拍非线性恐怖动作模组 `site/motions/horror-wraith-stalk.js`。
 
 ## 1. 双核心模型分工
 

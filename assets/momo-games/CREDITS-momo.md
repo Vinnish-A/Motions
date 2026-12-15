@@ -63,9 +63,9 @@
 - 音色：用 MiniMax 的音色设计功能生成的虚拟声音，当作零样本提示音，不是任何真人的录音，也没有克隆任何人。
 - 语音服务每次合成几个候选，用 UTMOS22（SpeechMOS，MIT）和 CAM++ 声纹相似度挑一个。挑音色时还用 Whisper large-v3（MIT）核对了读音，这个只在制作时用。网页里都不带。
 
-## 声音 · v5 新增
+## 直播间声音
 
-这一节只记 v5 新加的声音（`audio/sfx/` 里的下面这些文件、`audio/music/homepage/midi.mp3`、`js/audio.js` 里实时合成的脚步）。处理脚本、用到的 TTS 原始片段和检查用的频谱图在 `art/v5/audio/v5_audio_agent/`（主脚本 `render.py`）。
+这一节记录直播间的声音（`audio/sfx/` 里的下面这些文件、`audio/music/homepage/midi.mp3`、`js/audio.js` 里实时合成的脚步）。处理脚本、用到的 TTS 原始片段和检查用的频谱图在 `art/v5/audio/v5_audio_agent/`（主脚本 `render.py`）。
 
 | 文件 | 来源 | 许可 |
 |---|---|---|
@@ -113,7 +113,7 @@
 | （同上，混在里面） | 脚步：freesound 643042「Footsteps_Stairs_echo_background_noise_Take_2」作者 TSP-Talk，https://freesound.org/s/643042/ ；368832「Footsteps_Up_Stairs.wav」作者 georgisound，https://freesound.org/s/368832/ ；524781「Walking up stairs.wav」作者 radiojaja，https://freesound.org/s/524781/ 。呼吸：538870「Heavy breath male.WAV」作者 AdrianoAnjos，https://freesound.org/s/538870/ 。楼梯间混响用的脉冲响应：706562「Stairwell impulse response wood spring」作者 wildestshockt，https://freesound.org/s/706562/ | CC0 1.0 |
 | `breath.mp3` `bed.mp3` | 循环：他在楼梯上的呼吸（同上 538870 + 643042）；通话的背景声：楼梯间空气声 freesound 155753「stairwellloop.aiff」作者 klangfabrik，https://freesound.org/s/155753/ ，远处日光灯的嗡声 383657「Fluorescent Light Hum」（作者账号已删除），https://freesound.org/s/383657/ ，楼道的环境声 762775「Apartment Building Entrance Ambience」作者 Artem_Zaitsev，https://freesound.org/s/762775/ ，都过同一个电话处理 | CC0 1.0 |
 
-「声音不对」（v5-rethink §4.2：停笔后写字声还在、你耳机里的雨、整分钟的楼上脚步、房间里多一个人的呼吸、绝对安静）没有新文件，用的是上面已经列出的雨声、脚步、呼吸录音，在 `js/audio.js` 里实时摆放。
+「声音不对」（rethink §4.2：停笔后写字声还在、你耳机里的雨、整分钟的楼上脚步、房间里多一个人的呼吸、绝对安静）没有新文件，用的是上面已经列出的雨声、脚步、呼吸录音，在 `js/audio.js` 里实时摆放。
 
 ## 3D 模型和程序库
 

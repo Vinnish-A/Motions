@@ -18,7 +18,7 @@ export const MOGENTS_3D_EFFECTORS = Object.freeze([
   'momo_smile_eye_desync',
   'momo_pen_hard_freeze',
   'momo_face_scan_tear',
-  'qbox_pencil_inscribe',
+  'pencil_inscribe',
 ]);
 
 export const MOGENTS_BROWSER_EFFECTORS = Object.freeze([
@@ -306,10 +306,10 @@ export function createMogentsBridge(sceneCtrl, opts = {}) {
         });
         break;
       }
-      case 'qbox_pencil_inscribe': {
+      case 'pencil_inscribe': {
         if (sceneCtrl.executor && sceneCtrl.world) {
           const plan = compilePlanInput({
-            id: 'mogents_qbox_inscribe',
+            id: 'mogents_inscribe',
             fixture: 'desk_stream',
             flow: true,
             steps: ['write(1.25)'],

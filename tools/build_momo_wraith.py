@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Deterministic VRM 1.0 builder for the Chinese White-Gown Female Ghost (`momo-wraith.vrm`)
-and compact 49-bone PBR runtime bundle exporter for `Momo/v5/site/dev/tongzilou.html`.
+and compact 49-bone PBR runtime bundle exporter for `Momo/site/dev/tongzilou.html`.
 
 Design & Craft Grounding (《昆池岩》Gonjiam × 《咒怨》Ju-On × 中式民俗白衣厉鬼):
 1. Human-Scale Silhouette & Bare Grimy Feet:

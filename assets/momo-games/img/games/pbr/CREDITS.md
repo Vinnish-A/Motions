@@ -1,6 +1,6 @@
 # CC0 / Creative Commons PBR Textures & Real Recorded Foley Attribution
 
-All photogrammetry PBR texture maps in `v5/site/img/games/pbr/` are licensed under **CC0 1.0 Universal (Public Domain)** from [Poly Haven](https://polyhaven.com/textures):
+All photogrammetry PBR texture maps in `site/img/games/pbr/` are licensed under **CC0 1.0 Universal (Public Domain)** from [Poly Haven](https://polyhaven.com/textures):
 
 - `damaged_plaster` (`diff`, `nor`, `rough`) — Poly Haven (`https://polyhaven.com/a/damaged_plaster`, CC0 1.0)
 - `terrazzo_tiles` (`diff`, `nor`, `rough`) — Poly Haven (`https://polyhaven.com/a/terrazzo_tiles`, CC0 1.0)
@@ -15,7 +15,7 @@ All photogrammetry PBR texture maps in `v5/site/img/games/pbr/` are licensed und
 - `rusty_metal` (`diff`, `nor`, `rough`) — Poly Haven (`https://polyhaven.com/a/rusty_metal`, CC0 1.0)
 - `tongzilou_dado_{diff,rough}.jpg` & `tongzilou_floor_{diff,rough}.jpg` — Composite Tongzilou peeling green dado & wet puddle roughness maps derived from the above Poly Haven CC0 scans.
 
-Real recorded Foley audio added in `v5/site/audio/sfx/` (replacing procedural synthesis):
+Real recorded Foley audio added in `site/audio/sfx/` (replacing procedural synthesis):
 - `mailbox_open_smooth_1..2.mp3`, `mailbox_lock_jiggle.mp3`, `mailbox_welded_thud.mp3`, `iron_door_slam_shut.mp3` — `High School Locker Handling Denoised` by `loganzsound` (`https://freesound.org/people/loganzsound/sounds/873426/`, **CC0 1.0**).
 - `mailbox_rust_tug_1.mp3`, `mailbox_rust_burst.mp3` — `squeaky metal locker open close.wav` by `toddcircle` (`https://freesound.org/s/442370/`, **CC0 / Freesound Attribution**).
 - `mailbox_rust_tug_2.mp3` — `Rusty locker door squeal / creak` by `minimilka` (`https://freesound.org/people/minimilka/sounds/827947/`).

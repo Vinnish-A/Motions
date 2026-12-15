@@ -1,6 +1,6 @@
 # 阴间筒子楼第一人称（FPV）流形解剖手部、握树枝式攥笔与环境光耦合规范
 
-对应 `Momo` v5 阴间筒子楼追逐与持笔走阴玩法（见 `Momo` PR #5 `docs/v5-apartment-chase-and-horror-design.md`），提供零外部贴图依赖的程序化一体流形骨骼蒙皮手部与物理环境光耦合模块（`site/fixtures/tongzilou-fpv-hand.js`）。
+对应 `Momo` 阴间筒子楼追逐与持笔走阴玩法（见 `Momo` PR #5 `docs/apartment-chase-and-horror-design.md`），提供零外部贴图依赖的程序化一体流形骨骼蒙皮手部与物理环境光耦合模块（`site/fixtures/tongzilou-fpv-hand.js`）。
 
 ## 核心架构与改进项
 
