@@ -1,8 +1,10 @@
 # Momo 游戏动作对照与缺口
 
-对照的是 [Momo 游戏动作](https://github.com/Vinnish-A/Momo/blob/main/site/js/stage/momo-clips.js)、[Motions 内置片段](../site/stage/actions.js)、[模组注册表](../site/motions/index.js)和[技能矩阵](capabilities.md)。本文所称缺口是缺少可复用的 Motions 模组、计划或场景绑定。部分行为已经由 Momo 游戏端代码实现。
+对照的是 [直播间剧情片段](../site/motions/live-room-suite.js)、[Motions 内置片段](../site/stage/actions.js)、[模组注册表](../site/motions/index.js)和[技能矩阵](capabilities.md)。本文所称缺口是缺少可复用的 Motions 模组、计划或场景绑定。部分行为已经由 Momo 游戏端代码实现。
 
 ## 已有能力
+
+- P2 已将 35 个剧情片段、别名和 Ib 定格钩子接入直播间。桌面和同桌场景共用 [PenHolderProp](../site/fixtures/pen-holder-prop.js)，`tease_tip_pen_holder` 操作同一笔筒。
 
 - 写字、快写、翻页、读书、喝可可、伸懒腰、打字和基础聊天手势都有共享内置片段。移植时先核对接触点和旧触发条件。当前直播版另有正对镜头的 `faceGaze` 求解，合并时保留 Motions 的翻页取消保护。
 - `write_listen_briefly`、`volume_reach`、`tease_tip_pen_holder` 是独立动作模组。编排器也具备注视、脸部 FACS、挥手、点头、路径行走、起立落座、手部接触及道具谓词。
@@ -15,7 +17,6 @@
 | 读到实际弹幕后的动作 | `write_listen_briefly`、`read_monitor`、`scroll_monitor`、`type_short` | 从写字进入，先扫副屏、停笔、按语气露出短表情，再打字并恢复同一页。同一句弹幕接一次；被剧情打断时撤掉临时表情和打字。 |
 | 手机、桌面小物件 | [phonebreak.js](https://github.com/Vinnish-A/Momo/blob/main/site/js/stage/phonebreak.js)、`look_phone`（别名 `check_phone`）、`page_smooth` | 摸到手机、握住、抬手、点按或滑动、放回。补独立的捡笔、扶纸、挪橡皮、整理桌面，跟踪手与道具的实际接触。 |
 | 音量动作接回 Momo | `volume_reach` 和 `slider_and_compose`、[旧静音动作](https://github.com/Vinnish-A/Momo/blob/main/site/js/volume.js) | 适配直播边框、滑块与游戏已有静音状态。抓住才允许拖动，提前取消时松手、恢复镜头和控件。 |
-| 同桌打翻及扶正笔筒 | `tease_tip_pen_holder`、[游戏笔筒](https://github.com/Vinnish-A/Momo/blob/main/site/js/stage/momo-clips.js) | 将模组绑定到共享桌面里的原有笔筒。散笔位置维持到玩家扶正，寞寞保持注视后反馈。用接触与稳定帧提交扶正结果。 |
 | 普通雷声与鸡叫衔接 | `jolt`、`nod`、`glance_offscreen`、[旧舞台](https://github.com/Vinnish-A/Momo/blob/main/site/js/stage/stage.js) | 雷声不动、轻反应、完整惊跳三档。声源决定转头和视线，动画完成或取消都回到原姿势；剧情鸡叫仍由导演控制。 |
 | 离桌、回位与越界 | `close_window_and_resume`、[breach.js](https://github.com/Vinnish-A/Momo/blob/main/site/js/stage/breach.js)、[旧高潮](https://github.com/Vinnish-A/Momo/blob/main/site/js/climax.js) | 离座倒水、空椅保持、从原方向回座。另做扒播放器边缘、露脸、缩回以及贴近镜头的独立段落，把遮挡和相机状态作为可恢复资源。 |
 | 同桌凝视及恐怖变脸 | 三态眼神、`stare`、`stare_silent`、`slump`、`snap_close` | 增加笑眼与嘴角失配、局部脸部跟踪故障、黑脸遮蔽、全黑到突脸和角色视角切换。详见[演出编排](momo-scare-orchestration.md)。 |
