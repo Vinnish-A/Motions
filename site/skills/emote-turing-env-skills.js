@@ -1216,22 +1216,22 @@ export function registerEmoteTuringEnvSkills(registry) {
       {
         id: 'B1_reach_close_and_watch_rain',
         label: '中割1：伸左手握窗把手合拢窗扇，微倾身望向窗外夜雨片刻',
-        nominalDur: 2.05,
-        minDur: 1.75,
+        nominalDur: 3.14,
+        minDur: 2.84,
         drive({ world, rig, legIk, P, state }, u) {
           const w = u < 0.24 ? quintic(u / 0.24) : u > 0.78 ? quintic((1 - u) / 0.22) : 1;
           if (w > 0.85) state.acted = true;
           if (state.win && u >= 0.24 && u <= 0.72 && !state.win.isClosed()) {
-            state.win.stepJointToward(0, 0.045);
+            state.win.stepJointToward(state.win.joint.qClosed, 0.018);
           }
           const handlePt = state.win ? state.win.getAffordanceWorld('handle').pos : legIk.localToWorld(0.05, 1.12, 0.34, new V3());
           applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
-            surgeZ: 0.04 * w,
+            surgeZ: 0.11 * w,
             baseYaw: state.baseYaw,
-            torsoPitch: 0.10 * w,
+            torsoPitch: 0.22 * w,
           });
           setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.19, -0.02, 0.05).lerp(handlePt, w), {
-            preset: w > 0.25 ? 'fist' : 'relaxed', elbowSpread: 0.52, hl: 0.04,
+            eff: 'palm', preset: w >= 0.98 ? 'cup' : 'relaxed', elbowSpread: 0.52, hl: 0.02,
           });
           setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.19, -0.02, 0.05), { preset: 'relaxed', hl: 0.05 });
           P.gaze.copy(handlePt.clone().add(new V3(-0.15, 0.12, 0)));
@@ -1244,7 +1244,7 @@ export function registerEmoteTuringEnvSkills(registry) {
     ],
     terminal: {
       stabilityTicks: 2,
-      predicate: ({ state }) => state.acted,
+      predicate: ({ state }) => state.acted && state.win?.isClosed(),
       commit({ state, addEffect, emitFact }) {
         addEffect('performed_window_action');
         emitFact('window_action_completed', { windowClosed: state.win ? state.win.isClosed() : true });
@@ -1594,20 +1594,22 @@ export function registerEmoteTuringEnvSkills(registry) {
       {
         id: 'B1_lean_and_listen_at_doorway',
         label: '中割1：在门边微探身倾听两秒确认门外动静',
-        nominalDur: 1.65,
-        minDur: 1.40,
+        nominalDur: 3.1,
+        minDur: 2.75,
         drive({ world, rig, legIk, P, state }, u) {
-          const w = bell(u, 0.65);
+          const w = quintic(clamp(Math.min(u, 1-u)/.30,0,1));
           if (w > 0.75) state.peekedDoor = true;
           applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
             surgeZ: 0.08 * w,
             bobY: -0.03 * w,
             baseYaw: state.baseYaw,
-            torsoPitch: 0.16 * w,
-            torsoRoll: 0.08 * w,
+            torsoPitch: 0.045 * w,
+            torsoRoll: -0.16 * w,
           });
-          P.head.y += 0.22 * Math.sin(u * Math.PI * 2) * w;
-          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.18, 0.16 * w, 0.14 * w), { preset: 'open_palm', hl: 0.05 });
+          P.head.y -= 0.54 * w;
+          P.head.z -= 0.20 * w;
+          P.headFollow = 0.18;
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world,rig,.20,-.02,.06).lerp(rig.headWorld(new V3(.178,.015,-.012)),w), { preset:'cup',d1:[0,1,0],d2:[-1,0,0],elbowSpread:.65,hl:.032 });
           setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.19, -0.02, 0.04), { preset: 'relaxed', hl: 0.05 });
           P.gaze.copy(legIk.localToWorld(0, 1.36, 1.5, new V3()));
         },

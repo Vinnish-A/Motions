@@ -590,8 +590,8 @@ export function registerViralDanceSkills(registry) {
       {
         id: 'B2_tieshankao_barge',
         label: '中割2：八极震脚大跨步蓄力 + 拧髋沉肩爆发二连寸劲铁山靠撞击顿点',
-        nominalDur: 0.88,
-        minDur: 0.74,
+        nominalDur: 1.34,
+        minDur: 1.14,
         drive(ctx, u) {
           const { world, rig, legIk, P, state, intensity = 1 } = ctx;
           legIk.unlockFoot('L');
@@ -611,19 +611,19 @@ export function registerViralDanceSkills(registry) {
 
           applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
             swayX: shiftX * 1.12,
-            surgeZ: 0.075 * Math.max(0, snap),
+            surgeZ: 0.145 * Math.max(0, snap),
             bobY: -0.155 - 0.055 * Math.max(0, snap),
-            yawOffset: 0.68 * snap,
+            yawOffset: 0.92 * snap,
             baseYaw: state.baseYaw,
             torsoPitch: 0.12,
-            torsoRoll: -0.34 * snap,
+            torsoRoll: 0.31 * snap,
             torsoYaw: 0.30 * snap,
           });
           P.shR.x += 0.088 * Math.max(0, snap);
           state.maxBargeShift = Math.max(state.maxBargeShift, Math.abs(shiftX));
 
           // Authentic Bajiquan Tieshankao folded right strike frame + rear-chest left palm brace!
-          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, mix(-0.28, -0.185, Math.max(0, snap)), mix(0.28, 0.165, Math.max(0, snap)), 0.255), {
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, mix(-0.28, -0.185, Math.max(0, snap)), mix(0.28, 0.11, Math.max(0, snap)), 0.14), {
             d1: [0.35, -0.45, 0.82],
             d2: [0.88, -0.15, -0.45],
             preset: 'fist',
@@ -631,7 +631,7 @@ export function registerViralDanceSkills(registry) {
             elbowDown: -0.72,
             hl: 0.018,
           });
-          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, mix(0.26, 0.095, Math.max(0, snap)), 0.345, 0.295), {
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, mix(0.26, 0.095, Math.max(0, snap)), 0.225, 0.255), {
             d1: [-0.58, 0.48, 0.65],
             d2: [-0.35, -0.25, 0.90],
             preset: 'martial_palm',
@@ -1528,19 +1528,19 @@ export function registerViralDanceSkills(registry) {
           if (u < 0.38) {
             const sub = u / 0.38;
             const sq = beatSnapWave(sub * Math.PI * 4.0, 2.2);
-            cx = sq * 0.175 * intensity;
-            cy = 0.045 + 0.045 * Math.abs(sq);
+            cx = sq * 0.088 * intensity;
+            cy = 0.016 + 0.028 * Math.abs(sq);
             tiltDir = sq;
           } else {
             const sub = (u - 0.38) / 0.62;
             const th = sub * Math.PI * 4.0;
-            cx = Math.cos(th) * 0.185 * intensity;
-            cy = Math.sin(th) * 0.125 * intensity;
+            cx = Math.cos(th) * 0.090 * intensity;
+            cy = Math.sin(th) * 0.072 * intensity;
             tiltDir = Math.cos(th);
           }
 
-          // Forward plane (lz=0.385m) so wide 50cm twin-palm glass wipes stay 100% clear of left desk lamp!
-          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.105 + cx, 0.345 + cy, 0.385), {
+          // Two shoulder-width circles below the chin.
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.21 + cx, 0.265 + cy, 0.326), {
             d1: [-0.24 * tiltDir, 0.95, 0.18],
             d2: [0, -0.18, 0.98],
             preset: 'vogue_blade',
@@ -1549,7 +1549,7 @@ export function registerViralDanceSkills(registry) {
             deskClearance: 0.095,
             hl: 0.022,
           });
-          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.215 + cx, 0.345 + cy, 0.385), {
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.21 + cx, 0.265 + cy, 0.326), {
             d1: [-0.24 * tiltDir, 0.95, 0.18],
             d2: [0, -0.18, 0.98],
             preset: 'vogue_blade',
@@ -1560,8 +1560,8 @@ export function registerViralDanceSkills(registry) {
           });
           enforceTwoHandSeparation(P, 0.14);
 
-          P.lean.z = state.startLean.z - tiltDir * 0.30 * intensity;
-          P.lean.y = tiltDir * 0.24 * intensity;
+          P.lean.z = state.startLean.z - tiltDir * 0.12 * intensity;
+          P.lean.y = tiltDir * 0.13 * intensity;
           P.lean.x = state.startLean.x + 0.05 - 0.07 * Math.abs(tiltDir);
           P.shL.x += Math.max(0, -tiltDir) * 0.105;
           P.shR.x += Math.max(0, tiltDir) * 0.105;

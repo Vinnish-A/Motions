@@ -110,9 +110,9 @@ export const REQUESTED_ACTION_SPECS = [
     learnFirst: true,
     learnTopic: '托马斯大回旋3中割分解',
     parallelBreakdowns: [
-      { id: 'B1_windup_drop', label: '① 摇滚步拧身下潜左掌实撑地板', duration: 0.56, channels: { power_core: { skillId: 'bboy_thomas_flare_core', phase: 'B1_windup_drop' }, head_gaze: 'spot_camera' } },
-      { id: 'B2_double_flare_orbit', label: '② 双掌交替撑地宽V分腿圆周大回旋', duration: 1.64, channels: { power_core: { skillId: 'bboy_thomas_flare_core', phase: 'B2_double_flare_orbit' }, head_gaze: 'flare_whip_spot' } },
-      { id: 'B3_pike_stand_recover', label: '③ 推地收腿起身B-girl错层抱臂定格', duration: 0.68, channels: { power_core: { skillId: 'bboy_thomas_flare_core', phase: 'B3_pike_stand_recover' }, head_gaze: 'fierce_vogue_chin' } },
+      { id: 'B1_windup_drop', label: '① 摇滚步拧身下潜左掌实撑地板', duration: 1.14, channels: { power_core: { skillId: 'bboy_thomas_flare_core', phase: 'B1_windup_drop' }, head_gaze: 'spot_camera' } },
+      { id: 'B2_double_flare_orbit', label: '② 双掌交替撑地宽V分腿圆周大回旋', duration: 2.22, channels: { power_core: { skillId: 'bboy_thomas_flare_core', phase: 'B2_double_flare_orbit' }, head_gaze: 'flare_whip_spot' } },
+      { id: 'B3_pike_stand_recover', label: '③ 推地收腿起身B-girl错层抱臂定格', duration: 1.68, channels: { power_core: { skillId: 'bboy_thomas_flare_core', phase: 'B3_pike_stand_recover' }, head_gaze: 'fierce_vogue_chin' } },
     ],
   },
   {
@@ -127,9 +127,9 @@ export const REQUESTED_ACTION_SPECS = [
     learnFirst: true,
     learnTopic: '街舞风车接Nike定格中割',
     parallelBreakdowns: [
-      { id: 'B1_windmill_sweep', label: '① 旋身下潜背肩贴地螺旋风车扫腿', duration: 1.18, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B1_windmill_helical_sweep' }, head_gaze: 'flare_whip_spot' } },
-      { id: 'B2_nike_freeze', label: '② 单手倒立实撑地板空中勾腿Nike定格', duration: 1.02, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B2_nike_freeze_lock' }, head_gaze: 'flare_whip_spot' } },
-      { id: 'B3_spring_stand', label: '③ 推地弹起收势站稳', duration: 0.56, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B3_spring_stand' }, head_gaze: 'spot_camera' } },
+      { id: 'B1_windmill_sweep', label: '① 旋身下潜背肩贴地螺旋风车扫腿', duration: 2.12, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B1_windmill_helical_sweep' }, head_gaze: 'flare_whip_spot' } },
+      { id: 'B2_nike_freeze', label: '② 单手倒立实撑地板空中勾腿Nike定格', duration: 1.2, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B2_nike_freeze_lock' }, head_gaze: 'flare_whip_spot' } },
+      { id: 'B3_spring_stand', label: '③ 推地弹起收势站稳', duration: 1.65, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B3_spring_stand' }, head_gaze: 'spot_camera' } },
     ],
   },
   {
@@ -146,7 +146,7 @@ export const REQUESTED_ACTION_SPECS = [
     parallelBreakdowns: [
       { id: 'B1_toprock', label: '① 左右交叉摇滚步开胸展臂', duration: 0.96, channels: { power_core: { skillId: 'bboy_toprock_6step_core', phase: 'B1_indian_toprock' }, head_gaze: 'joy_groove_nod' } },
       { id: 'B2_six_step', label: '② 俯身双掌实撑地面六拍钩腿地板六步', duration: 1.36, channels: { power_core: { skillId: 'bboy_toprock_6step_core', phase: 'B2_floor_six_step' }, head_gaze: 'spot_camera' } },
-      { id: 'B3_battle_point', label: '③ 推地站起指镜头Battle定格', duration: 0.68, channels: { power_core: { skillId: 'bboy_toprock_6step_core', phase: 'B3_pop_up_battle_point' }, head_gaze: 'fierce_vogue_chin' } },
+      { id: 'B3_battle_point', label: '③ 推地站起指镜头Battle定格', duration: 1.38, channels: { power_core: { skillId: 'bboy_toprock_6step_core', phase: 'B3_pop_up_battle_point' }, head_gaze: 'fierce_vogue_chin' } },
     ],
   },
   {
@@ -617,14 +617,14 @@ export const REQUESTED_ACTION_SPECS = [
     learnTopic: '骑小马套马索接哥萨克直腿蹲踢',
     parallelBreakdowns: [
       { id: 'B1_ride_the_pony', label: '① 起手挥索跃蹲蓄势切入紧凑水平抱胸深蹲', duration: 0.84, channels: { lower_body: { move: 'mengnan_wide_horse_sway', cycles: 1 }, torso_core: { move: 'upright_groove', cycles: 1 }, arm_left: { move: 'fn_pony_rein_hold', cycles: 1 }, arm_right: { move: 'fn_pony_lasso_whirl', cycles: 1 }, head_gaze: 'joy_groove_nod' } },
-      { id: 'B2_cossack_squat_kick', label: '② 哥萨克蹲踢：胸前紧凑平叠抱臂深蹲+左右64cm笔直前蹬跟四连踢', duration: 2.08, channels: { lower_body: { move: 'fn_squat_cossack_kick', cycles: 4 }, torso_core: { move: 'upright_groove', cycles: 4 }, arm_left: 'fn_cossack_folded_arms', arm_right: 'fn_cossack_folded_arms', head_gaze: 'fn_smug_taunt_grin' } },
+      { id: 'B2_cossack_squat_kick', label: '② 哥萨克蹲踢：胸前紧凑平叠抱臂深蹲+左右64cm笔直前蹬跟四连踢', duration: 2.08, channels: { lower_body: { move: 'fn_squat_cossack_kick', cycles: 2 }, torso_core: { move: 'upright_groove', cycles: 4 }, arm_left: 'fn_cossack_folded_arms', arm_right: 'fn_cossack_folded_arms', head_gaze: 'fn_smug_taunt_grin' } },
     ],
   },
   {
     code: 'M102',
     id: 'm102_fn_crowning_achievement',
     skillId: 'chan_lower_body',
-    zh: 'M102 堡垒之夜亮胜利皇冠 Crowning Achievement（5通道并行：退步宫廷屈膝礼+双掌在胸前平托软垫呈献皇冠不挡脸 → 左掌托冠右手高竖#1炫耀胜场）',
+    zh: 'M102 堡垒之夜亮胜利皇冠 Crowning Achievement（5通道并行：退步宫廷屈膝礼+双掌在胸前平托软垫呈献皇冠不挡脸 → 双手外弧戴冠后叉腰）',
     category: 'fortnite_suite',
     leaveChair: true,
     stageTarget: 'stage_flare',
@@ -632,9 +632,9 @@ export const REQUESTED_ACTION_SPECS = [
     learnFirst: true,
     learnTopic: '堡垒胸前平托呈献胜利皇冠仪式',
     parallelBreakdowns: [
-      { id: 'B1_present_crown_pillow', label: '① 宫廷退步屈膝深鞠躬+双掌平托软垫庄重呈献胜利皇冠', duration: 0.96, channels: { lower_body: 'fn_crown_royal_bow_step', torso_core: 'fn_crown_bow_rise', arm_left: 'fn_crown_pillow_present', arm_right: 'fn_crown_pillow_present', head_gaze: 'swan_grace_tilt' } },
-      { id: 'B2_place_crown_on_head', label: '② 起身挺立+双手沿面颊外侧高举胜利皇冠庄重戴上头顶', duration: 1.04, channels: { lower_body: 'bounce_groove', torso_core: 'swan_poise', arm_left: 'fn_crown_place_overhead', arm_right: 'fn_crown_place_overhead', head_gaze: 'swan_grace_tilt' } },
-      { id: 'B3_boast_win_count', label: '③ 阔步叉腰头顶王冠+右手高竖#1冠军食指得意炫耀', duration: 0.96, channels: { lower_body: 'wide_funk_step', torso_core: 'swan_poise', arm_left: 'akimbo', arm_right: 'fn_crown_one_finger', head_gaze: 'fn_smug_taunt_grin' } },
+      { id: 'B1_present_crown_pillow', label: '① 宫廷退步屈膝深鞠躬+双掌平托软垫庄重呈献胜利皇冠', duration: 1.42, channels: { lower_body: 'fn_crown_royal_bow_step', torso_core: 'fn_crown_bow_rise', arm_left: 'fn_crown_pillow_present', arm_right: 'fn_crown_pillow_present', head_gaze: 'swan_grace_tilt' } },
+      { id: 'B2_place_crown_on_head', label: '② 起身挺立+双手沿面颊外侧高举胜利皇冠庄重戴上头顶', duration: 1.36, channels: { lower_body: 'bounce_groove', torso_core: 'swan_poise', arm_left: 'fn_crown_place_overhead', arm_right: 'fn_crown_place_overhead', head_gaze: 'swan_grace_tilt' } },
+      { id: 'B3_boast_win_count', label: '③ 落腕叉腰，抬头展示', duration: 1.22, channels: { lower_body: 'wide_funk_step', torso_core: 'swan_poise', arm_left: 'akimbo', arm_right: 'akimbo', head_gaze: 'fn_smug_taunt_grin' } },
     ],
   },
   {
@@ -869,13 +869,17 @@ export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs =
   };
 
   if (Array.isArray(spec.parallelBreakdowns) && spec.parallelBreakdowns.length > 0) {
-    return compileParallelBreakdownPlan(
+    // The dance mark is also the walk destination. Floorwork needs room
+    // behind the hips for the sweep, outside the front edge of the desk.
+    const dance = /^M(?:7[1-9]|[89]\d|10[0-8])$/.test(spec.code);
+    const mark = [0, 0, ['M71','M72','M73'].includes(spec.code) ? 1.16 : 1.06];
+    const plan = compileParallelBreakdownPlan(
       {
         id: planId,
         title,
         leaveChair: Boolean(spec.leaveChair),
         putPenDown: Boolean(spec.putPenDown ?? true),
-        stageTarget: spec.stageTarget || 'stage_center',
+        stageTarget: dance ? mark : spec.stageTarget || 'stage_center',
         learnFirst: effectiveLearnFirst,
         learnTopic: spec.learnTopic || spec.zh,
         learnStyle: spec.learnStyle || 'rhythm',
@@ -883,6 +887,21 @@ export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs =
       },
       { variant },
     );
+    if (dance) {
+      const phrase = plan.root.children.find(node => node.type === 'sequence');
+      for (const beat of phrase.children) {
+        if (!beat.children) continue;
+        const recover = beat.children.some(track => track.args.move === 'neutral_stand');
+        for (const {args} of beat.children) {
+          if (args.anchorRoot) args.anchorRoot = mark;
+          if (recover) {
+            args.duration = 1.06;
+            args.transfer = true;
+          }
+        }
+      }
+    }
+    return plan;
   }
 
   if (spec.leaveChair) {

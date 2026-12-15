@@ -498,11 +498,11 @@ export function registerNailoongSkills(registry) {
           P.head.x -= 0.12 * Math.max(0, snap);
           P.head.z += 0.16 * Math.max(0, snap);
 
-          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.192, 0.222, 0.095), {
-            d1: [-0.36, -0.64, 0.68], d2: [-0.86, -0.20, 0.46], preset: 'fist', elbowSpread: 0.70, elbowDown: -0.44, hl: 0.024,
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.17, 0.122, 0.126), {
+            d1: [-0.36, -0.64, 0.68], d2: [-0.86, -0.20, 0.46], preset: 'fist', elbowSpread: .95, elbowDown: -.19, poleZ: .08, allowVogueFrame:true, hl: 0.024,
           });
-          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.192, 0.222, 0.095), {
-            d1: [0.36, -0.64, 0.68], d2: [0.86, -0.20, 0.46], preset: 'fist', elbowSpread: 0.70, elbowDown: -0.44, hl: 0.024,
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.17, 0.122, 0.126), {
+            d1: [0.36, -0.64, 0.68], d2: [0.86, -0.20, 0.46], preset: 'fist', elbowSpread: .95, elbowDown: -.19, poleZ: .08, allowVogueFrame:true, hl: 0.024,
           });
           if (state.variant !== 'anomaly') {
             rig.setMorph('Fcl_MTH_Fun', 0.72 * Math.max(0, snap));
@@ -537,13 +537,13 @@ export function registerNailoongSkills(registry) {
           P.head.x -= 0.12;
           P.head.z += mix(0.16, -0.18, snap);
 
-          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.192, 0.222, 0.095), {
-            d1: [-0.36, -0.64, 0.68], d2: [-0.86, -0.20, 0.46], preset: 'fist', elbowSpread: 0.70, elbowDown: -0.44, hl: 0.026,
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.17, 0.122, 0.126), {
+            d1: [-0.36, -0.64, 0.68], d2: [-0.86, -0.20, 0.46], preset: 'fist', elbowSpread: .95, elbowDown: -.19, poleZ: .08, allowVogueFrame:true, hl: 0.026,
           });
 
           // Exact 3D cross-product orientation so +Z_R (extended thumb!) points (-0.25, +0.28, -0.93) STRAIGHT BACKWARD at her own sternum!
-          const akimboR = bodyLocalToWorld(world, rig, -0.192, 0.222, 0.095);
-          const selfPointR = bodyLocalToWorld(world, rig, -0.072 + doublePulse * 0.35, 0.352 + doublePulse * 0.25, 0.238 - doublePulse * 0.55);
+          const akimboR = bodyLocalToWorld(world, rig, -0.17, 0.122, 0.126);
+          const selfPointR = bodyLocalToWorld(world, rig, -0.146 + doublePulse * 0.35, 0.226 + doublePulse * 0.25, 0.349 - doublePulse * 0.55);
           setSafeHandTarget(world, rig, P, 'R', akimboR.lerp(selfPointR, snap), {
             d1: [0.18, 0.95, 0.24],
             d2: [0.94, -0.16, -0.30],
@@ -563,8 +563,8 @@ export function registerNailoongSkills(registry) {
       {
         id: 'B3_recover_stand',
         label: '中割3：收手合步站回自然中立位',
-        nominalDur: 0.48,
-        minDur: 0.48,
+        nominalDur: 1.0,
+        minDur: 0.9,
         drive(ctx, u) {
           const { world, rig, legIk, P, state } = ctx;
           const k = quintic(u);

@@ -96,7 +96,7 @@ export function registerSportsFitnessSkills(registry) {
           const { world, rig, legIk, P, state, intensity = 1 } = ctx;
           // Parabolic ballistic flight curve: 4 * u * (1 - u)
           const flight = 4 * u * (1 - u);
-          const airY = 0.205 * flight * clamp(intensity, 0.75, 1.15);
+          const airY = 0.248 * flight * clamp(intensity, 0.75, 1.15);
           state.maxAirborneM = Math.max(state.maxAirborneM, airY);
 
           const fadeZ = -0.055 * quintic(u);
@@ -119,7 +119,7 @@ export function registerSportsFitnessSkills(registry) {
           const wristSnap = u > 0.45 ? quintic(Math.min(1, (u - 0.45) / 0.30)) : 0;
 
           // Shooting right arm elevates high & snaps wrist downward into classic gooseneck!
-          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.09, mix(0.24, 0.58, shootUp), mix(0.24, 0.25, shootUp)), {
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.19, mix(0.24, 0.736, shootUp), mix(0.24, 0.25, shootUp)), {
             d1: [0, mix(0.88, -0.32, wristSnap), mix(0.45, 0.94, wristSnap)],
             d2: [0, mix(0.2, -0.85, wristSnap), mix(0.95, 0.45, wristSnap)],
             preset: wristSnap > 0.5 ? 'relaxed' : 'splay_wide',
@@ -127,7 +127,7 @@ export function registerSportsFitnessSkills(registry) {
             hl: 0.026,
           });
           // Guide left hand holds off at temple height
-          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.09, mix(0.24, 0.48, shootUp), 0.23), {
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.24, mix(0.24, 0.46, shootUp), 0.23), {
             d1: [0, 0.92, 0.3], d2: [-1, 0, 0.1], preset: 'open_palm', elbowSpread: 0.48, hl: 0.032,
           });
           const hoopAim = legIk.localToWorld(0, 2.05, 1.8, new V3());
@@ -141,8 +141,8 @@ export function registerSportsFitnessSkills(registry) {
       {
         id: 'B3_cushion_landing_and_gooseneck',
         label: '中割3：前掌着地屈膝缓冲卸力，目送弧线后收手站稳',
-        nominalDur: 0.62,
-        minDur: 0.52,
+        nominalDur: 1.05,
+        minDur: 0.92,
         onEnter({ legIk, state }) {
           state.landedRoot = legIk.rootPos.clone();
           legIk.feet.L.pitch = 0;
@@ -165,10 +165,10 @@ export function registerSportsFitnessSkills(registry) {
             legIk.feet.L.solePos.lerp(legIk.localToWorld(0.085, 0, 0, new V3()), rk);
             legIk.feet.R.solePos.lerp(legIk.localToWorld(-0.085, 0, 0, new V3()), rk);
           }
-          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, mix(-0.09, -0.195, rk), mix(0.56, -0.03, rk), mix(0.25, 0.04, rk)), {
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, mix(-0.19, -0.255, rk), mix(0.706, -0.03, rk), mix(0.25, 0.04, rk)), {
             d1: [0, mix(-0.32, -0.95, rk), mix(0.94, 0.25, rk)], preset: 'relaxed', hl: 0.045,
           });
-          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, mix(0.09, 0.195, rk), mix(0.46, -0.03, rk), mix(0.22, 0.04, rk)), {
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, mix(0.24, 0.195, rk), mix(0.46, -0.03, rk), mix(0.22, 0.04, rk)), {
             preset: 'relaxed', hl: 0.045,
           });
           applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.26 });
@@ -236,28 +236,28 @@ export function registerSportsFitnessSkills(registry) {
       {
         id: 'B2_three_controlled_squats',
         label: '中割2：连续三次慢下快起标准深蹲 + 双臂前平举配重平衡',
-        nominalDur: 2.05,
-        minDur: 1.75,
+        nominalDur: 3.90,
+        minDur: 3.40,
         drive(ctx, u) {
           const { world, rig, legIk, P, state, intensity = 1 } = ctx;
           const cyc = (u * 3.0) % 1.0;
           // Asymmetric squat cadence: controlled 58% eccentric descent, brisk 42% concentric drive!
           const depth = cyc < 0.58 ? quintic(cyc / 0.58) : 1 - quintic((cyc - 0.58) / 0.42);
-          const drop = 0.225 * depth * clamp(intensity, 0.7, 1.15);
+          const drop = 0.396 * depth * clamp(intensity, 0.7, 1.15);
           state.maxSquatDrop = Math.max(state.maxSquatDrop, drop);
 
           applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
             bobY: -0.015 - drop,
-            surgeZ: -0.03 * depth,
+            surgeZ: -0.166 * depth,
             baseYaw: state.baseYaw,
-            torsoPitch: 0.04 + 0.28 * depth,
+            torsoPitch: 0.04 + 0.454 * depth,
           });
           P.head.x -= 0.18 * depth; // Keep gaze level forward during hip hinge
 
-          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, mix(0.18, 0.12, depth), mix(-0.02, 0.34, depth), mix(0.05, 0.32, depth)), {
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, mix(0.18, 0.12, depth), mix(-0.02, 0.255, depth), mix(0.05, 0.51, depth)), {
             d1: [0, 0.1, 0.98], d2: [0, -1, 0], preset: 'open_palm', elbowSpread: 0.45, hl: 0.04,
           });
-          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, mix(-0.18, -0.12, depth), mix(-0.02, 0.34, depth), mix(0.05, 0.32, depth)), {
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, mix(-0.18, -0.12, depth), mix(-0.02, 0.255, depth), mix(0.05, 0.51, depth)), {
             d1: [0, 0.1, 0.98], d2: [0, -1, 0], preset: 'open_palm', elbowSpread: 0.45, hl: 0.04,
           });
           applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.18 });
@@ -448,7 +448,7 @@ export function registerSportsFitnessSkills(registry) {
             baseYaw: state.baseYaw,
             torsoPitch: 0.03 - 0.05 * pulse,
           });
-          const lx = widePhase ? 0.35 : 0.22 + 0.04 * pulse;
+          const lx = widePhase ? 0.52 : 0.16 + 0.04 * pulse;
           const lz = widePhase ? 0.14 - 0.06 * pulse : 0.20 - 0.04 * pulse;
           setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, lx, 0.36, lz), {
             preset: widePhase ? 'open_palm' : 'fist', elbowSpread: 0.84, elbowDown: -0.25, hl: 0.032,
@@ -466,15 +466,15 @@ export function registerSportsFitnessSkills(registry) {
       {
         id: 'B2_side_stretch_and_attention',
         label: '中割2：体侧运动左右单臂弧线拉伸腰侧 → 立正还原',
-        nominalDur: 1.35,
-        minDur: 1.15,
+        nominalDur: 2.48,
+        minDur: 2.12,
         drive(ctx, u) {
           const { world, rig, legIk, P, state } = ctx;
           const leftStretch = u < 0.44 ? bell(u / 0.44) : 0;
           const rightStretch = u >= 0.44 && u < 0.86 ? bell((u - 0.44) / 0.42) : 0;
           const rk = u >= 0.84 ? quintic((u - 0.84) / 0.16) : 0;
 
-          const roll = -0.21 * leftStretch + 0.21 * rightStretch;
+          const roll = -0.36 * leftStretch + 0.36 * rightStretch;
           state.sideBendRad = Math.max(state.sideBendRad, Math.abs(roll));
           applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
             swayX: 0.06 * leftStretch - 0.06 * rightStretch,
@@ -489,16 +489,16 @@ export function registerSportsFitnessSkills(registry) {
 
           setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(
             world, rig,
-            leftStretch > 0.05 ? mix(0.22, 0.06, leftStretch) : 0.19,
-            leftStretch > 0.05 ? mix(0.20, 0.57, leftStretch) : mix(0.10, -0.03, rk),
+            leftStretch > 0.05 ? mix(0.22, 0.32, leftStretch) : 0.19,
+            leftStretch > 0.05 ? mix(0.20, 0.69, leftStretch) : mix(0.10, -0.03, rk),
             0.14,
           ), {
             d1: [-0.25 * leftStretch, 0.95, 0.15], preset: leftStretch > 0.1 ? 'martial_palm' : 'relaxed', elbowSpread: 0.72, hl: 0.04,
           });
           setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(
             world, rig,
-            rightStretch > 0.05 ? mix(-0.22, -0.06, rightStretch) : -0.19,
-            rightStretch > 0.05 ? mix(0.20, 0.57, rightStretch) : mix(0.10, -0.03, rk),
+            rightStretch > 0.05 ? mix(-0.22, -0.32, rightStretch) : -0.19,
+            rightStretch > 0.05 ? mix(0.20, 0.69, rightStretch) : mix(0.10, -0.03, rk),
             0.14,
           ), {
             d1: [0.25 * rightStretch, 0.95, 0.15], preset: rightStretch > 0.1 ? 'martial_palm' : 'relaxed', elbowSpread: 0.72, hl: 0.04,
@@ -753,110 +753,46 @@ export function registerSportsFitnessSkills(registry) {
     },
     breakdowns: [
       {
-        id: 'B1_brace_palms_on_desk_edge',
-        label: '中割1：双掌按稳书桌前沿、双脚微退半步形成斜板俯卧撑姿态',
-        nominalDur: 0.62,
-        minDur: 0.52,
+        id: 'incline_push',
+        label: '双掌先接桌沿，交替退步，两次屈肘后收脚起身',
+        nominalDur: 4.65,
+        minDur: 4.25,
         drive(ctx, u) {
           const { world, rig, legIk, P, state } = ctx;
-          const k = quintic(u);
-          legIk.unlockFoot('L');
-          legIk.unlockFoot('R');
-          legIk.feet.L.solePos.copy(legIk.localToWorld(0.105, 0, -0.10 * k, new V3()));
-          legIk.feet.R.solePos.copy(legIk.localToWorld(-0.105, 0, -0.10 * k, new V3()));
-          legIk.feet.L.pitch = -0.16 * k;
-          legIk.feet.R.pitch = -0.16 * k;
-
-          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
-            bobY: -0.04 * k,
-            surgeZ: -0.04 * k,
-            baseYaw: state.baseYaw,
-            torsoPitch: mix(0.03, 0.34, k),
-          });
-          // Palms rest on desk edge ~0.35m in front of actor in actor-local space, height = deskTop + 0.025m!
-          const edgeL = legIk.localToWorld(0.20, state.deskTop + 0.028, 0.35, new V3());
-          const edgeR = legIk.localToWorld(-0.20, state.deskTop + 0.028, 0.35, new V3());
-          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.19, -0.02, 0.05).lerp(edgeL, k), {
-            d1: [0, 0.05, 0.98], d2: [0, -1, 0], preset: 'open_palm', elbowSpread: 0.58, hl: 0.04,
-          });
-          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.19, -0.02, 0.05).lerp(edgeR, k), {
-            d1: [0, 0.05, 0.98], d2: [0, -1, 0], preset: 'open_palm', elbowSpread: 0.58, hl: 0.04,
-          });
-        },
-        onExit({ legIk }) {
-          legIk.lockFoot('L');
-          legIk.lockFoot('R');
-        },
-      },
-      {
-        id: 'B2_one_and_half_incline_pushups',
-        label: '中割2：认真完成第1个撑桌俯卧撑，第2个下压一半手臂发颤放弃推起',
-        nominalDur: 1.68,
-        minDur: 1.44,
-        drive(ctx, u) {
-          const { world, rig, legIk, P, state } = ctx;
-          let depth = 0;
-          let tremor = 0;
-          if (u < 0.48) {
-            depth = bell(u / 0.48);
-          } else {
-            const u2 = (u - 0.48) / 0.52;
-            depth = 0.62 * bell(u2);
-            if (u2 > 0.25 && u2 < 0.75) tremor = Math.sin(u2 * Math.PI * 14) * 0.008;
+          const ramp = (start, end) => quintic(clamp((u-start)/(end-start), 0, 1));
+          const reach = ramp(0,.17) - ramp(.84,1);
+          const back = ramp(.16,.35) - ramp(.7,.89);
+          const down = ramp(.35,.44) - ramp(.45,.54) + .61*(ramp(.54,.62) - ramp(.62,.71));
+          state.pushupDepth = Math.max(state.pushupDepth, down);
+          const z = state.baseRoot.z;
+          const desk = world.perf.env.cfg.desk;
+          legIk.rootPos.set(state.baseRoot.x + .042*Math.sin(4*Math.PI*back), 0,
+            z - .114*reach + .08*back - .093*down);
+          legIk.pelvisHeight = state.standY - .134*reach - .095*down;
+          legIk.pelvisPitch = .39*reach + .24*down;
+          P.lean.x = .29*reach + .15*down;
+          P.head.x = -.29*reach;
+          for (const [side,sign] of [['L',1],['R',-1]]) {
+            const step = side==='L' ? ramp(.16,.26)-ramp(.79,.89) : ramp(.26,.36)-ramp(.69,.79);
+            legIk.unlockFoot(side);
+            const foot = legIk.feet[side];
+            foot.solePos.set(state.baseRoot.x-sign*(.085+.026*step), .045*Math.sin(Math.PI*step), z+.262*step);
+            foot.yaw=state.baseYaw;
+            const hand=P[side];
+            const palm = new V3(state.baseRoot.x-sign*.175, desk.top, desk.front-.04);
+            const start = bodyLocalToWorld(world,rig,sign*.195,-.02,.05);
+            setSafeHandTarget(world,rig,P,side,start.lerp(palm,reach),{
+              eff:'palm',preset:'open_palm',d1:[0,0,1],d2:[0,-1,0],elbowSpread:.62,hl:.023,
+            });
+            if (reach===1) {
+              hand.pos.copy(palm);
+              hand.grip='desk_brace';
+            }
           }
-          state.pushupDepth = Math.max(state.pushupDepth, depth);
-
-          // Body inclines closer to anchored palms while elbows flex cleanly outward!
-          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
-            swayX: tremor,
-            bobY: -0.04 - 0.085 * depth,
-            surgeZ: -0.04 + 0.095 * depth,
-            baseYaw: state.baseYaw,
-            torsoPitch: 0.34 + 0.13 * depth,
-          });
-          P.head.x -= 0.16 * depth;
-
-          // Keep palms anchored at exact world desk edge coordinates!
-          const c = Math.cos(state.baseYaw);
-          const s = Math.sin(state.baseYaw);
-          const anchorL = new V3(state.baseRoot.x + 0.20 * c + 0.35 * s, state.deskTop + 0.028, state.baseRoot.z - 0.20 * s + 0.35 * c);
-          const anchorR = new V3(state.baseRoot.x - 0.20 * c + 0.35 * s, state.deskTop + 0.028, state.baseRoot.z + 0.20 * s + 0.35 * c);
-          setSafeHandTarget(world, rig, P, 'L', anchorL, {
-            d1: [0, 0.05, 0.98], d2: [0, -1, 0], preset: 'open_palm', elbowSpread: 0.68, hl: 0.028,
-          });
-          setSafeHandTarget(world, rig, P, 'R', anchorR, {
-            d1: [0, 0.05, 0.98], d2: [0, -1, 0], preset: 'open_palm', elbowSpread: 0.68, hl: 0.028,
-          });
         },
-      },
-      {
-        id: 'B3_push_off_shake_wrist',
-        label: '中割3：收步站直，轻轻甩一甩发酸的右手腕',
-        nominalDur: 0.62,
-        minDur: 0.52,
-        drive(ctx, u) {
-          const { world, rig, legIk, P, state } = ctx;
-          const k = quintic(Math.min(1, u * 1.6));
-          legIk.unlockFoot('L');
-          legIk.unlockFoot('R');
-          legIk.feet.L.pitch = mix(-0.16, 0, k);
-          legIk.feet.R.pitch = mix(-0.16, 0, k);
-          legIk.feet.L.solePos.lerp(legIk.localToWorld(0.085, 0, 0, new V3()), k);
-          legIk.feet.R.solePos.lerp(legIk.localToWorld(-0.085, 0, 0, new V3()), k);
-          applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
-            bobY: mix(-0.04, 0, k), surgeZ: mix(-0.04, 0, k), baseYaw: state.baseYaw, torsoPitch: mix(0.34, 0.03, k),
-          });
-          const shake = u > 0.35 && u < 0.85 ? Math.sin(u * Math.PI * 10) * 0.03 : 0;
-          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.17 + shake, u < 0.8 ? 0.24 : -0.03, 0.16), {
-            preset: 'relaxed', hl: 0.04,
-          });
-          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.195, -0.03, 0.04), {
-            preset: 'relaxed', hl: 0.05,
-          });
-          applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.18, shy: 0.4 });
-        },
-        onExit({ world, legIk, P, rig, state }) {
-          restoreStanding(world, legIk, P, rig, state.baseRoot, state.baseYaw, state.standY);
+        onExit({world,legIk,P,rig,state}) {
+          legIk.pelvisPitch=0;
+          restoreStanding(world,legIk,P,rig,state.baseRoot,state.baseYaw,state.standY);
         },
       },
     ],
@@ -869,6 +805,7 @@ export function registerSportsFitnessSkills(registry) {
       },
     },
     cleanup({ world, legIk, P, rig, state }) {
+      legIk.pelvisPitch=0;
       if (state.baseRoot) restoreStanding(world, legIk, P, rig, state.baseRoot, state.baseYaw, state.standY);
     },
   });

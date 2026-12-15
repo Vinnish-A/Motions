@@ -628,24 +628,24 @@ export function registerMartialAnimeSkills(registry) {
           const k = quintic(Math.min(1, u * 1.4));
           legIk.unlockFoot('L');
           legIk.unlockFoot('R');
-          legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.085, 0.145, k), u < 0.35 ? bell(u / 0.35) * 0.025 : 0, 0.11 * k, new V3()));
-          legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.085, -0.155, k), 0, -0.11 * k, new V3()));
+          legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.085, 0.24, k), u < 0.35 ? bell(u / 0.35) * 0.025 : 0, 0.11 * k, new V3()));
+          legIk.feet.R.solePos.copy(legIk.localToWorld(mix(-0.085, -0.24, k), 0, -0.11 * k, new V3()));
 
           const tremor = u > 0.45 ? Math.sin(u * Math.PI * 16) * 0.008 : 0;
           applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
             swayX: -0.06 * k,
-            bobY: -0.115 * k,
-            yawOffset: -0.48 * k,
+            bobY: -0.211 * k,
+            yawOffset: -0.26 * k,
             baseYaw: state.baseYaw,
             torsoPitch: 0.11 * k,
             torsoYaw: -0.14 * k,
           });
           // Cupped calyx hands at right waist (safely clear of hip/ribs!)
-          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, -0.12 + tremor, 0.25, 0.18), {
-            d1: [-0.2, 0.35, 0.90], d2: [0, -1, 0.15], preset: 'cheek_heart', elbowSpread: 0.55, hl: 0.032,
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, -0.14 + tremor, 0.158, 0.202), {
+            d1: [-0.2, 0.35, 0.90], d2: [0, -1, 0.15], preset: 'cup', elbowSpread: 0.55, hl: 0.032,
           });
-          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.17 - tremor, 0.19, 0.17), {
-            d1: [-0.2, 0.35, 0.90], d2: [0, 1, 0.15], preset: 'cheek_heart', elbowSpread: 0.55, hl: 0.032,
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.20 - tremor, 0.070, 0.195), {
+            d1: [-0.2, 0.35, 0.90], d2: [0, 1, 0.15], preset: 'cup', elbowSpread: 0.55, hl: 0.032,
           });
           enforceTwoHandSeparation(P, 0.048);
           applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.08 });
@@ -667,19 +667,19 @@ export function registerMartialAnimeSkills(registry) {
 
           applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
             swayX: mix(-0.06, 0.03, blast),
-            bobY: -0.115,
+            bobY: -0.211,
             surgeZ: 0.075 * blast,
-            yawOffset: mix(-0.48, 0.04, blast),
+            yawOffset: mix(-0.26, 0.04, blast),
             baseYaw: state.baseYaw,
             torsoPitch: 0.14,
           });
-          const zExt = mix(0.18, 0.385 * clamp(intensity, 0.8, 1.08), blast) + recoil;
+          const zExt = mix(0.18, 0.445 * clamp(intensity, 0.8, 1.08), blast) + recoil;
           state.beamThrustZ = Math.max(state.beamThrustZ, zExt);
 
-          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, 0.032, 0.35, zExt), {
+          setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, mix(-0.14, 0.052, blast), mix(0.158, 0.29, blast), zExt), {
             d1: [0.35, 0.88, 0.25], d2: [0, 0, 1], preset: 'splay_wide', elbowSpread: 0.62, hl: 0.024,
           });
-          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, -0.032, 0.33, zExt), {
+          setSafeHandTarget(world, rig, P, 'R', bodyLocalToWorld(world, rig, mix(-0.20, -0.052, blast), mix(0.07, 0.25, blast), zExt), {
             d1: [-0.35, 0.88, 0.25], d2: [0, 0, 1], preset: 'splay_wide', elbowSpread: 0.62, hl: 0.024,
           });
           enforceTwoHandSeparation(P, 0.050);
@@ -690,8 +690,8 @@ export function registerMartialAnimeSkills(registry) {
       {
         id: 'B3_recover_stand',
         label: '中割3：收气落手并步恢复自然站立',
-        nominalDur: 0.52,
-        minDur: 0.42,
+        nominalDur: 1.04,
+        minDur: 0.90,
         drive(ctx, u) {
           const { world, rig, legIk, P, state } = ctx;
           const k = quintic(u);
@@ -700,7 +700,7 @@ export function registerMartialAnimeSkills(registry) {
           legIk.unlockFoot('R');
           legIk.feet.L.solePos.lerp(legIk.localToWorld(0.085, 0, 0, new V3()), k);
           legIk.feet.R.solePos.lerp(legIk.localToWorld(-0.085, 0, 0, new V3()), k);
-          applyStandingGroove(legIk, P, state.baseRoot, state.standY, { bobY: -0.11 * (1 - k), baseYaw: state.baseYaw });
+          applyStandingGroove(legIk, P, state.baseRoot, state.standY, { swayX: 0.06 * bell(u), bobY: -0.211 * (1 - k), baseYaw: state.baseYaw });
           setSafeHandTarget(world, rig, P, 'L', bodyLocalToWorld(world, rig, mix(0.04, 0.195, k), mix(0.34, -0.03, k), mix(0.35, 0.04, k)), {
             preset: 'relaxed', hl: 0.05,
           });
@@ -1168,9 +1168,9 @@ export function registerMartialAnimeSkills(registry) {
             torsoYaw: 0.22 * snap,
           });
 
-          // Left hand splayed 16.8cm in front of face (elbow flared wide-up so zero face/chest clipping!)
+          // Frame the outer temple with spread fingers.
           const headPos = rig.nb('head').getWorldPosition(new V3());
-          const faceMaskPt = headPos.clone().add(legIk.localDirToWorld(0.04, 0.01, 0.98, new V3()).multiplyScalar(0.168));
+          const faceMaskPt = headPos.clone().add(legIk.localDirToWorld(0.87, 0.37, 0.69, new V3()).multiplyScalar(0.255));
           setSafeHandTarget(world, rig, P, 'L', faceMaskPt, {
             d1: [-0.55, 0.80, 0.15],
             d2: [0, 0, -1], // Back of hand toward viewer, palm toward her face
@@ -1193,8 +1193,8 @@ export function registerMartialAnimeSkills(registry) {
       {
         id: 'B3_uncoil_recover',
         label: '中割3：解除定格收步恢复平实站姿',
-        nominalDur: 0.52,
-        minDur: 0.42,
+        nominalDur: 1.12,
+        minDur: 0.96,
         drive(ctx, u) {
           const { world, rig, legIk, P, state } = ctx;
           const k = quintic(u);
@@ -1203,7 +1203,7 @@ export function registerMartialAnimeSkills(registry) {
           legIk.feet.L.solePos.lerp(legIk.localToWorld(0.085, 0, 0, new V3()), k);
           legIk.feet.R.solePos.lerp(legIk.localToWorld(-0.085, 0, 0, new V3()), k);
           applyStandingGroove(legIk, P, state.baseRoot, state.standY, {
-            swayX: mix(-0.105, 0, k), bobY: -0.08 * (1 - k), yawOffset: mix(-0.28, 0, k), baseYaw: state.baseYaw,
+            swayX: mix(-0.105, 0, k) + .077*bell(u), bobY: -0.08 * (1 - k), yawOffset: mix(-0.28, 0, k), baseYaw: state.baseYaw,
           });
           setSafeHandTarget(world, rig, P, 'L', P.L.pos.clone().lerp(bodyLocalToWorld(world, rig, 0.195, -0.03, 0.04), k), { preset: 'relaxed', hl: 0.05 });
           setSafeHandTarget(world, rig, P, 'R', P.R.pos.clone().lerp(bodyLocalToWorld(world, rig, -0.195, -0.03, 0.04), k), { preset: 'relaxed', hl: 0.05 });

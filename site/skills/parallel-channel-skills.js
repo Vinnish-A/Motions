@@ -340,7 +340,7 @@ function registerSingleArmChannel(registry, side) {
 
             switch (state.move) {
               case 'akimbo': {
-                target = bodyLocalToWorld(world, rig, 0.194 * sgn, 0.220, 0.095);
+                target = bodyLocalToWorld(world, rig, 0.157 * sgn, 0.115, 0.072);
                 opts = {
                   d1: [-0.36 * sgn, -0.64, 0.68],
                   d2: [-0.86 * sgn, -0.20, 0.46],
@@ -490,7 +490,7 @@ function registerSingleArmChannel(registry, side) {
               }
               case 'dab_brow_guard': {
                 const swapArc = u < 0.22 ? Math.sin((u / 0.22) * Math.PI) * 0.068 : 0;
-                target = bodyLocalToWorld(world, rig, (-0.245 + swapArc * 0.55) * sgn, 0.474 - 0.03 * swapArc, 0.338 + swapArc);
+                target = bodyLocalToWorld(world, rig, (0.088 + swapArc) * sgn, 0.295, 0.32 + swapArc);
                 opts = {
                   d1: [-0.84 * sgn, 0.51, 0.18],
                   d2: [0, -0.52, 0.85],
@@ -537,9 +537,9 @@ function registerSingleArmChannel(registry, side) {
               }
               case 'swan_crown_high': {
                 // Ballet Fifth-Position (En Couronne) graceful oval arc above head with sleeve-safe elbow pole!
-                target = bodyLocalToWorld(world, rig, 0.155 * sgn, 0.575, 0.205);
+                target = bodyLocalToWorld(world, rig, 0.178 * sgn, 0.755, 0.075);
                 opts = {
-                  d1: [-0.66 * sgn, 0.68, 0.30],
+                  d1: [-0.92 * sgn, 0.31, 0.12],
                   d2: [-0.35 * sgn, -0.86, 0.36],
                   preset: 'martial_palm',
                   elbowSpread: 0.54,
@@ -550,10 +550,10 @@ function registerSingleArmChannel(registry, side) {
                 break;
               }
               case 'swan_wing_flutter': {
-                const fl = Math.sin(u * Math.PI * 6) * 0.042 * intensity;
-                target = bodyLocalToWorld(world, rig, 0.335 * sgn, 0.295 + fl, 0.205);
+                const fl = Math.sin(u * Math.PI * 3 + sgn * 0.45) * 0.106 * intensity;
+                target = bodyLocalToWorld(world, rig, (0.41 + fl * .48) * sgn, 0.23 + fl, 0.15);
                 opts = {
-                  d1: [0.88 * sgn, 0.22 + fl * 3.5, 0.38],
+                  d1: [0.88 * sgn, -0.31 + fl * 2.5, 0.38],
                   d2: [0, -0.94, 0.28],
                   preset: 'martial_palm',
                   elbowSpread: 0.54,
@@ -1304,7 +1304,7 @@ function registerSingleArmChannel(registry, side) {
                 const bob = Math.sin(u * Math.PI * 4 * state.cycles);
                 const sway = Math.sin(u * Math.PI * 2 * state.cycles);
                 const lowPrep = bodyLocalToWorld(world, rig, -0.315, 0.32, 0.225);
-                const foreheadPt = rig.headWorld(new V3(-0.038 + 0.006 * sway, 0.118 + 0.006 * bob, 0.176));
+                const foreheadPt = rig.headWorld(new V3(-0.107 + 0.006 * sway, 0.138 + 0.006 * bob, 0.176));
                 target = lowPrep.lerp(foreheadPt, riseK);
                 opts = {
                   d1: new V3(0.0, 1.0, 0.04),
@@ -1353,7 +1353,7 @@ function registerSingleArmChannel(registry, side) {
                 const headNode = rig.nb('head');
                 const headQ = headNode ? headNode.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
                 // `rig.headWorld` places wrists symmetrically outside each temple at exact eye level (`y = 0.034m, x = ±0.126m, z = 0.168m`) so both closed O-rings frame her wide-open pupils!
-                const gogglePt = rig.headWorld(new V3(0.118 * sgn, 0.026 + 0.005 * bob, 0.158));
+                const gogglePt = rig.headWorld(new V3(0.128 * sgn, 0.045 + 0.005 * bob, 0.158));
                 const throwPt = bodyLocalToWorld(world, rig, 0.345 * sgn, 0.225, 0.265);
                 target = gogglePt.lerp(throwPt, flickOut);
                 const gD1 = new V3(0.32 * sgn, 0.93, 0.14).normalize().applyQuaternion(headQ);
@@ -1397,22 +1397,22 @@ function registerSingleArmChannel(registry, side) {
               }
               case 'fn_best_mates_rainbow': {
                 // Best Mates (M97 spec): both arms as a parallel pair at chest-shoulder height, wiping wide left-right
-                // like windscreen wipers (hands chest -> shoulder, `dy = 0.36..0.42m`, `lx` sweep ±0.29m, in front of the chest)
+                // with the elbows leading and the fingers pointing down
                 const sw = Math.sin(u * Math.PI * 2 * state.cycles);
                 const arch = 1.0 - sw * sw;
                 target = bodyLocalToWorld(
                   world,
                   rig,
-                  0.155 * sgn + 0.29 * sw,
-                  0.36 + 0.06 * arch,
+                  0.205 * sgn + 0.165 * sw,
+                  0.255 + 0.056 * arch,
                   0.255,
                 );
                 opts = {
-                  d1: [0.42 * sw, 0.80, 0.42],
+                  d1: [0.42 * sw, -0.82, 0.4],
                   d2: [0, -0.25, 0.96],
                   preset: 'soft_fist',
-                  elbowSpread: 0.48,
-                  elbowDown: -0.52,
+                  elbowSpread: 0.84,
+                  elbowDown: 0.14,
                   minChordRatio: 0.72,
                   deskClearance: deskClr,
                   hl: 0.015,
@@ -1429,7 +1429,7 @@ function registerSingleArmChannel(registry, side) {
                   world,
                   rig,
                   0.125 * sgn + 0.335 * sw,
-                  0.40 + stagY + 0.05 * Math.abs(sw),
+                  0.272 + stagY + 0.046 * Math.abs(sw),
                   0.265 + stagZ,
                 );
                 opts = {
@@ -1554,15 +1554,10 @@ function registerSingleArmChannel(registry, side) {
                 break;
               }
               case 'fn_crown_pillow_present': {
-                // Aristocratic Royal Bow: Right hand folded gracefully across solar plexus (`lx = +0.03, dy = 0.21, lz = 0.24`), Left arm swept wide in court flourish!
-                const bowK = bell(u, 0.78);
-                if (side === 'R') {
-                  target = bodyLocalToWorld(world, rig, mix(-0.20, 0.035, bowK), mix(0.12, 0.215, bowK), mix(0.18, 0.245, bowK));
-                  opts = { d1: [0.92, 0.16, 0.36], d2: [0, 0.18, -0.98], preset: 'martial_palm', elbowSpread: 0.54, elbowDown: -0.68, minChordRatio: 0.48, deskClearance: deskClr, hl: 0.018 };
-                } else {
-                  target = bodyLocalToWorld(world, rig, mix(0.22, 0.395, bowK), mix(0.12, 0.325, bowK), mix(0.18, 0.195, bowK));
-                  opts = { d1: [0.88, 0.24, 0.40], d2: [0, 0.92, 0.38], preset: 'martial_palm', elbowSpread: 0.54, elbowDown: -0.62, minChordRatio: 0.74, deskClearance: deskClr, hl: 0.018 };
-                }
+                const bow = bell(u, 0.72);
+                target = bodyLocalToWorld(world, rig, 0.105 * sgn, 0.245 - 0.15 * bow, 0.38 + 0.10 * bow);
+                opts = { d1: [-0.12 * sgn, 0.12, 0.98], d2: [0, 1, -0.12],
+                  preset: 'open_palm', elbowSpread: 0.48, elbowDown: -0.76, hl: 0.025 };
                 break;
               }
               case 'fn_crown_place_overhead': {
@@ -1573,12 +1568,12 @@ function registerSingleArmChannel(registry, side) {
                   const k = quintic(u / 0.58);
                   const wideArc = Math.sin(Math.PI * k) * 0.055;
                   lx = (mix(0.115, 0.145, k) + wideArc) * sgn;
-                  ly = mix(0.285, 0.715, k);
+                  ly = mix(0.245, 0.755, k);
                   lz = mix(0.355, 0.165, k);
                 } else {
                   const k = quintic((u - 0.58) / 0.42);
                   lx = mix(0.145, 0.128, k) * sgn;
-                  ly = mix(0.715, 0.618, k);
+                  ly = mix(0.755, 0.687, k);
                   lz = mix(0.165, 0.125, k);
                 }
                 target = bodyLocalToWorld(world, rig, lx, ly, lz);
@@ -1771,7 +1766,7 @@ function registerSingleArmChannel(registry, side) {
                 const downPt = bodyLocalToWorld(world, rig, 0.215 * sgn, 0.16, 0.14);
                 const headNode = rig.nb('head');
                 const headQ = headNode ? headNode.getWorldQuaternion(new THREE.Quaternion()) : new THREE.Quaternion();
-                const salWristPt = rig.headWorld(new V3(0.205 * sgn, 0.014, 0.105));
+                const salWristPt = rig.headWorld(new V3(0.173 * sgn, 0.055, 0.128));
                 const salD1 = new V3(-0.84 * sgn, 0.52, 0.14).normalize().applyQuaternion(headQ);
                 const salD2 = new V3(0.14 * sgn, -0.42, 0.89).normalize().applyQuaternion(headQ);
                 target = downPt.lerp(salWristPt, snap);
@@ -1913,6 +1908,9 @@ export function registerParallelChannelSkills(registry) {
       state.baseYaw = typeof args?.anchorYaw === 'number' ? args.anchorYaw : (state.isStanding ? legIk.rootYaw : 0);
       state.entryRoot = state.isStanding ? legIk.rootPos.clone() : new V3();
       state.entryYaw = state.isStanding ? legIk.rootYaw : 0;
+      if (args?.transfer && state.isStanding) {
+        state.landing = { L: legIk.feet.L.solePos.clone(), R: legIk.feet.R.solePos.clone() };
+      }
       state.entryPelvisY = state.isStanding ? legIk.pelvisHeight : 0.89;
       state.standY = bodyProfile.dimensions.standingHipY;
       state.move = args?.move || 'bounce_groove';
@@ -1947,13 +1945,25 @@ export function registerParallelChannelSkills(registry) {
                 legIk.unlockFoot('L');
                 legIk.unlockFoot('R');
                 legIk.rootPos.lerpVectors(state.entryRoot, state.baseRoot, k);
+                // Load the left foot first, then transfer onto the closed right foot.
+                if (state.landing) {
+                  const load = 0.065 * Math.sin(2 * Math.PI * u) * Math.sin(Math.PI * u);
+                  legIk.rootPos.x += load;
+                }
                 // Shortest-angle yaw settle: NEVER unwinds -360° after a full spin!
                 legIk.rootYaw = state.entryYaw + shortestAngle(state.entryYaw, state.baseYaw) * k;
                 legIk.pelvisHeight = mix(state.entryPelvisY, state.standY, k);
                 legIk.pelvisPitch = 0;
                 legIk.pelvisRoll = 0;
                 for (const [sd, lx] of [['L', 0.085], ['R', -0.085]]) {
-                  legIk.feet[sd].solePos.lerp(legIk.localToWorld(lx, 0, 0, new V3()), k);
+                  if (state.landing) {
+                    const step = quintic(clamp((u - (sd === 'R' ? 0 : 0.43)) / 0.51, 0, 1));
+                    const landing = state.baseRoot.clone().add(new V3(lx, 0, 0));
+                    legIk.feet[sd].solePos.lerpVectors(state.landing[sd], landing, step);
+                    legIk.feet[sd].solePos.y += 0.04 * Math.sin(Math.PI * step);
+                  } else {
+                    legIk.feet[sd].solePos.lerp(legIk.localToWorld(lx, 0, 0, new V3()), k);
+                  }
                   legIk.feet[sd].pitch = 0;
                   legIk.feet[sd].roll = 0;
                   legIk.feet[sd].toePitch = 0;
@@ -2586,7 +2596,7 @@ export function registerParallelChannelSkills(registry) {
                 break;
               }
               case 'fn_squat_cossack_kick': {
-                // Fortnite Squat Kick: deep Cossack squat (`bobY = -0.265m`) + RAZOR-STRAIGHT (`164°–172°`) 64cm forward toes-up heel kicks!
+                // Fortnite Squat Kick: deep Cossack squat (`bobY = -0.398m`) + RAZOR-STRAIGHT (`164°–172°`) 64cm forward toes-up heel kicks!
                 legIk.unlockFoot('L');
                 legIk.unlockFoot('R');
                 const cyc = (u * state.cycles) % 1;
@@ -2595,15 +2605,16 @@ export function registerParallelChannelSkills(registry) {
                 const kickW = Math.pow(Math.sin(sub * Math.PI), 0.48);
                 setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
                   swayX: (isL ? -0.085 : 0.085) * kickW,
-                  bobY: -0.265 * kIn - 0.025 * (1 - kickW),
+                  bobY: -0.398 * kIn - 0.018 * (1 - kickW),
+                  surgeZ: -0.12 * kIn,
                 });
                 if (isL) {
-                  legIk.feet.L.solePos.copy(legIk.localToWorld(0.115, 0.135 * kickW, 0.745 * kickW, new V3()));
+                  legIk.feet.L.solePos.copy(legIk.localToWorld(0.115, 0.088 * kickW, 0.655 * kickW, new V3()));
                   legIk.feet.L.pitch = 0.52 * kickW; // +pitch = toes-up razor-straight Cossack heel strike!
                   legIk.feet.R.solePos.copy(legIk.localToWorld(-0.135, 0, 0, new V3()));
                   legIk.feet.R.pitch = 0;
                 } else {
-                  legIk.feet.R.solePos.copy(legIk.localToWorld(-0.115, 0.135 * kickW, 0.745 * kickW, new V3()));
+                  legIk.feet.R.solePos.copy(legIk.localToWorld(-0.115, 0.088 * kickW, 0.655 * kickW, new V3()));
                   legIk.feet.R.pitch = 0.48 * kickW;
                   legIk.feet.L.solePos.copy(legIk.localToWorld(0.135, 0, 0, new V3()));
                   legIk.feet.L.pitch = 0;
@@ -2613,12 +2624,12 @@ export function registerParallelChannelSkills(registry) {
               case 'fn_crown_royal_bow_step': {
                 legIk.unlockFoot('L');
                 legIk.unlockFoot('R');
-                const bowW = u < 0.56 ? bell(u / 0.56, 0.80) : 0;
+                const bowW = bell(u, 0.72);
                 const riseW = u >= 0.56 ? quintic((u - 0.56) / 0.44) : 0;
                 setRootPelvisOnly(legIk, state.baseRoot, state.baseYaw, state.standY, {
                   swayX: 0.055 * riseW,
                   surgeZ: -0.085 * bowW + 0.045 * riseW,
-                  bobY: -0.155 * bowW - 0.035 * riseW,
+                  bobY: -0.13 * bowW - 0.035 * riseW,
                   yawOffset: -0.12 * bowW,
                 });
                 legIk.feet.L.solePos.copy(legIk.localToWorld(mix(0.11, 0.165, riseW), 0, 0.06 * bowW, new V3()));
@@ -2925,7 +2936,7 @@ export function registerParallelChannelSkills(registry) {
               }
               case 'fn_crown_bow_rise': {
                 const bowW = bell(u, 0.72);
-                P.lean.set(0.34 * bowW, 0.05 * bowW, 0.04 * bowW);
+                P.lean.set(0.56 * bowW, 0.05 * bowW, 0.04 * bowW);
                 break;
               }
               case 'fn_laugh_throw_back': {
