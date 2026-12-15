@@ -17,7 +17,7 @@ const mix = (a, b, k) => a + (b - a) * k;
 //   zh        one-line description for the model (also as `desc`)
 //   gesture   true = one of the ~16 reaction gestures meant for the beat prompt
 //   activity  set = this clip is the base loop for that activity bias
-//   aka       other names that play() accepts (names from research/reports/v5-ai-vtuber-systems.md §6)
+//   aka       other names that play() accepts
 //   family    shared cooldown family (e.g. at most one hand-over-face per 3 min)
 // ---------------------------------------------------------------------------
 const T = [
@@ -523,7 +523,7 @@ def('cup2_give', { pen: 'any', dur: () => 5.4, run(c) {
   const top = c.cfg.desk.top, hh = c.cfg.mug.h * 0.5, up = new V3(0, hh, 0);
   const from = c.saved('from', () => L.pos.clone());
   const B = new V3(cf.x, top, cf.z), A = new V3(cf.x - cf.push[0], top, cf.z - cf.push[1]);
-  const under = new V3(cf.x - 0.15, top - 0.19, -0.01), lip = new V3(cf.x - 0.13, top + hh + 0.06, 0.0);
+  const under = new V3(cf.x - 0.19, top - 0.15, 0.14), lip = new V3(cf.x - 0.16, top + hh + 0.05, 0.12);
   const behind = (p) => p.clone().add(new V3(-0.02, 0.028, -0.07)); // the flat hand on her side of the cup, fingers on it
   let held = false, at = null;
   if (t < 0.95) { // down past her edge of the desk, beside the chair
@@ -767,11 +767,14 @@ def('chin_rest_read', { pen: 'need', dur: (r, o) => (o.ms ? o.ms / 1000 : r.rang
 def('hair_tuck', { dur: (r) => r.range(2.3, 2.9), run(c) {
   const d = c.dur, P = c.P; const t = c.t;
   const from = c.saved('l', () => P.L.pos.clone());
-  const a = hp(c, 'templeL', 0.012, 0.0, 0.02), b = hp(c, 'earL', 0.015, 0.0, -0.035);
+  const a = hp(c, 'templeL', 0.016, -0.004, 0.032), b = hp(c, 'earL', 0.022, -0.006, -0.024);
   const reach = c.w(0, 0.75, ease.reach), slide = c.w(0.75, 1.35, ease.io), back = c.w(1.45, d, ease.io);
   const p = t < 0.75 ? from.clone().lerp(a, reach) : t < 1.45 ? a.clone().lerp(b, slide) : b.clone().lerp(from, back);
-  P.L.pos.copy(p); P.L.eff = 'tip'; P.L.a1 = 'f'; P.L.d1.set(-0.15, 0.75, -0.6).normalize(); P.L.a2 = 'p'; P.L.d2.set(-0.9, 0.0, 0.3).normalize(); P.L.grip = 'wave'; P.L.pole.set(0.85, -0.5, 0.0);
-  if (t > 1.45) { const k = back; P.L.d1.lerp(new V3(-0.25, -0.05, 1), k).normalize(); P.L.d2.lerp(new V3(0, -1, 0), k).normalize(); P.L.grip = k > 0.5 ? 'flat' : 'wave'; P.L.eff = k > 0.8 ? 'palm' : 'tip'; }
+  const k = t < 0.75 ? reach : t < 1.45 ? 1 : 1 - back;
+  P.L.pos.copy(p); P.L.eff = k > 0.25 ? 'tip' : 'palm';
+  P.L.a1 = 'f'; P.L.d1.set(-0.25, -0.05, 1).lerp(new V3(-0.18, 0.74, -0.52), k).normalize();
+  P.L.a2 = 'p'; P.L.d2.set(0, -1, 0).lerp(new V3(-0.88, -0.18, 0.28), k).normalize();
+  P.L.grip = k > 0.45 ? 'wave' : 'flat'; P.L.pole.set(0.36, -0.88, 0.18);
   const e = c.env4(0.3, 0.9, 1.3, 1.9);
   P.head.z -= 0.1 * e; P.head.y -= 0.08 * e; P.lean.z -= 0.03 * e;
   c.perf.hairPush = t > 0.6 && t < 1.5 ? 1 : 0;
@@ -1497,6 +1500,7 @@ const FACE_TOUCH = new Set(['chin_rest', 'chin_rest_read', 'rub_eyes', 'yawn_cov
 // horror variants: what an ordinary clip can turn into, and which clips may glitch (freeze mid-motion / play twice)
 const HORROR_SUB = { stretch: 'stretch_far', sip: 'sip_never', sip_read: 'sip_never', look_window: 'window_linger', hair_tuck: 'tuck_hidden' };
 const GLITCHABLE = /^(think_pen_chin|pen_lip_tap|tap_pen|hair_tuck|bangs_push|sip|sip_read|blow_cocoa|look_window|neck_stretch|neck_roll_full|shoulder_roll|sigh_drop|scratch_head|rub_neck|rub_temple|chin_rest|erase|erase_pen_end|underline|click_pen|pen_twirl|look_phone|settle_in|sit_back|yawn_cover|rub_eyes|page_smooth)$/;
+
 class Brain {
   constructor(perf, rng) { this.perf = perf; this.rng = rng; this.last = {}; this.fam = {}; this.recent = []; this.prev = null; this.nextGlance = rng.range(6, 18); this.lastHorror = -1e9; this.horrorLog = []; this.hist = []; this.penFaceAt = -1e9; this.touchAt = -1e9; }
   pick() {
@@ -1615,6 +1619,10 @@ class Inst {
 export class Performer {
   constructor(rig, env, rng) {
     this.rig = rig; this.env = env; this.rng = rng;
+    // Host hooks, all optional (Momo uses them for its held Ib tableaux):
+    //   beforePlay(name, opts) -> a refusal result, or nothing to go ahead; basePose(P, dt, special) -> true if it filled P;
+    //   hairBack(lean) -> the back-hair value; rigUpdate(P, dt) -> true if it updated the rig itself; reset() on recover().
+    this.hooks = {};
     this.P = makePose();
     this.writer = new Writer(env.cfg.notebook, rng);
     this.layers = { body: null, head: null };
@@ -1666,6 +1674,8 @@ export class Performer {
     if (PEN_FACE.has(name) && !opts.force && !this.brain.faceGap(name, this.time)) name = 'eyes_up_think';
     const def = CLIPS[name];
     if (!def) return Promise.resolve({ name, done: false, error: 'unknown' });
+    // host hook: a host (Momo) can refuse or adjust a play before it starts (return a result to refuse)
+    { const g = this.hooks?.beforePlay?.(name, opts); if (g) return Promise.resolve(g); }
     if (this.special?.type === 'front') this.special = null;
     if (this.special || this.rig.frozen) return Promise.resolve({ name, done: false, error: 'busy' });
     return new Promise((resolve) => {
@@ -1691,10 +1701,11 @@ export class Performer {
   }
   _stop(layer, completed) {
     const inst = this.layers[layer]; if (!inst) return;
+    inst._completed = !!completed;
     this.layers[layer] = null;
     inst.ctx.completed = completed;
     try { inst.def.end?.(inst.ctx); } catch (e) { console.error(e); }
-    if (!completed) { this.softUntil = this.time + (inst.def?.alwaysInterruptible ? 0.09 : 0.7); if (inst.then) inst.then.resolve?.({ name: inst.then.name, done: false }); }
+    if (!completed) { const fast = inst.def?.alwaysInterruptible || this._fastStop; this._fastStop = false; this.softUntil = this.time + (fast ? 0.09 : 0.7); if (inst.then) inst.then.resolve?.({ name: inst.then.name, done: false }); }
     if (inst.resolve) inst.resolve({ name: inst.name, done: completed });
     this.env.onClip?.(inst.name, false);
   }
@@ -1796,6 +1807,7 @@ export class Performer {
     else this._fillBase(P);
 
     if (this.orchestrationDriveHook) { this.orchestrationDriveHook(P, dt); }
+    else if (this.hooks?.basePose?.(P, dt, sp)) { /* the host filled P */ }
     else if (sp?.type === 'front') { this._front(P); }
     else if (sp?.type === 'pose') { sp.fill(P, dt); } // stage-driven pose (breakout)
     else {
@@ -1806,12 +1818,12 @@ export class Performer {
       if (head) head.t += dt;
       if (body) {
         this._adv(body, dt);
-        // a stare keeps the hand writing: swap whatever the body is doing for writing
+        // a stare keeps the hand writing: blend smoothly into writing without 1-frame wrist snap
         if (head && /^stare/.test(head.name) && !/^write/.test(body.name) && !body.name.startsWith('pen_') && body.def.meta.interruptible !== false) {
           this.softUntil = Math.max(this.softUntil, this.time + 0.48);
-          this._stop('body', false); this._start('body', { name: this.penInHand ? 'write' : 'pen_take', opts: { ms: 20000 } }, true); body = this.layers.body; body.t = dt;
+          this._stop('body', false); this._start('body', { name: this.penInHand ? 'write' : 'pen_take', opts: { ms: 20000 } }, true); body = this.layers.body; if (body) body.t = dt;
         }
-        try { body.def.run(body.ctx); } catch (e) { console.error('[clip]', body.name, e); body.done = true; }
+        if (body) { try { body.def.run(body.ctx); } catch (e) { console.error('[clip]', body.name, e); body.done = true; } }
       }
       if (head) { try { head.def.run(head.ctx); } catch (e) { console.error('[clip]', head.name, e); head.done = true; } }
     }
@@ -1897,7 +1909,7 @@ export class Performer {
     const tw = this.writer.toWorld({ s: tip.s + 0.006, t: tip.t, h: 0 });
     if (this.penFixT <= 0 || tw.distanceTo(this.penFix) > 0.03) { this.penFix.copy(tw); this.penFixT = this.rng.range(0.25, 0.8); }
     if (this.penMuted !== wasMuted) this.rig.setPenMute(this.penMuted);
-    if (this.time < this.softUntil) { P.R.hl = Math.max(P.R.hl || 0, 0.2); if (!this.ph) P.L.hl = Math.max(P.L.hl || 0, 0.2); }
+    if (this.time < this.softUntil) { const hFast = (this.softUntil - this.time) <= 0.12 ? 0.045 : 0.2; P.R.hl = Math.max(P.R.hl || 0, hFast); if (!this.ph) P.L.hl = Math.max(P.L.hl || 0, hFast); }
     this._typeTick(dt); this.joltS = 0;
     this.rig.mouthShapes = { ou: this.mouthShape === 'ou' ? this.mouthW : 0, aa: this.mouthShape === 'aa' ? this.mouthW : 0 };
     for (const layer of ['head', 'body']) {
@@ -1909,7 +1921,7 @@ export class Performer {
       }
     }
     const lc = this.leanOv && sp?.type !== 'pose' && !this.ph ? ease.io(clamp(this.leanOv.k, 0, 1)) * Math.max(0, (this.leanOv.amt ?? 1) - 1) : 0;
-    this.rig.hairBack = lc > 0.002 ? Math.min(1, lc) : 0; // the back hair lies over her back instead of spilling over the shoulder
+    this.rig.hairBack = this.hooks?.hairBack ? this.hooks.hairBack(lc) : (lc > 0.002 ? Math.min(1, lc) : 0); // the back hair lies over her back instead of spilling over the shoulder
     if (co && co.hz) for (const h of [P.R, P.L]) h.pos.z += co.hz; // her palms come with her, flat on the desk
     // hairOverFace(): the head bowed, so the hair falls in front; the eyes still find you through it
     const hf = sp?.type === 'pose' ? 0 : this.hairFaceK || 0;
@@ -1917,7 +1929,7 @@ export class Performer {
     if (lc > 0.002) for (const h of [P.R, P.L]) { h.pos.z += 0.12 * lc; h.pole.x *= 1 - 0.7 * Math.min(1, lc); h.pole.y -= 0.45 * lc; } // close lean: hands forward on the desk, elbows down, not winged
     this._smileGov(P, dt);
     if (this.penHand === 'L') this._penMirror(P);
-    this.rig.update(P, dt);
+    if (!this.hooks?.rigUpdate?.(P, dt)) this.rig.update(P, dt); // host hook: e.g. a frozen tableau updates without time
     if (this._hairReset) { this._hairReset = false; this.rig.resetPhysics?.(); } // a snapped pose would fling the hair
   }
   _adv(inst, dt) {
@@ -2287,6 +2299,7 @@ export class Performer {
   }
   recover() {
     this.rig.unfreeze();
+    this.hooks?.reset?.();
     for (const l of ['head', 'body']) if (this.layers[l]) this._stop(l, false);
     this.special = null; this.typingOn = false; this.typingOff = -1; this.gazeOv = null; this.softUntil = 0;
     this.env?.resetChairAndDesk?.();
@@ -2325,4 +2338,5 @@ export class Performer {
 }
 
 export function clipNames() { return Object.keys(CLIPS).filter((n) => META[n]); }
-export { CLIPS, Writer };
+// META and the clip helpers are exported for host extensions (Momo registers its own clips with them)
+export { CLIPS, Writer, META, blendHand, chinRest, glance, hp, writeRun };
