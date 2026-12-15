@@ -105,14 +105,6 @@
 
 「你松手了」直接用了小游戏组的 `audio/voice/games/letgo.mp3`，没有另做。
 
-### 芝士焗饭的连麦（`audio/voice/cheese/`）
-
-| 文件 | 内容和来源 | 许可 |
-|---|---|---|
-| `start.mp3` `light.mp3` `loop1.mp3` `loop2.mp3` `back.mp3` `safe.mp3` `home.mp3` `bye.mp3` | 观众「芝士焗饭」连麦的八句话（`safe.mp3` 结尾那口半笑的气，是 CosyVoice 的笑声标记合成出来的，不是另找的录音）。本机 Fun-CosyVoice3-0.5B 合成（同上，Apache 2.0），零样本提示音是一段 CC0 的男声普通话朗读：freesound 452374「chinese_poem.wav」，作者 st888，https://freesound.org/s/452374/ （截 2.00–13.85 秒）。没有用任何真实可辨认的人的声音。每句混进他自己的脚步、呼吸和楼梯间混响，再做成电话音质（300–3400 Hz 带通、压缩、Opus 8 kHz 编解码一次）。脚本 `art/v5/audio/v5_audio_agent/cheese_build.py` | 提示音 CC0 1.0；合成和处理部分原创 |
-| （同上，混在里面） | 脚步：freesound 643042「Footsteps_Stairs_echo_background_noise_Take_2」作者 TSP-Talk，https://freesound.org/s/643042/ ；368832「Footsteps_Up_Stairs.wav」作者 georgisound，https://freesound.org/s/368832/ ；524781「Walking up stairs.wav」作者 radiojaja，https://freesound.org/s/524781/ 。呼吸：538870「Heavy breath male.WAV」作者 AdrianoAnjos，https://freesound.org/s/538870/ 。楼梯间混响用的脉冲响应：706562「Stairwell impulse response wood spring」作者 wildestshockt，https://freesound.org/s/706562/ | CC0 1.0 |
-| `breath.mp3` `bed.mp3` | 循环：他在楼梯上的呼吸（同上 538870 + 643042）；通话的背景声：楼梯间空气声 freesound 155753「stairwellloop.aiff」作者 klangfabrik，https://freesound.org/s/155753/ ，远处日光灯的嗡声 383657「Fluorescent Light Hum」（作者账号已删除），https://freesound.org/s/383657/ ，楼道的环境声 762775「Apartment Building Entrance Ambience」作者 Artem_Zaitsev，https://freesound.org/s/762775/ ，都过同一个电话处理 | CC0 1.0 |
-
 「声音不对」（rethink §4.2：停笔后写字声还在、你耳机里的雨、整分钟的楼上脚步、房间里多一个人的呼吸、绝对安静）没有新文件，用的是上面已经列出的雨声、脚步、呼吸录音，在 `js/audio.js` 里实时摆放。
 
 ## 3D 模型和程序库
@@ -139,7 +131,7 @@
 - "你身后"那组（`img/scene/behind_you*.jpg`）：图像模型生成一个背对镜头、只被显示器照亮的人（显示器后来垫高，好让屏幕整块露出来），屏幕留成纯浅灰，四个角的位置写在 `img/scene/behind_you.json`，页面在上面贴当前的直播页。有人站在椅子后面那张是在同一张图上改出来再合成回去的，白天版本同理。脚本：`scene_behind.py`、`scene_behind_final.py`。
 - 暂时离开卡（`img/scene/brb.jpg`）：图像模型按"主播自己画的待机卡"出图，以粉丝画和会员表情做角色参考；撕裂的那一帧（`brb_glitch*.jpg`）是用代码把卡切成横条，露出下面摄像头画面（`realcam_near`），再加错位、色差和压缩块。
 - 主播发的照片（`img/photo/`）：草稿纸（第 17 题）、窗外的雨、树上的鸡，都是图像模型生成，按手机照片或手机视频截图的样子裁切，加手机的降噪、锐化、抖动模糊和压缩。窗玻璃里的倒影是在同一张图上改出来的；草稿纸那张，关着的显示器里的倒影只重画了屏幕那一块，以房间图（`img/room/room_night.jpg`）做参考，再左右翻过来（`art/v5/images/_scripts/scene_desk.py`）。
-- 手机版"你身后"（`img/scene/behind_you_phone*.jpg`，屏幕位置在 `behind_you_phone.json`）和小林的连麦画面（`img/scene/xiaolin_cam*.jpg`）：同样是图像模型生成一张、再在同一张图上改出"多一个人"和"回头"，只把改动的那一块合成回去，所以几张能逐像素切换。脚本：`scene_plot3.py`、`scene_phone_final.py`、`scene_xiaolin_final.py`。摄像头画面里椅子上那层很淡的雾是代码画的（`scene_lib.chair_mist`）。
+- 手机版"你身后"（`img/scene/behind_you_phone*.jpg`，屏幕位置在 `behind_you_phone.json`），由图像模型生成并局部合成。脚本为 `scene_plot3.py`、`scene_phone_final.py`。
 - 缓冲拼贴里"找来的"小图（`img/found/`）：图像模型按"2008 年左右小相机拍的、老网页上找来的照片"生成，缩成 320×240、调灰、加老相机锐化和低质量 JPEG（`art/v5/images/_scripts/scene_found.py`）；`chair.jpg` 是从摄像头画面里裁出来的她的空椅子。
 - 怪诗便利贴（`img/photo/poem17.jpg`）：桌上那张空白便利贴是图像模型生成的；上面的字是代码按文字一个字一个字排上去的（龙藏体，加上手写的歪斜、大小和压力变化，按便利贴的透视贴上去），所以文案改了可以直接重出（`scene_poem.py`，文字读 `data/her.json` 的 `poem17`）。
 - 这几组（scene、photo、found）都没有用任何第三方图片素材。每张生成图的提示词和参数在 `art/v5/images/scene/gen/` 里同名的 `.json`。
