@@ -1,0 +1,139 @@
+// The host owns collision, speed and position. Animate the actual chase skeleton in place.
+export function driveWraith(action,monsterRig,state,dt,nowSec,dist3D) {
+  const m=state.monster;
+  const id = m.whisper ? 'gonjiam_whisper_spasm' : m.screamPoseTimer > 0 || (m.mode === 'chase' && dist3D < 2.95) || monsterRig.blinkCooldown>3.15
+    ? 'blackout_blink_lunge'
+    : monsterRig.freezeStareTimer>0.001 || m.speed<0.06 ? 'dead_stillness' : 'butoh_limp_drag';
+  action.frame('wraith',id,()=>{
+      const ch = monsterRig.ch;
+      const hi = ch.boneIndexByName.hips;
+
+      // 11 Hz Stop-Motion Pose Quantization (`butoh_limp_drag`)
+      const qSec = Math.floor(nowSec * 11.0) / 11.0;
+      const qPh = (m.animPhase ?? 0) - (nowSec-qSec) * Math.max(0,m.speed) * (m.onStairs?3.2:2.35);
+      const s1 = Math.sin(qPh);
+      if (monsterRig.poseId !== id) {
+        monsterRig.poseId = id;
+        monsterRig.from = monsterRig.from || ch.bones.map(b=>b.quaternion.clone());
+        monsterRig.hipFrom = ch.bones[hi].position.clone();
+        ch.bones.forEach((b,i)=>monsterRig.from[i].copy(b.quaternion));
+        monsterRig.blend = monsterRig.initialized ? 0 : 1;
+        monsterRig.initialized = true;
+      }
+
+      const isCloseClutch = id === 'blackout_blink_lunge';
+      const isFrozenStare = id === 'dead_stillness' || id === 'gonjiam_whisper_spasm';
+
+      // 19 Hz `gonjiam_whisper_spasm`
+      const spasmWindow = (Math.sin(nowSec * 6.7) * Math.cos(nowSec * 11.3) > 0.32) ? 1.0 : 0.22;
+      const whisperTwitch = id === 'gonjiam_whisper_spasm' ? 0.42 + 0.56 * Math.abs(Math.sin(nowSec * Math.PI * 19)) * spasmWindow : 0.09;
+      const wantRattle = (m.screamPoseTimer > 0 || isCloseClutch) ? 0.92 : 0.0;
+      monsterRig.screamBlend += (wantRattle - monsterRig.screamBlend) * Math.min(1, dt * 11.0);
+      const scr = monsterRig.screamBlend;
+      ch.setFacialHorrorMorph(whisperTwitch * (1.0 - scr * 0.55), scr);
+
+      const microTremor = Math.sin(nowSec * 119.38) * (id === 'gonjiam_whisper_spasm' ? 0.045 * spasmWindow : 0.003);
+      ch.setBoneCharEuler('footL', 0,0,0);
+      ch.setBoneCharEuler('footR', 0,0,0);
+      ch.setBoneCharEuler('shoulderL', 0,0,0);
+      ch.setBoneCharEuler('shoulderR', 0,0,0);
+      const toCamYaw = Math.atan2(state.px - m.x, state.pz - m.z) - m.yaw;
+      const wrappedCamYaw = Math.atan2(Math.sin(toCamYaw), Math.cos(toCamYaw));
+      const headTrackYaw = Math.max(-0.62, Math.min(0.62, wrappedCamYaw * 0.72));
+
+      if (m.onStairs) {
+        const climbLurch = Math.max(0, s1) * 0.055;
+        ch.bones[hi].position.set(ch.restPos[hi].x - 0.018, ch.restPos[hi].y * 0.72 + climbLurch, ch.restPos[hi].z - 0.08);
+        ch.setBoneCharEuler('hips', 0.34, s1 * 0.09, -0.07);
+        ch.setBoneCharEuler('spine', 0.32, -s1 * 0.07, -0.06);
+        ch.setBoneCharEuler('chest', 0.26, -s1 * 0.06, -0.05);
+        ch.setBoneCharEuler('neck', -0.42, headTrackYaw * 0.45, 0.14);
+        ch.setBoneCharEuler('head', -0.24, headTrackYaw, -0.22 + microTremor);
+        const legL = Math.max(-0.45, s1 * 0.82), legR = Math.min(0.35, -s1 * 0.52);
+        ch.setBoneCharEuler('upperLegL', -0.78 + legL, 0.08, -0.05);
+        ch.setBoneCharEuler('lowerLegL', 1.05 - Math.max(0, legL) * 0.40, 0, 0);
+        ch.setBoneCharEuler('upperLegR', -0.62 + legR, -0.10, 0.08);
+        ch.setBoneCharEuler('lowerLegR', 0.92 - Math.max(0, legR) * 0.30, 0, 0);
+        ch.setBoneCharEuler('upperArmL', -0.45 - legL * 0.25, 0.06, -1.34);
+        ch.setBoneCharEuler('lowerArmL', -0.18, -0.22, 0.04);
+        ch.setBoneCharEuler('upperArmR', -0.62 - legR * 0.28, -0.06, 1.30);
+        ch.setBoneCharEuler('lowerArmR', -0.24, 0.28, -0.04);
+      } else if (isFrozenStare) {
+        ch.bones[hi].position.set(ch.restPos[hi].x - 0.012, ch.restPos[hi].y * 0.985, ch.restPos[hi].z);
+        ch.setBoneCharEuler('hips', 0.02, 0, -0.035);
+        ch.setBoneCharEuler('spine', 0.06, 0, -0.045);
+        ch.setBoneCharEuler('chest', 0.07, 0, -0.04);
+        ch.setBoneCharEuler('neck', 0.14, headTrackYaw * 0.4, 0.08);
+        ch.setBoneCharEuler('head', 0.16 - scr * 0.14 - (id === 'gonjiam_whisper_spasm' ? 0.22 : 0), headTrackYaw, -0.18 + microTremor);
+        ch.setBoneCharEuler('upperLegL', -0.03, 0.04, -0.02);
+        ch.setBoneCharEuler('lowerLegL', 0.06, 0, 0);
+        ch.setBoneCharEuler('upperLegR', 0.05, -0.08, 0.05);
+        ch.setBoneCharEuler('lowerLegR', 0.14, 0, 0);
+        ch.setBoneCharEuler('shoulderL', 0, 0, -0.09);
+        ch.setBoneCharEuler('upperArmL', 0.03, 0.04, -1.38);
+        ch.setBoneCharEuler('lowerArmL', -0.05, -0.08, 0.02);
+        ch.setBoneCharEuler('shoulderR', 0, 0, 0.03);
+        ch.setBoneCharEuler('upperArmR', 0.02, -0.04, 1.36);
+        ch.setBoneCharEuler('lowerArmR', -0.06, 0.10, -0.02);
+      } else {
+        const isChase = (m.mode === 'chase');
+        const lurchStep = Math.max(0, s1);
+        const dragTrail = Math.max(0, -s1);
+        const sinkY = isCloseClutch ? 0.87 : (isChase ? 0.93 : 0.975);
+        const limpDrop = lurchStep * (isChase ? 0.038 : 0.022);
+        ch.bones[hi].position.set(
+          ch.restPos[hi].x - 0.022 + lurchStep * 0.028,
+          ch.restPos[hi].y * sinkY - limpDrop,
+          ch.restPos[hi].z
+        );
+        const fwdHunch = isCloseClutch ? 0.16+0.16*scr : (isChase ? 0.15 : 0.08);
+        const lateralList = -0.065 - lurchStep * 0.045;
+        ch.setBoneCharEuler('hips', fwdHunch * 0.4, s1 * 0.08, lateralList * 0.5);
+        ch.setBoneCharEuler('spine', fwdHunch * 0.5, -s1 * 0.06, lateralList * 0.6);
+        ch.setBoneCharEuler('chest', fwdHunch * 0.55, -s1 * 0.07, lateralList * 0.5);
+        ch.setBoneCharEuler('neck', 0.10 - fwdHunch * 0.5, headTrackYaw * 0.45, 0.11);
+        const headTilt = (Math.sin(qSec * 1.9) > 0.62 ? 0.24 : -0.19) + microTremor;
+        ch.setBoneCharEuler('head', (isCloseClutch ? -0.16 : 0.14), headTrackYaw, headTilt);
+
+        const strideL = (isChase ? 0.62 : 0.38) * (-s1);
+        const dragR = (isChase ? 0.34 : 0.20) * s1 + 0.18;
+        ch.setBoneCharEuler('upperLegL', strideL - 0.10, 0.05, -0.03);
+        ch.setBoneCharEuler('lowerLegL', 0.22 + lurchStep * 0.58, 0, 0);
+        ch.setBoneCharEuler('footL', -0.10 + s1 * 0.16, 0, 0);
+        ch.setBoneCharEuler('upperLegR', dragR, -0.10, 0.06);
+        ch.setBoneCharEuler('lowerLegR', 0.14 + dragTrail * 0.22, 0, 0);
+        ch.setBoneCharEuler('footR', 0.24 + dragTrail * 0.18, 0, 0);
+
+        const pendulumL = Math.sin(qPh - 0.85) * (isChase ? 0.16 : 0.08);
+        ch.setBoneCharEuler('shoulderL', 0, 0, -0.10);
+        ch.setBoneCharEuler('upperArmL', 0.05 + pendulumL, 0.06, -1.37);
+        ch.setBoneCharEuler('lowerArmL', -0.08, -0.12, 0.04);
+
+        if (isCloseClutch) {
+          ch.setBoneCharEuler('shoulderR', 0, -0.12, 0.08);
+          ch.setBoneCharEuler('upperArmR', -0.36 - 1.02*scr + microTremor * 1.5, 0.04, 1.57);
+          ch.setBoneCharEuler('lowerArmR', -0.22, 0.42, -0.12);
+        } else {
+          const pendulumR = -Math.sin(qPh - 1.05) * (isChase ? 0.14 : 0.07);
+          ch.setBoneCharEuler('shoulderR', 0, 0, 0.04);
+          ch.setBoneCharEuler('upperArmR', 0.04 + pendulumR, -0.05, 1.35);
+          ch.setBoneCharEuler('lowerArmR', -0.09, 0.14, -0.03);
+        }
+      }
+
+      const hairDrag = Math.min(0.32, m.speed * 0.055);
+      ['hairBackL', 'hairBackC', 'hairBackR'].forEach((hn, idx) => {
+        ch.setBoneCharEuler(hn, hairDrag + Math.sin(qSec * 2.4 + idx) * 0.035, 0, Math.cos(qSec * 1.9 + idx) * 0.025);
+      });
+      ['hairSideL', 'hairSideR', 'hairFrontL', 'hairFrontC', 'hairFrontR'].forEach((hn, idx) => {
+        ch.setBoneCharEuler(hn, hairDrag * 0.35 + Math.sin(qSec * 2.2 + idx) * 0.03, 0, -0.04 + Math.cos(qSec * 2.1 + idx) * 0.025);
+      });
+      monsterRig.blend = Math.min(1,monsterRig.blend+dt/0.17);
+      if (monsterRig.blend < 1) {
+        const t=monsterRig.blend;
+        const old=1-t*t*(3-2*t);
+        ch.bones.forEach((bone,i)=>bone.quaternion.slerp(monsterRig.from[i],old));
+        ch.bones[hi].position.lerp(monsterRig.hipFrom,old);
+      }
+  });
+}

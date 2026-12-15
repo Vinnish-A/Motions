@@ -1,3 +1,4 @@
+import { reclaim } from './story-responses.js';
 // Family 1 (`A01–A05, A07–A08`; `A06` lives in `tip-pen-holder.js`):
 // Complete Physical 3D Pen-Holder & Cross-Screen Hero-Pen Loop Choreographies.
 // Shares `PenHolderProp` (`rig._sharedPenHolderProp`) across both `desk_stream` and `study_room`,
@@ -106,7 +107,7 @@ export const act1ReturnKnockHolderSpill = {
   group: 'story',
   layer: 'body',
   hands: 'both',
-  pen: 'none',
+  pen: 'free',
   interruptible: false,
   dur: (_r, opts) => (typeof opts?.duration === 'number' ? opts.duration : 4.4),
   init(c) {
@@ -125,8 +126,7 @@ export const act1ReturnKnockHolderSpill = {
     c.P.lean.set(0.16, -0.04, 0.02);
     handChairSeatGrip(c.P.L, 'L', new V3(0.22 + chairX0, deskTop - 0.105, -0.04 + chairZ0));
     handChairSeatGrip(c.P.R, 'R', new V3(-0.22 + chairX0, deskTop - 0.105, -0.04 + chairZ0));
-    c.rig.snapAll(c.P);
-    env?.setChairOffset?.(chairX0, 0, chairZ0, -0.04);
+    env?.setChairOffset?.(0, 0, 0, 0);
   },
   run(c) {
     const { P, rig, cfg, t, dur } = c;
@@ -139,9 +139,9 @@ export const act1ReturnKnockHolderSpill = {
     const prop = ensurePenHolderProp(rig, cfg);
 
     // 1. Seated Chair-Scoot Trajectory (`0.00–0.74s`): two natural scoot pulls ending abruptly against under-desk at t = 0.74s!
-    const kScoot1 = quintic(clamp(t / 0.34, 0, 1));
+    const kScoot1 = quintic(clamp((t-0.22) / 0.24, 0, 1));
     const kScoot2 = ease.in2(clamp((t - 0.32) / 0.42, 0, 1));
-    const chairSlideK = clamp(0.42 * kScoot1 + 0.58 * kScoot2, 0, 1);
+    const chairSlideK = 1 - quintic(clamp(t/0.22,0,1)) * (1-0.42*kScoot1-0.58*kScoot2);
     const hop1 = 0.013 * bell(clamp(t / 0.34, 0, 1));
     const hop2 = t < 0.74
       ? 0.015 * Math.sin(Math.PI * 0.86 * clamp((t - 0.32) / 0.42, 0, 1))
@@ -318,7 +318,8 @@ export const act1ReturnKnockHolderSpill = {
     const prop = c.rig._sharedPenHolderProp;
     if (prop) {
       prop.resetDeskShake?.({ clearPeak: false });
-      prop.commitTippedScattered({ spillHeroOffscreen: true });
+      if (c.completed || c.t >= 2.04) prop.commitTippedScattered({ spillHeroOffscreen: true });
+      else prop.resetUpright();
     }
   },
 };
@@ -349,10 +350,18 @@ export const holdHandsOutWaitAndCatch = {
 
     const prop = ensurePenHolderProp(rig, cfg);
     const hero = prop.pens[0];
+    const signal=c.opts.handoff;
+    if (signal?.caught && c.opts.waitOnly) {
+      c.opts.waitOnly=false;
+      c.opts.catchAt=Math.max(0.92,t+0.24);
+      c.inst.dur=c.opts.catchAt+1.94;
+    } else if (signal?.withdraw && c.opts.waitOnly) {
+      c.inst.dur=Math.min(c.inst.dur,t+0.36);
+    }
     const catchTime = typeof c.opts?.catchAt === 'number' ? c.opts.catchAt : 2.15;
     const waitOnly = Boolean(c.opts?.waitOnly);
 
-    const enterW = quintic(clamp((t - 0.14) / 0.72, 0, 1));
+    const enterW = quintic(clamp((t - 0.14) / 0.72, 0, 1)) * (signal?.withdraw ? quintic(clamp((c.dur-t)/0.36,0,1)) : 1);
     const exitW = waitOnly ? 1 : 1 - quintic(clamp((t - (dur - 0.65)) / 0.65, 0, 1));
     const activeW = Math.min(enterW, exitW);
 
@@ -1944,13 +1953,13 @@ export const afterTidyNoticeMissingAndReceive = {
 // -----------------------------------------------------------------------------
 export const afterTidyUnreturnedBlackoutStare = {
   name: 'after_tidy_unreturned_blackout_stare',
-  zh: '屈肘宽平摊掌微撒娇望着玩家没等到递回的笔，期盼笑意轻轻淡去，黑屏后黄笔自己出现在笔筒里，她自然屈肘安静看着你',
+  zh: '屈肘宽平摊掌微撒娇望着玩家没等到递回的笔，期盼笑意轻轻淡去，黑屏后黄笔回到掌心，盯住玩家再放回笔筒',
   group: 'story',
   layer: 'body',
   hands: 'both',
   pen: 'none',
   interruptible: false,
-  dur: () => 4.9,
+  dur: () => 8.4,
   init(c) {
     clearCustomMorphs(c.rig, SUITE_MORPHS);
     const prop = ensurePenHolderProp(c.rig, c.cfg);
@@ -2011,38 +2020,15 @@ export const afterTidyUnreturnedBlackoutStare = {
       P.headFollow = 0.96;
       applySajiaoAskingFace(rig, P, fade, t);
     } else {
-      prop.resetUpright(-0.035, -0.105);
-
-      handFlat(P.L, quietRestL, 'L');
-      handFlat(P.R, quietRestR, 'R');
-      P.L.pole.set(0.42, -0.78, -0.45);
-      P.R.pole.set(-0.42, -0.78, -0.45);
-      P.L.grip = 'relaxed';
-      P.R.grip = 'relaxed';
-      P.L.hl = 0.025;
-      P.R.hl = 0.025;
-
-      P.hip.set(0, 0, 0);
-      P.lean.set(0.11, 0, 0);
-      P.blink = false;
-      P.fixate = 'lock';
-      P.still = 0.94;
-      P.breath = 0.25;
-      P.lid = 0.04;
-      P.expr.happy = 0;
-      P.expr.relaxed = 0.04;
       clearCustomMorphs(rig, SUITE_MORPHS);
-
-      P.gaze.copy(camPt);
-      P.head.set(0.012, 0, 0.012);
-      P.headFollow = 0.96;
+      reclaim(c,1.85);
     }
   },
   end(c) {
     c.rig._allowCupSupination = false;
     clearCustomMorphs(c.rig, SUITE_MORPHS);
     const prop = c.rig._sharedPenHolderProp;
-    if (prop) prop.resetUpright(-0.035, -0.105);
+    if (prop && c.completed) prop.resetUpright(-0.035, -0.105);
   },
 };
 

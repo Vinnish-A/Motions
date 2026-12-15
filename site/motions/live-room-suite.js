@@ -109,9 +109,12 @@ def('nailoong_belly_laugh', { pen: 'free', dur: () => 3.2, run(c) {
   c.perf.smileScriptedUntil = c.perf.time + 0.8;
   P.penHeld = 0;
   const env = c.env4(0, 0.45, d - 0.65, d);
-  const shake = Math.max(0, Math.sin(t * TAU * 4.8)) * env;
+  const pulse = (time,width) => Math.exp(-(((t-time)/width)**2));
+  const shake = pulse(0.63,0.11)+0.82*pulse(0.93,0.10)+0.56*pulse(1.16,0.10)
+    +0.9*pulse(1.76,0.13)+0.57*pulse(2.10,0.15);
+  const fold=c.env4(0.34,0.8,2.2,3.06);
   const mouth = hp(c, 'mouth').add(new V3(0.02, -0.025, 0.075));
-  const belly = new V3(-0.06, c.cfg.desk.top + 0.045, 0.36);
+  const belly = new V3(-0.035, c.cfg.desk.top + 0.065, 0.105);
   const fromL = c.saved('fromL', () => L.pos.clone());
   const fromR = c.saved('fromR', () => R.pos.clone());
   handFlat(L, fromL.clone().lerp(mouth, env), 'L');
@@ -121,11 +124,15 @@ def('nailoong_belly_laugh', { pen: 'free', dur: () => 3.2, run(c) {
   handFlat(R, fromR.clone().lerp(belly, env), 'R');
   R.grip = 'relaxed'; R.hl = 0.06;
 
-  P.lean.x -= 0.06 * env - 0.015 * shake;
+  P.lean.x += 0.22*fold-0.09*env+0.054*shake;
+  P.lean.z -= 0.058*fold;
+  P.hip.z -= 0.035*env;
+  P.mouth=0.17*fold+0.33*shake;
+  P.breath=1+0.75*fold;
   P.shL.x += 0.04 * shake; P.shR.x += 0.04 * shake;
   P.head.x += 0.07 * env + 0.02 * shake;
   P.expr.happy = 0.35 * env;
-  P.lid = Math.max(P.lid, 0.32 * env);
+  P.lid = Math.max(P.lid, 0.55 * env + 0.35*shake);
   P.gaze.copy(c.env.points.monitor);
 } });
 
@@ -136,6 +143,7 @@ export const LIVE_ROOM_ALIASES = {
   hands_to_keyboard: 'pen_put', hands_to_pen: 'pen_take', push_cup2: 'cup2_give',
   tablemate_closeup_push_cup2: 'cup2_give', c08_tablemate_closeup_push_cup2: 'cup2_give',
   a01_act1_return_knock_holder_spill: 'act1_return_knock_holder_spill',
+  look_past: 'perk_look_past',
   hold_hands_out_catch: 'hold_hands_out_wait_and_catch',
   a02_hold_hands_out_wait_and_catch: 'hold_hands_out_wait_and_catch',
   a03_upright_holder_pick_one_by_one: 'upright_holder_pick_one_by_one',

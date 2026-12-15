@@ -1,3 +1,4 @@
+import { responses } from './story-responses.js';
 import { ALIASES, CLIPS } from '../stage/actions.js';
 import { BRANCH_AND_IB_SUITE_CLIPS } from './branch-and-ib-suite.js';
 import { CUTE_DAILY_SUITE_CLIPS } from './cute-daily-suite.js';
@@ -14,6 +15,7 @@ import tipPenHolder from './tip-pen-holder.js';
 import volumeReach from './volume-reach.js';
 
 const modules = [
+  ...responses,
   listenBriefly,
   danmakuReadReply,
   thunderStartleReact,

@@ -884,9 +884,9 @@ export const tablemateEvasion3Tier = {
     const fromRD1 = c.saved('fromRD1', () => P.R.d1.clone());
     const fromRD2 = c.saved('fromRD2', () => P.R.d2.clone());
 
-    const crossL = new V3(0.055, deskTop + 0.030, Math.min(0.55, cfg.desk.front - 0.10));
-    const crossR = new V3(-0.042, deskTop + 0.056, Math.min(0.57, cfg.desk.front - 0.08));
-    const sendHoverR = new V3(-0.025, deskTop + 0.056, Math.min(0.70, cfg.desk.front - 0.03));
+    const crossL = new V3(0.055, deskTop + 0.030, Math.min(0.415, cfg.desk.front - 0.10));
+    const crossR = new V3(-0.042, deskTop + 0.056, Math.min(0.435, cfg.desk.front - 0.08));
+    const sendHoverR = new V3(-0.025, deskTop + 0.056, Math.min(0.545, cfg.desk.front - 0.03));
 
     let w1 = 0, w2 = 0, w3 = 0, tapPress = 0;
     if (singleTier === 1) {
@@ -924,8 +924,9 @@ export const tablemateEvasion3Tier = {
     P.headFollow = 0.88;
     P.head.z += 0.16 * w1 + 0.06 * w2;
     P.lean.x += 0.08 * w1 + 0.44 * w2 + 0.08 * w3;
-    P.hip.y += 0.055 * w2 + 0.025 * w3;
-    P.hip.z -= 0.012 * Math.max(w2, w3);
+    P.hip.z += 0.035 * w2;
+    P.lean.z -= 0.045*w3;
+    P.gaze.lerp(sendHoverR,0.6*w3*(1-tapPress));
 
     // Left forearm/hand rests forward across desk in Tier 2 & Tier 3
     P.L.pos.lerpVectors(fromL, crossL, w2);
