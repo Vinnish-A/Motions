@@ -32,7 +32,7 @@ function brace({world,legIk,P}, weight, sideOnly=null) {
   for (const [side,sign] of [['L',1],['R',-1]]) {
     if ((sideOnly && side!==sideOnly) || (side==='R' && P.penHeld>0.5)) continue;
     const h=P[side];
-    const anchor=new V3(desk.x+sign*0.19,desk.top+0.006,edge+0.022);
+    const anchor=new V3(desk.x+sign*0.19,desk.top+0.003,edge+0.013);
     const arc=Math.sin(Math.PI*weight);
     h.pos.lerp(anchor,weight);
     h.pos.y+=0.062*arc;
@@ -40,7 +40,7 @@ function brace({world,legIk,P}, weight, sideOnly=null) {
     h.a1='f'; h.a2='p';
     h.d1.lerp(new V3(-sign*0.15,-0.02,1),weight).normalize();
     h.d2.lerp(new V3(0,-1,0),weight).normalize();
-    h.pole.lerp(new V3(sign*0.55,-0.21,-0.85),weight);
+    h.pole.lerp(new V3(sign*0.62,-0.52,-0.65),weight);
     h.eff='palm'; h.grip='desk_brace'; h.hl=0.027;
     P['sh'+side].x-=0.082*weight;
   }
@@ -256,7 +256,8 @@ export function registerPostureSkills(registry) {
         drive(ctx,u) {
           const {legIk,state,P}=ctx;
           legIk.pelvisHeight=mix(state.startY,state.standY,0.59+0.41*phase(u,0,0.78));
-          incline(P,legIk,0.61,0.445);
+          const rise=phase(u,0.05,0.95);
+          incline(P,legIk,0.61-0.078*rise,0.445-0.045*rise);
           brace(ctx,1);
         },
         guard({rig,state}) {
@@ -270,7 +271,7 @@ export function registerPostureSkills(registry) {
         drive(ctx,u) {
           const {P,legIk}=ctx;
           const straighten=phase(u,0.05,0.96);
-          incline(P,legIk,0.61*(1-straighten),mix(0.445,0.03,straighten));
+          incline(P,legIk,0.532*(1-straighten),mix(0.4,0.03,straighten));
           P.gaze.lerp(new V3(0,1.4,1.5),phase(u,0,0.58));
           brace(ctx,1-phase(u,0.03,0.86));
         },

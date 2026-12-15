@@ -46,13 +46,26 @@ export default {
     c.perf.writeActive = false;
     c.perf.writePause = true;
     P.blink = false;
+    P.fixate='lock';
+    P.eyesWide=true;
+    P.penHeld=0;
+    const advance=c.w(2.45,3.16,ease.out)*0.12+c.w(3.86,4.54,ease.out)*0.15+c.w(7.63,7.88,ease.io)*0.24;
+    P.hip.z+=advance*(1-c.w(8.86,9.4,ease.io));
+    const release=c.w(8.85,9.38,ease.io);
+    if(release>0){
+      P.head.z -= .08*(1-release);
+      setCustomExpr(.15*(1-release),.75*(1-release));
+      P.R.pos.lerp(new V3(-.23,1.04,.28),1-release);
+      if(release>.93)env.resetHorror?.();
+      return;
+    }
 
     // Dead-weight hanging hands target (below desk/hips, never raised symmetrically like a cartoon zombie)
     const hangHands = (asymSway = 0, limpDrop = 0) => {
       P.L.weight = 0.85;
       P.R.weight = 0.85;
-      P.L.pos.set(-0.23 + asymSway * 0.025, 0.86 - limpDrop, 0.24 + asymSway * 0.03);
-      P.R.pos.set(0.24 - asymSway * 0.018, 0.83 - limpDrop * 1.15, 0.22 - asymSway * 0.025);
+      P.L.pos.set(0.23 + asymSway * 0.025, 0.86 - limpDrop, 0.24 + asymSway * 0.03);
+      P.R.pos.set(-0.24 - asymSway * 0.018, 0.83 - limpDrop * 1.15, 0.22 - asymSway * 0.025);
     };
 
     if (t < 2.4) {
@@ -86,7 +99,7 @@ export default {
       P.gaze.copy(env.camPos());
       P.headFollow = 0.65;
       P.lean.x += 0.035 * u + 0.032 * Math.max(0, lurch);
-      P.lean.z += -0.045 + 0.038 * lurch; // Broken-axis lateral limp
+      P.lean.z += -0.09 + 0.21 * lurch; // Broken-axis lateral limp
       P.head.x -= 0.11 - 0.04 * lurch;
       P.head.z += -0.09 - 0.05 * lurch;   // Counter-tilted neck
       P.shL.y -= 0.032 + 0.015 * Math.max(0, lurch);
@@ -116,6 +129,7 @@ export default {
     } else if (t < 7.88) {
       // Beat 4a: Corridor Voice-Light Extinction (0.48s Pitch-Black Blink)
       enterPhase('blackout_occlusion', () => {
+        c.rig._ibBlackoutCut=1;
         env.setBlackout?.(true);
       });
       setCustomExpr(0.2, 0.6);
@@ -123,7 +137,7 @@ export default {
     } else {
       // Beat 4b: Close-Range Low-Center Asymmetric Lunge out of the Dark (`wraithRattle`)
       enterPhase('blackout_blink_lunge', () => {
-        env.setView?.('gonjiam_closeup');
+        c.rig._ibBlackoutCut=0;
         env.setHorrorMode?.('juon_kayako', { intensity: 1.02, blackout: false });
         env.setBlackout?.(false);
       });
@@ -142,9 +156,11 @@ export default {
       P.shL.y -= 0.035;
       // Asymmetric single-hand close-range clutch (right ink-stained hand lunges, left trails low)
       P.R.weight = 0.95;
-      P.R.pos.set(0.08, 1.32 + 0.06 * surge + spasm, 0.62 + 0.14 * surge);
+      P.R.grip='cup';
+      P.R.d2.set(.16,-1,0); P.R.d1.set(.12,-.12,1);
+      P.R.pos.set(-0.12, 1.32 + 0.06 * surge + spasm, 0.62 + 0.14 * surge);
       P.L.weight = 0.85;
-      P.L.pos.set(-0.24, 0.98, 0.38);
+      P.L.pos.set(0.24, 0.98, 0.38);
       P.still = 0.55;
     }
   },
@@ -158,6 +174,7 @@ export default {
     } catch (e) {
       /* ignore */
     }
+    c.rig._ibBlackoutCut=0;
     c.env.resetHorror?.();
     c.env.setBlackout?.(false);
     if (st?.origView && c.env.getView?.() !== st.origView) {

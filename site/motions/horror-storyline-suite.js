@@ -209,10 +209,16 @@ export const roosterJoltLockedIris = {
       : 0;
     const posSpike = Math.max(0, spike);
 
-    P.hip.y += 0.015 * posSpike;
-    P.lean.x -= 0.055 * spike;
-    P.shL.x += 0.062 * posSpike; // <= 7.6° clavicle gate
-    P.shR.x += 0.064 * posSpike;
+    P.eyesWide=true;
+    P.head.x+=.18*c.w(.72,1.26);
+    P.hl.head=.04;
+    P.hip.y += 0.049 * posSpike;
+    P.hip.z -= 0.065 * posSpike;
+    P.L.pos.y+=.052*posSpike;
+    P.L.hl=.02;
+    P.lean.x -= 0.245 * spike;
+    P.shL.x += 0.16 * posSpike; // <= 7.6° clavicle gate
+    P.shR.x += 0.16 * posSpike;
     P.hl.sh = 0.03;
     P.hl.body = 0.05;
 
@@ -221,7 +227,7 @@ export const roosterJoltLockedIris = {
       c.perf.writeActive = false;
       c.perf.writePause = true;
       const tremor = Math.sin(joltT * 52.0) * Math.exp(-joltT * 4.5) * 0.004;
-      P.R.pos.y += 0.022 * posSpike + Math.abs(tremor);
+      P.R.pos.y += 0.071 * posSpike + Math.abs(tremor);
       P.R.pos.x -= 0.012 * posSpike + tremor;
       P.R.hl = 0.024;
     }
@@ -325,8 +331,8 @@ export const tapFingersDesk2Tier = {
     c.perf.writePause = true;
 
     // Wood desk tapping spot cleanly outside notebook right/left margin (`x = 0.275, z = 0.39` is bare wood desk!)
-    const woodTapX = 0.275;
-    const woodTapZ = Math.min(0.39, cfg.desk.front - 0.12);
+    const woodTapX = 0.194;
+    const woodTapZ = Math.min(0.256, cfg.desk.front - 0.12);
     const enterW = quintic(clamp(t / 0.36, 0, 1));
     const exitW = 1 - quintic(clamp((t - (dur - 0.32)) / 0.32, 0, 1));
     const envW = Math.min(enterW, exitW);
@@ -717,7 +723,7 @@ export const tablemateCloseupPushCup2 = {
     const cam = c.look('camera');
     const lookUp = quintic(clamp((t - 2.35) / 0.65, 0, 1));
     P.gaze.copy(curCup.clone().add(new V3(0, 0.05, 0)).lerp(cam, lookUp));
-    P.headFollow = 0.78;
+    P.headFollow = 0.36;
     P.blink = lookUp < 0.4;
     rig.setMorph('Momo_MTH_DetachedSmile_L', 0.22 * lookUp);
     rig.setMorph('Momo_MTH_DetachedSmile_R', 0.22 * lookUp);
@@ -980,14 +986,14 @@ export const fourthWallLeanCloseWhisper = {
   run(c) {
     const { P, rig, cfg, t, dur } = c;
     const deskTop = cfg.desk.top;
-    const frontZ = Math.min(0.60, cfg.desk.front - 0.06);
+    const frontZ = Math.min(0.32, cfg.desk.front - 0.06);
     c.perf.writeActive = false;
     c.perf.writePause = true;
 
     const leanW = c.env4(0.0, 0.95, dur - 0.85, dur, quintic, quintic);
-    P.lean.x += 0.33 * leanW;
+    P.lean.x += 0.54*leanW;
     P.hip.y += 0.024 * leanW;
-    P.hip.z -= 0.010 * leanW;
+    P.hip.z += 0.082*leanW; P.lean.z-=.067*leanW;
     P.blink = false;
     P.fixate = 'lock';
     P.gaze.copy(c.look('camera'));
@@ -1001,7 +1007,8 @@ export const fourthWallLeanCloseWhisper = {
 
     // Silent two-syllable mouth articulation (`t ∈ [1.35, 2.35]`)
     const syl = (t > 1.35 && t < 2.35) ? Math.abs(Math.sin(((t - 1.35) / 1.0) * Math.PI * 2)) : 0;
-    rig.setMorph('Fcl_MTH_A', 0.16 * syl);
+    c.perf.mouthShape='aa'; c.perf.mouthW=.54*syl;
+    rig.setMorph('Fcl_MTH_A',0.43*syl);
     rig.setMorph('Fcl_MTH_Small', 0.22 * leanW);
     rig.setMorph('Momo_EYELID_Aloof_L', 0.28 * leanW);
     rig.setMorph('Momo_EYELID_Aloof_R', 0.28 * leanW);

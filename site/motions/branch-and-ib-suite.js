@@ -13,6 +13,7 @@ import {
   PEN_L,
   ensurePenHolderProp,
 } from '../fixtures/pen-holder-prop.js';
+import { driveReturnedPen } from './returned-pen.js';
 import { handFlat, handPen } from '../stage/actions.js';
 import { ease } from '../stage/rig.js';
 
@@ -113,13 +114,16 @@ function ibPagePhase(c, phase, fields = {}, extra = null) {
 function applyDeadpanAnomalyEyes(rig, P, w = 1.0, { highlightHide = 0.56, wide = 0.0 } = {}) {
   P.blink = false;
   P.fixate = 'lock';
-  P.expr.happy = 0;
+  P.expr.happy=0; P.expr.relaxed=0;
+  P.eyesWide=w>.4;
+  P.lid=0;
+  P.noise=1-w;
   rig.setMorph('Momo_EYELID_Aloof_L', 0.30 * w);
   rig.setMorph('Momo_EYELID_Aloof_R', 0.30 * w);
   rig.setMorph('Momo_LOWERLID_Tight_L', 0.28 * w);
   rig.setMorph('Momo_LOWERLID_Tight_R', 0.28 * w);
   rig.setMorph('Momo_BRW_CalmFlat', 0.32 * w);
-  rig.setMorph('Fcl_EYE_HighlightHide', highlightHide * w);
+  rig.setMorph('Fcl_EYE_HighlightHide', Math.min(1,highlightHide*1.55)*w);
   if (wide > 0) {
     rig.setMorph('Momo_EYE_Wide_L', wide * w);
     rig.setMorph('Momo_EYE_Wide_R', wide * w);
@@ -445,93 +449,13 @@ export const patronizingRetrievePen = {
     const fromLD1 = c.saved('fromLD1', () => P.L.d1.clone());
     const fromLD2 = c.saved('fromLD2', () => P.L.d2.clone());
 
-    const retrievePt = new V3(-0.02, deskTop + 0.12, frontZ);
-    const holdMidPt = new V3(-0.05, deskTop + 0.16, 0.48);
-    // >= 5.6cm clearance above holder rim (`deskTop + HOLDER_H`)!
-    const rimApex = new V3(
-      HOLDER_POS.x + spec.slotX * 0.5,
-      deskTop + HOLDER_H + 0.056 + (PEN_L * 0.5 + 0.030),
-      HOLDER_POS.z + spec.slotZ * 0.5,
-    );
-    const slotPinch = new V3(
-      HOLDER_POS.x + spec.slotX,
-      deskTop + PEN_L * 0.5 + 0.008 + 0.030,
-      HOLDER_POS.z + spec.slotZ,
-    );
-    const endR = c.nbPt(-0.10, -0.06, 0.030);
-    const restL = c.nbPt(0.105, -0.085, 0.030);
-
-    const turnW = c.env4(1.90, 2.35, 3.05, 3.55, quintic, quintic);
-    P.hip.set(0.035 * turnW, 0.030 * turnW, -0.012 * turnW);
-    P.lean.x += 0.12 * turnW;
-    P.lean.y += 0.26 * turnW;
-    P.shR.y += 0.14 * turnW;
-
-    // Right hand trajectory: slow pinch retrieve -> mid-air poise -> lift >= 5.6cm above rim -> drop into holder
-    P.R.eff = 'wrist';
-    P.R.a1 = 'f';
-    P.R.a2 = 'p';
-    P.R.pole.set(-0.42, -0.74, -0.52);
-
-    if (t < 0.90) {
-      const u = quintic(t / 0.90);
-      P.R.pos.lerpVectors(fromR, retrievePt, u);
-      P.R.d1.copy(fromRD1).lerp(new V3(0.16, -0.08, 0.98).normalize(), u).normalize();
-      P.R.d2.copy(fromRD2).lerp(new V3(0.62, -0.70, -0.34).normalize(), u).normalize();
-      P.R.grip = u > 0.65 ? 'pinch' : 'open_palm';
-      P.R.hl = 0.045;
-      hero.mesh.visible = t > 0.32;
-      hero.mesh.position.copy(P.R.pos).add(new V3(0.015, -0.032, 0.055));
-      hero.mesh.quaternion.identity();
-    } else if (t < 1.95) {
-      const u = quintic(clamp((t - 0.90) / 0.42, 0, 1));
-      P.R.pos.lerpVectors(retrievePt, holdMidPt, u);
-      P.R.d1.set(0.18, -0.04, 0.98).normalize();
-      P.R.d2.set(0.58, -0.74, -0.34).normalize();
-      P.R.grip = 'pinch';
-      P.R.hl = 0.045;
-      hero.mesh.visible = true;
-      hero.mesh.position.copy(P.R.pos).add(new V3(0.015, -0.032, 0.055));
-      hero.mesh.quaternion.identity();
-    } else if (t < 2.75) {
-      const u = quintic((t - 1.95) / 0.80);
-      const pos = holdMidPt.clone().lerp(rimApex, u);
-      pos.y += 0.025 * bell(u);
-      P.R.pos.copy(pos);
-      P.R.d1.set(0.46, -0.10, 0.88).normalize();
-      P.R.d2.set(0.45, -0.78, -0.42).normalize();
-      P.R.grip = 'pinch';
-      P.R.hl = 0.032;
-      hero.mesh.visible = true;
-      hero.mesh.position.copy(pos).add(new V3(0.025, -0.038, 0.042));
-      hero.mesh.quaternion.identity();
-    } else if (t < 3.20) {
-      const u = ease.in2((t - 2.75) / 0.45);
-      const pos = rimApex.clone().lerp(slotPinch, u);
-      P.R.pos.copy(pos);
-      P.R.d1.set(0.48, -0.12, 0.87).normalize();
-      P.R.d2.set(0.45, -0.78, -0.42).normalize();
-      P.R.grip = u > 0.88 ? 'open_palm' : 'pinch';
-      P.R.hl = 0.026;
-      const { pos: exactSlot, quat: exactQ } = prop.slotInsideTransform(0, 0);
-      hero.mesh.visible = true;
-      hero.mesh.position.lerpVectors(rimApex.clone().add(new V3(0.025, -0.038, 0.042)), exactSlot, u);
-      hero.mesh.quaternion.copy(exactQ);
-    } else {
-      prop.placePenInSlot(0, 0);
-      prop.heroOffscreen = false;
-      const u = quintic((t - 3.20) / (dur - 3.20));
-      P.R.pos.lerpVectors(rimApex, endR, u);
-      P.R.d1.set(0.48, -0.12, 0.87).lerp(fromRD1, u).normalize();
-      P.R.d2.set(0.45, -0.78, -0.42).lerp(fromRD2, u).normalize();
-      P.R.grip = 'relaxed';
-      P.R.hl = 0.06;
-    }
+    const restL=c.nbPt(.115,-.11,.03);
+    driveReturnedPen(c,prop,0.86,1.95,2.75,3.15);
 
     // Left index finger extends in a tiny patronizing 2cm "good pet (乖)" air-tap toward camera during 0.85..2.10s!
     const patEnv = c.env4(0.82, 1.18, 1.82, 2.22, quintic, quintic);
     const patTap = (t > 1.22 && t < 1.80) ? Math.abs(Math.sin((t - 1.22) * Math.PI * 3.4)) * 0.020 : 0;
-    const patPt = new V3(0.085, deskTop + 0.215 - patTap, 0.50 + patTap * 0.5);
+    const patPt = new V3(0.085, deskTop + 0.215 - patTap, 0.32 + patTap * 0.5);
 
     P.L.pos.lerpVectors(t < 2.22 ? fromL : restL, patPt, patEnv);
     P.L.eff = 'wrist';
@@ -1052,11 +976,11 @@ function makeIbTableaux(rig, cfg, baseCam) {
     },
     R: {
       raw: new V3(-0.04, deskTop + 0.11, 0.66),
-      d1: new V3(0.06, -0.22, 0.97).normalize(),
-      d2: new V3(0.16, -0.94, -0.29).normalize(),
+      d1: new V3(0.06, 0.12, 0.97).normalize(),
+      d2: new V3(0.14, 0.96, -0.14).normalize(),
       pole: new V3(-0.34, -0.78, -0.50),
-      grip: 'cup',
-      fingers: [0.22, 0.24, 0.30, 0.36, 0.42],
+      grip: 'demand_palm',
+      fingers: null,
       guard: { minChordRatio: 0.58, maxChordRatio: 0.935, minDeskClear: 0.028 },
     },
   });
@@ -1090,11 +1014,11 @@ function makeIbTableaux(rig, cfg, baseCam) {
     },
     R: {
       raw: new V3(-0.02, deskTop + 0.14, 0.76),
-      d1: new V3(0.06, -0.22, 0.97).normalize(),
-      d2: new V3(0.14, -0.95, -0.27).normalize(),
+      d1: new V3(0.06, 0.12, 0.97).normalize(),
+      d2: new V3(0.14, 0.96, -0.14).normalize(),
       pole: new V3(-0.38, -0.76, -0.52),
-      grip: 'cup',
-      fingers: [0.20, 0.24, 0.30, 0.36, 0.42],
+      grip: 'demand_palm',
+      fingers: null,
       guard: { minChordRatio: 0.58, maxChordRatio: 0.95, minDeskClear: 0.030 },
     },
   });
@@ -1118,9 +1042,9 @@ function makeIbTableaux(rig, cfg, baseCam) {
     legPitchU: 0.02,
     legPitchL: 0.04,
     L: {
-      raw: new V3(0.77, deskTop + 0.16, -0.32),
+      raw: new V3(0.81, deskTop + 0.27, -0.32),
       d1: new V3(0.24, 0.92, 0.30).normalize(),
-      d2: new V3(-0.92, 0.22, 0.32).normalize(),
+      d2: new V3(0.92, -0.22, 0.32).normalize(),
       pole: new V3(0.42, -0.78, -0.46),
       grip: 'flat',
       fingers: [0.22, 0.22, 0.28, 0.34, 0.40],
@@ -1640,9 +1564,18 @@ export const ibSpotEscapeBraceFrameExit = {
       applyStaticIbTableau(rig, env, P, tabs.T5, { hl: 0.0025 });
     }
 
-    // page contract (see ibPagePhase); the bezel anchor is her bracing right palm, projected by the host
+    if(t>=.74 && t<1.83){
+      // Keep the leading palm on the bezel until the weight transfers.
+      const stay=1-quintic((t-1.53)/.30);
+      P.L.pos.lerp(new V3(.782,1.27,-.37),stay);
+      P.L.d1.lerp(new V3(.10,.99,.05),stay).normalize();
+      P.L.d2.lerp(new V3(.99,-.10,.02),stay).normalize();
+      P.L.grip='frame_touch';
+      P.lean.y+=.19*stay;
+    }
+    // page contract (see ibPagePhase); the bezel anchor is her bracing left palm, projected by the host
     const ibStay = { dollyK: 0.90, pageBlackout: true, glassPressed: true, frameOverflow: true };
-    const gripAnchor = () => c.inst.params._gripAnchor ||= rig.effectorWorld('R', 'palm', new V3());
+    const gripAnchor = () => c.inst.params._gripAnchor ||= rig.effectorWorld('L', 'palm', new V3());
     if (t < 0.20) {
       ibPagePhase(c, 'escape_spotted', ibStay, () => c.perf.emit('ib_crawl_mode', { on: true, phase: 'escape_spotted' }));
     } else if (t < 0.74) {
@@ -1793,7 +1726,15 @@ export const ibCrawlLungeSnatchBlackout = {
     P.R.a2 = 'p';
     P.R.d2.set(0.10, 0.96, 0.22).normalize().lerp(new V3(0.10, -0.32, 0.94).normalize(), surgeK).normalize();
     P.R.pole.set(-0.42, -0.72, -0.54);
-    P.R.grip = surgeK > 0.78 ? 'pinch' : (surgeK > 0.22 ? 'splay' : 'cup');
+    P.R.grip = t>.96 ? 'penrest' : (surgeK > 0.22 ? 'splay' : 'cup');
+    const prop=ensurePenHolderProp(rig,cfg);
+    if(t<.93 || t>=1.85) prop.setHeroOffscreen(true);
+    else {
+      const pinch=rig.effectorWorld('R','volumeGrip');
+      prop.setPenHeldByHand(0,pinch,new V3(.94,-.28,.13),.006);
+      P.R.pos.z-=.107*c.w(1.05,1.57);
+      P.R.pos.y+=.05*c.w(1.05,1.57);
+    }
     P.R.hl = 0.044;
 
     if (t >= 1.85) {

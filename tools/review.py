@@ -46,15 +46,27 @@ setup = """async () => {
  window.shoot=async(id,estimate)=>{
    const plan=!!WW.action.resolve(id).plan;
    let result,frames=[],tick=0;
-   p.perf.ph=null; // A previous phone preview owns the left arm until explicitly released.
+   // Each independent shot has a fresh page. Settle the current pose
+   // without advancing the action clock or consuming motion cues.
+   if(!plan) {
+     const {ensurePenHolderProp}=await import('./fixtures/pen-holder-prop.js');
+     ensurePenHolderProp(p.rig,p.perf.env.cfg).resetUpright();
+     if(id==='cup2_sip'||id==='tablemate_closeup_push_cup2') {
+       const {cup2,desk}=p.perf.env.cfg;
+       p.rig.cup2.visible=true;
+       p.rig.cup2.position.set(cup2.x,desk.top,cup2.z);
+     }
+     p.rig.resetPhysics();
+     for(let i=0;i<48;i++)p.update(1/60);
+   }
    p.rig._sharedPenHolderProp?.resetUpright();
-   if(id==='hold_hands_out_wait_and_catch'||id==='upright_holder_pick_one_by_one'){
+   if(['uncaught_pen_fade_to_blackout','hold_hands_out_wait_and_catch','upright_holder_pick_one_by_one'].includes(id)){
      const {ensurePenHolderProp}=await import('./fixtures/pen-holder-prop.js');
      ensurePenHolderProp(p.rig,p.perf.env.cfg).commitTippedScattered({spillHeroOffscreen:true});
    }
    const n=eventsSeen.length;
    const side=id==='stand_up'||id==='sit_down';
-   const detail=side||id==='sip'||id==='finger_heart'||id==='act1_return_knock_holder_spill'||id==='hold_hands_out_wait_and_catch';
+   const detail=side||id==='sip'||id==='finger_heart'||id==='act1_return_knock_holder_spill'||id==='hold_hands_out_wait_and_catch'||id==='horror_wraith_stalk'||id==='upright_holder_pick_one_by_one';
    const trace=[];
    const phrase=[];
    const travel=new Set(['put_pen_if_held','take_pen_if_required','clear_seat_space',
@@ -107,6 +119,13 @@ setup = """async () => {
        sit_down:[0,.66,1.30,1.86,2.23,2.69,3.16,3.64,4.14,4.64,5.40,6.12],
        sip:[0,.58,1.04,1.52,1.96,2.23,2.55,2.91,3.31,3.78,4.12,4.76],
        finger_heart:[0,.33,.63,.86,1.08,1.39,1.75,2.15,2.48,2.72,2.99,3.35],
+       upright_holder_pick_one_by_one:[0,.35,.79,1.47,2.38,3.46,4.33,5.61,5.97,6.24,6.42,6.83],
+       ib_crawl_lunge_snatch_blackout:[0,.38,.55,.8,.99,1.18,1.42,1.68,1.9,2.59],
+       ib_spot_escape_brace_frame_exit:[0,.16,.48,.77,1,1.37,1.59,1.76,2.2,2.83],
+       horror_wraith_stalk:[0,1.55,2.54,3.07,4.44,5.53,6.35,7.59,7.98,8.41,8.86,9.4],
+       rooster_jolt_locked_iris:[0,.37,.5,.6,.67,.8,1.1,1.55,2.1,2.59],
+       startle_knock_holder_scramble:[0,.13,.21,.31,.5,.69,1.02,1.59,2.56,3.46],
+       nailoong_belly_laugh:[0,.44,.69,.98,1.35,1.56,1.82,2.18,2.75,3.19],
        tablemate_evasion_3tier:[0,.55,1.35,1.85,2.36,3.17,3.55,3.90,4.18,4.78],
        act1_return_knock_holder_spill:[0,.27,.62,.76,.95,1.08,1.4,1.70,1.96,2.24,2.9,4.32],
        hold_hands_out_wait_and_catch:[0,.28,.65,1.2,1.96,2.14,2.32,2.94,3.21,3.82,4.14,4.38],
@@ -119,10 +138,12 @@ setup = """async () => {
      const wide=plan && /^M/.test(id) && cat.getRequestedActionSpec(id).leaveChair;
      let eye=[0,1.39,1.43], focus=[0,1.24,.18], fov=34;
      if (side) {
-       eye=[-1.255,1.12,0.03];focus=[0,.80,-.095];fov=73;
+       eye=[-1.23,1.13,.32];focus=[0,.80,-.095];fov=71;
      } else if (id==='finger_heart') {
        eye=[0,1.395,1.225];focus=[.058,1.365,.07];fov=29;
-     } else if (id==='sip') {
+     } else if (id==='cup2_sip'||id==='tablemate_closeup_push_cup2') {
+       eye=[-.52,1.38,1.45];focus=[.085,1.19,.27];fov=41;
+     } else if (id==='sip'||id==='sip_cocoa_cup_both_hands') {
        eye=[-.52,1.42,1.44];focus=[-.145,1.24,.18];fov=39;
      } else if (wide) {
        eye=[.15,1.24,3.32];focus=[.12,.96,.68];fov=56;
@@ -130,11 +151,27 @@ setup = """async () => {
        eye=[-.16,1.16,1.53];focus=[0,.99,.08];fov=36;
      } else if (plan) {
        eye=[.32,1.22,2.27];focus=[0,.98,-.20];fov=49;
+     } else if (/^(nod|nod_double|shake_head|tilt_head|small_laugh|pout|sigh_drop)$/.test(id)) {
+       eye=[0,1.39,1.20];focus=[0,1.36,.05];fov=29;
+     } else if (id.startsWith('page_')) {
+       eye=[.085,1.69,1.12];focus=[.035,1.085,.35];fov=43;
+     } else if (/^(rooster_|perk_cold|smirk_|neck_snap|stance_|lamp_flicker|twisted_perfunctory_demo)/.test(id)) {
+       eye=[0,1.39,1.37];focus=[0,1.255,.18];fov=32;
+     } else if (id==='ib_spot_escape_brace_frame_exit') {
+       eye=[0,1.40,1.63];focus=[0,1.235,0];fov=38;
+     } else if (id==='ib_crawl_lunge_snatch_blackout'||id==='ib_blackout_crawl_demand_pen') {
+       eye=[-.28,1.44,1.83];focus=[0,1.33,.38];fov=42;
+     } else if (id==='fourth_wall_lean_close_whisper') {
+       eye=[-.28,1.35,1.25];focus=[0,1.23,.25];fov=42;
+     } else if (id==='horror_wraith_stalk') {
+       eye=[.07,1.38,1.65];focus=[0,1.27,.18];fov=43;
      } else if (id==='act1_return_knock_holder_spill') {
        eye=[-.38,1.51,1.60];focus=[.045,1.10,.30];fov=45;
+     } else if (id.startsWith('type_')||id==='press_enter'||id==='danmaku_read_reply') {
+       eye=[.08,1.68,1.17];focus=[0,1.19,.17];fov=44;
      } else if (id==='tablemate_evasion_3tier') {
        eye=[-.48,1.365,1.45];focus=[0,1.15,.22];fov=45;
-     } else if (id==='tap_fingers_desk_2tier'||id==='tablemate_closeup_push_cup2') {
+     } else if (id==='tap_fingers_desk_2tier') {
        eye=[-.50,1.45,1.54];focus=[.09,1.12,.29];fov=42;
      } else if (id.startsWith('stretch')) {
        focus[1]=1.37;fov=46;
@@ -142,6 +179,13 @@ setup = """async () => {
      cam.position.set(...eye);cam.lookAt(...focus);cam.fov=fov;
      cam.aspect=1.15;cam.updateProjectionMatrix();cat.frameCamera(cam,id);
      const fixed=cam.clone();
+     // Scripted dollies and horror close-ups run inside render(). Freeze
+     // the camera at the final draw call, leaving all lighting and cuts live.
+     const render=reviewRenderer.render;
+     reviewRenderer.render=function(scene,camera){
+       if(camera===cam) camera.copy(fixed);
+       return render.call(this,scene,camera);
+     };
      reviewRenderer.setSize(detail?552:368,detail?480:320,false);
      for(const t of samples){
        await step(t-tick);
@@ -149,6 +193,7 @@ setup = """async () => {
        p.render();
        frames.push([tick,canvas.toDataURL().split(',')[1]]);
      }
+     reviewRenderer.render=render;
    }
    await step(10800);
    for(let i=0;i<12;i++)await Promise.resolve();
@@ -170,7 +215,7 @@ def render(page, name):
         dz=trace[-1]['chair']-trace[0]['chair']
         assert dz*(-1 if name=='stand_up' else 1)>0.24, dz
         pressed=[i for i,x in enumerate(trace) if all(
-            abs(x[side][1]-.72)<.013 and abs(x[side][2]-.082)<.014 for side in ('left','right'))]
+            abs(x[side][1]-.72)<.013 and abs(x[side][2]-.073)<.014 for side in ('left','right'))]
         assert pressed and len(pressed)>90
         if name=='stand_up':
             assert trace[pressed[-1]]['hip']>.87
@@ -223,7 +268,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=root/'site')) a
         target='wraith' if name=='horror_wraith_stalk' else 'momo'
         paired=previous=='stand_up' and name=='sit_down'
         # Bound WebGL resource use while preserving the actual seated transition.
-        if model!=target or (batch>=4 and not paired):
+        if model!=target or (batch and not paired):
             if page: page.close()
             page=open_preview(target)
             model=target

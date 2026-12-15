@@ -167,9 +167,9 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
   key.position.set(0.35, 2.4, 1.3);
   const rim = new THREE.DirectionalLight(0x9cb4f0, 0.65);
   rim.position.set(-0.8, 1.8, -0.9);
-  const lamp = new THREE.PointLight(0xffdfb3, 0.09, 1.05);
+  const lamp = new THREE.PointLight(0xffdfb3, 0.09, 1.05, 0.65);
   lamp.position.set(0.22, 1.38, 0.20);
-  const monitorLight = new THREE.PointLight(0x7ca6dc, 0.035, 0.72);
+  const monitorLight = new THREE.PointLight(0x7ca6dc, 0.035, 0.72, 0.8);
   monitorLight.position.set(0.38, 1.24, 0.16);
   const ibRimLight = new THREE.PointLight(0x88c0ff, 0.0, 1.85);
   ibRimLight.position.set(0.0, 1.18, 1.06);
@@ -337,7 +337,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     if (rig) {
       if (horrorController) horrorController.dispose();
       if (eyeController) eyeController.dispose();
-      for (const obj of [rig.vrm.scene, rig.pen, rig.mug, rig.cup2, rig.phone, rig.phoneShadow, rig.page, rig._sharedPenHolderProp?.root, rig._teasePenHolderProp?.root]) {
+      for (const obj of [rig.vrm.scene, rig.keyboard, rig.pen, rig.mug, rig.cup2, rig.phone, rig.phoneShadow, rig.page, rig._sharedPenHolderProp?.root, rig._teasePenHolderProp?.root]) {
         if (obj) scene.remove(obj);
       }
     }

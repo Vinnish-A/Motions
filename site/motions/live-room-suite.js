@@ -113,28 +113,33 @@ def('nailoong_belly_laugh', { pen: 'free', dur: () => 3.2, run(c) {
   const shake = pulse(0.63,0.11)+0.82*pulse(0.93,0.10)+0.56*pulse(1.16,0.10)
     +0.9*pulse(1.76,0.13)+0.57*pulse(2.10,0.15);
   const fold=c.env4(0.34,0.8,2.2,3.06);
-  const mouth = hp(c, 'mouth').add(new V3(0.02, -0.025, 0.075));
-  const belly = new V3(-0.035, c.cfg.desk.top + 0.065, 0.105);
+  const mouth = c.head(0.043,-0.048,0.158);
+  const belly = new V3(-0.022,c.cfg.desk.top + 0.058,0.109);
   const fromL = c.saved('fromL', () => L.pos.clone());
   const fromR = c.saved('fromR', () => R.pos.clone());
   handFlat(L, fromL.clone().lerp(mouth, env), 'L');
-  L.a1 = 'f'; L.d1.set(-0.2, 0.88, -0.42).normalize();
+  L.a1 = 'f'; L.d1.set(-0.91,0.19,-0.30).normalize();
   L.a2 = 'p'; L.d2.set(-0.25, -0.42, -0.87).normalize();
   L.grip = 'cup'; L.hl = 0.05;
   handFlat(R, fromR.clone().lerp(belly, env), 'R');
-  R.grip = 'relaxed'; R.hl = 0.06;
+  R.grip = 'relaxed'; R.hl = 0.06; R.d1.set(.96,-.1,.23); R.d2.set(.05,-.23,-1);
 
-  P.lean.x += 0.22*fold-0.09*env+0.054*shake;
+  P.lean.x += 0.37*fold-0.08*env+0.095*shake;
   P.lean.z -= 0.058*fold;
   P.hip.z -= 0.035*env;
   P.mouth=0.17*fold+0.33*shake;
   P.breath=1+0.75*fold;
-  P.shL.x += 0.04 * shake; P.shR.x += 0.04 * shake;
+  P.shL.x += 0.15*shake; P.shR.x += 0.13*shake;
+  P.hl.sh=.028; P.hl.body=.052; P.hl.expr=.04;
+  P.hip.y+=.021*shake;
+  P.headFollow=.21;
+  c.perf.mouthShape='aa'; c.perf.mouthW=0.25*env+.51*shake;
+  c.rig.setMorph('Fcl_MTH_Joy',.58*env);
   P.head.x += 0.07 * env + 0.02 * shake;
   P.expr.happy = 0.35 * env;
   P.lid = Math.max(P.lid, 0.55 * env + 0.35*shake);
-  P.gaze.copy(c.env.points.monitor);
-} });
+  P.gaze.copy(c.look('camera'));
+}, end(c){c.rig.setMorph('Fcl_MTH_Joy',0);} });
 
 // ---------------------------------------------------------------------------
 // Aliases. A catalogue name (b01_..., d09_...) goes to the real clip when there is one.

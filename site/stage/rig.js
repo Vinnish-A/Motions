@@ -649,9 +649,9 @@ export class Rig {
       mk('upperChest', [-0.080, 0.0, 0.028], [0.080, 0.0, 0.028], 0.112),
       mk('neck', [0, -0.015, 0.022], [0, 0.060, 0.030], 0.078),
       // Full anterior facial shield (eyes, brows, nose bridge, cheeks & mouth) so hair chains NEVER slice across face!
-      mk('head', [-0.042, 0.036, 0.056], [0.042, 0.036, 0.056], 0.098),
-      mk('head', [0, 0.002, 0.050], [0, 0.100, 0.050], 0.100),
-      mk('head', [-0.048, 0.018, 0.025], [0.048, 0.018, 0.025], 0.094),
+      mk('head', [-0.042, 0.036, 0.056], [0.042, 0.036, 0.056], 0.068),
+      mk('head', [0, 0.002, 0.050], [0, 0.100, 0.050], 0.073),
+      mk('head', [-0.048, 0.018, 0.025], [0.048, 0.018, 0.025], 0.070),
     ].filter(Boolean);
     const wp = (n) => this.vrm.humanoid.getRawBoneNode(n)?.getWorldPosition(new V3());
     for (const sd of ['left', 'right']) {
@@ -675,8 +675,8 @@ export class Rig {
     for (const j of sm.joints) {
       if (/Hair/i.test(j.bone.name)) {
         if (!j.colliderGroups.includes(group)) j.colliderGroups.push(group);
-        j.settings.stiffness = Math.max(j.settings.stiffness, 1.38);
-        j.settings.dragForce = Math.max(j.settings.dragForce, 0.88);
+        j.settings.stiffness = Math.max(j.settings.stiffness, 1.64);
+        j.settings.dragForce = Math.max(j.settings.dragForce, 0.94);
       }
       if (/TopsUpperArm/i.test(j.bone.name)) {
         // Delete inertial sleeve-lip spring joints so fast arm whips (M80/M82/M83/M98) NEVER lag & fold dark inner-cuff triangles through the outer white sleeve!
@@ -715,7 +715,7 @@ export class Rig {
     this.hairSoft = { st: 0.90, df: 0.86, gp: 0.28 };
     for (const v of all.values()) {
       v.st0 = v.st; v.df0 = v.df; v.gp0 = v.gp;
-      v.st = Math.max(1.24, v.st * this.hairSoft.st); v.df = clamp(Math.max(this.hairSoft.df, v.df), 0, 0.93); v.gp = Math.max(v.gp, this.hairSoft.gp);
+      v.st = Math.max(1.24, v.st * this.hairSoft.st); v.df = clamp(Math.max(this.hairSoft.df, v.df), 0, 0.96); v.gp = Math.max(v.gp, this.hairSoft.gp);
       if (!(v.g.lengthSq() > 0.5)) v.g.set(0, -1, 0);
       v.s.stiffness = v.st; v.s.dragForce = v.df; v.s.gravityPower = v.gp; v.s.gravityDir.copy(v.g);
     }
@@ -1264,6 +1264,22 @@ export class Rig {
   // ---------- props ----------
   _buildProps() {
     const c = this.cfg;
+    // A low-profile keyboard between the near edge and the notebook.
+    // Key tops and the typing IK share a single world-space reference.
+    const kb=this.keyboard=new THREE.Group();
+    kb.name='desk_keyboard';
+    const base=new THREE.Mesh(new THREE.BoxGeometry(.31,.009,.094),toon(0x343947));
+    kb.add(base);
+    const key=new THREE.BoxGeometry(.016,.006,.015);
+    const caps=new THREE.InstancedMesh(key,toon(0x939ba9),16*5);
+    for(let i=0;i<80;i++) {
+      const x=i%16, row=Math.floor(i/16);
+      caps.setMatrixAt(i,new THREE.Matrix4().makeTranslation((x-7.5)*.0185,.007,(row-2)*.017));
+      caps.setColorAt(i,new THREE.Color(i===32?0xe9a066:row===4?0x9cabbf:0xffffff));
+    }
+    kb.add(caps);
+    kb.position.set(0,c.desk.top+.0045,.185);
+    this.scene.add(kb);
     // pen: local +Y = toward the back end, tip at -Y
     const pen = new THREE.Group(); pen.name = 'pen';
     const L = 0.138, r = 0.0043;
@@ -1776,9 +1792,10 @@ export class Rig {
     const a = this.lenU, b = this.lenL;
     const D = new V3().copy(W).sub(S); let d = D.length();
     const dir = d > 1e-6 ? D.clone().divideScalar(d) : new V3(0, -1, 0);
-    const nearFace = Boolean(this._allowNearFaceFlex || this._armAllowNearFace?.[side]);
+    const head=this.nb('head').getWorldPosition(new V3());
+    const nearFace = Boolean(this._allowNearFaceFlex || this._armAllowNearFace?.[side] || W.distanceToSquared(head)<0.0484);
     const minChord = Math.max(Math.abs(a - b) + 0.01, (a + b) * (nearFace ? 0.402 : 0.468));
-    d = clamp(d, minChord, (a + b) * 0.9968);
+    d = clamp(d, minChord, (a + b) * (this._seatedDeskGuard ? 0.978 : 0.9968));
     const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
     const n = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));
     if (n.lengthSq() < 1e-8) n.set(0, -1, 0); n.normalize();
@@ -2177,6 +2194,7 @@ export class Rig {
     else { this.pen.position.lerpVectors(this.penRest.pos, wpos, ease.sine(w)); this.pen.quaternion.slerpQuaternions(this.penRest.q, wq, ease.sine(w)); }
   }
   _updateProps(pose, dt = 0) {
+    this.keyboard.visible = Math.abs(this.cfg.desk.top-this.keyboard.position.y)<.02;
     const T = this._tmp;
     const hand = this.nb('rightHand');
     this._lastPose = pose; this._placePen(pose, dt);
@@ -2276,12 +2294,12 @@ export class Rig {
     page.visible = true;
     const pos = page.geometry.attributes.position, base = this.pageBase, w = this.pageW;
     // u: 0 lying on her right page (-X), 1 lying on her left page. Curl lags the free edge.
-    const prog = dir > 0 ? u : 1 - u;
+    const prog = u;
     const lift = Math.sin(Math.PI * prog);
     for (let i = 0; i < pos.count; i++) {
       const bx = base[i * 3], bz = base[i * 3 + 2];
       const r = -bx / w; // 0 at spine, 1 at free edge
-      const lag = (dir > 0 ? -1 : 1) * 0.55 * lift * r * r;
+      const lag = (dir > 0 ? -1 : 1) * 0.27 * lift * r * (1-r);
       const ang = Math.PI * prog + lag; // rotate about the spine (local z axis)
       const rr = -bx;
       pos.setXYZ(i, -rr * Math.cos(ang), rr * Math.sin(ang) + 0.0004 * r, bz);

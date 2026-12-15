@@ -19,7 +19,7 @@ export function crossingPlan(spec) {
     skill('pause_activity'),skill('put_pen_if_held'),skill('clear_seat_space'),skill('stand_up'),
     ...route(outside),
   ] : spec.id==='return_to_seat' ? [
-    ...route('seat_approach'),skill('sit_down'),skill('take_pen_if_required'),skill('resume_activity'),
+    ...route([.96,0,-.245]),...route('seat_approach'),skill('sit_down'),skill('take_pen_if_required'),skill('resume_activity'),
   ] : [skill('peek_from_edge')];
   return {id:spec.id,title:spec.zh,version:2,fixture:leaving?'study_room':'study_room_outside',
     root:{type:'sequence',children}};
@@ -40,7 +40,7 @@ export function registerEdgePeek(registry) {
         P.head.z+=0.35*look;
         P.lean.z+=0.60*lean;
         legIk.rootPos.x=outside[0]-0.135*lean;
-        P.blink=false;
+        P.blink=false; P.lid=0; P.eyesWide=true; P.fixate='lock'; P.expr.happy=0;
       },
     }],
     terminal:{stabilityTicks:2,predicate:()=>true,commit({emitFact}){emitFact('back_outside',{});}},

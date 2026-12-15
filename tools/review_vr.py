@@ -50,12 +50,12 @@ setup="""async () => {
      else {
        m.animPhase=t*7.1;
        ghost.root.position.z=phase===3?1.12*(1-Math.exp(-Math.max(0,t-.135)*5)):phase===1?u*0.68:0;
-       driveWraith(WW.action,ghost,{monster:m,px:0.38*Math.cos(t*1.9),pz:2.3},1/60,t,phase===3?1.2:5);
+       driveWraith(WW.action,ghost,{monster:m,px:(phase===0?1.43:0.38)*Math.cos(t*1.9),pz:2.3},1/60,t,phase===3?1.2:5);
      }
      if(f!==Math.round(frames.length*last/9))continue;
      const close=phase===2;
-     cam.position.set(phase===1?.98:.12,close?1.51:1.18,close?.89:phase===1?2.86:2.48);
-     cam.lookAt(0,close?1.43:phase===3?1.04:.91,0);
+     cam.position.set(phase===1?.98:.12,close?1.51:1.18,close?.89:phase===0?1.53:phase===1?2.56:2.48);
+     cam.lookAt(0,close?1.43:phase===0?1.125:phase===3?1.04:.91,0);
      renderer.render(scene,cam);
      frames.push([t,renderer.domElement.toDataURL().split(',')[1]]);
    }

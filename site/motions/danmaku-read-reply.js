@@ -17,7 +17,7 @@ export default {
   group: 'study',
   layer: 'body',
   hands: 'both',
-  pen: 'any',
+  pen: 'free',
   dur: () => 4.2,
   run(c) {
     const { P, t, dur, env, rig } = c;
@@ -50,7 +50,7 @@ export default {
       const u = t / 0.85;
       const eyeK = quintic(clamp(u * 1.45, 0, 1));
       const headK = quintic(clamp((u - 0.13) / 0.87, 0, 1));
-      c.perf.writeActive = u < 0.42;
+      c.perf.writeActive = false;
       c.perf.writePause = u >= 0.42;
       P.gaze.lerp(st.mon, eyeK);
       P.headFollow = 0.50 + 0.28 * headK;

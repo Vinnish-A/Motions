@@ -1,3 +1,4 @@
+import { driveReturnedPen } from './returned-pen.js';
 import { reclaim } from './story-responses.js';
 // Family 1 (`A01–A05, A07–A08`; `A06` lives in `tip-pen-holder.js`):
 // Complete Physical 3D Pen-Holder & Cross-Screen Hero-Pen Loop Choreographies.
@@ -200,9 +201,9 @@ export const act1ReturnKnockHolderSpill = {
     const seatGripR = new V3(-0.22 + chairX, deskTop - 0.105 + scootHop, -0.04 + chairZ);
     const rearClearL = new V3(0.165, deskTop + 0.052, 0.015);
     const rearClearR = new V3(-0.175, deskTop + 0.046, 0.015);
-    const rightDeskRest = new V3(-0.115, deskTop + 0.024, 0.34);
-    const halfReachL = new V3(0.064, deskTop + 0.030, 0.39); // Comfortable ~96° interior elbow, >= 0.25m from (0.30, 0.49)!
-    const endRestL = new V3(0.068, deskTop + 0.024, 0.34);
+    const rightDeskRest = new V3(-0.185, deskTop + 0.026, 0.245);
+    const halfReachL = new V3(0.10, deskTop + 0.086, 0.32); // Comfortable ~96° interior elbow, >= 0.25m from (0.30, 0.49)!
+    const endRestL = new V3(0.159, deskTop + 0.028, 0.269);
 
     // Right hand transitions smoothly from right chair pan edge -> rear clear -> right notebook margin
     if (t < 0.80) {
@@ -281,8 +282,11 @@ export const act1ReturnKnockHolderSpill = {
 
     // 5. Crisp 40ms startle shoulder flinch ("咦？") + eyes snapping down 100ms ahead of head tracking yellow pen
     const flinchShoulder = c.env4(0.78, 0.82, 1.08, 1.48, ease.out, ease.io);
-    P.shL.x += 0.032 * flinchShoulder;
-    P.shR.x += 0.032 * flinchShoulder;
+    P.hl.sh=.027; P.hl.head=.056; P.hl.body=.04;
+    P.hip.y+=.022*flinchShoulder;
+    P.lean.x-=.18*flinchShoulder;
+    P.shL.x += 0.145*flinchShoulder;
+    P.shR.x += 0.13*flinchShoulder;
 
     const gaspEnv = c.env4(0.78, 0.96, Math.min(2.45, dur - 0.52), Math.min(3.40, dur - 0.10), ease.out, ease.io);
     rig.setMorph('Fcl_BRW_Surprised', 0.36 * gaspEnv);
@@ -293,7 +297,7 @@ export const act1ReturnKnockHolderSpill = {
     const edgeLookPt = new V3(0.14, deskTop - 0.06, frontEdge + 0.06);
     const eyeTrack = c.env4(0.79, 0.92, Math.min(3.70, dur - 0.32), dur, ease.out, ease.io);
     const headTrack = c.env4(0.89, 1.14, Math.min(3.60, dur - 0.38), dur, ease.io, ease.io);
-    const watchPt = t < 2.08 ? heroMeshPos : edgeLookPt;
+    const watchPt = t < 1.18 ? prop.pens[1].mesh.position : t < 2.08 ? heroMeshPos : edgeLookPt;
     P.gaze.lerp(watchPt, eyeTrack);
     P.headFollow = mix(0.68, 0.82, headTrack);
     P.head.x += 0.10 * headTrack;
@@ -741,7 +745,7 @@ export function drivePenHolderTidyOrPickup({
     // Slide cup back from WORK_HOLDER_POS -> HOLDER_POS with forward torso lean so left elbow stays softly bent (never straight!)
     const endOffX = leaveHeroOffscreen ? -0.035 : 0;
     const endOffZ = leaveHeroOffscreen ? -0.105 : 0;
-    const slideK = quintic((u - 0.865) / 0.070);
+    const slideK = quintic((u - 0.886) / 0.049);
     const curOffX = mix(workOffX, endOffX, slideK);
     const curOffZ = mix(workOffZ, endOffZ, slideK);
     prop.placeHolderUpright(curOffX, curOffZ);
@@ -753,9 +757,7 @@ export function drivePenHolderTidyOrPickup({
     );
     const touchEnv = u < 0.882
       ? quintic((u - 0.865) / 0.017)
-      : u > 0.920
-        ? 1 - quintic((u - 0.920) / 0.015)
-        : 1;
+      : 1;
     const pL = leftRelaxedRest.clone().lerp(pushWallPt, touchEnv);
     handFlat(P.L, pL, 'L');
     P.L.grip = 'open_palm';
@@ -1214,7 +1216,7 @@ export const uncaughtPenFadeToBlackout = {
   run(c) {
     const { P, rig, cfg, t, dur } = c;
     const deskTop = cfg.desk.top;
-    const frontZ = Math.min(0.64, cfg.desk.front - 0.025);
+    const frontZ = Math.min(0.365, cfg.desk.front - 0.025);
     const rearZ = cfg.desk.front - cfg.desk.depth;
     c.perf.writeActive = false;
     c.perf.writePause = true;
@@ -1224,7 +1226,9 @@ export const uncaughtPenFadeToBlackout = {
     rig.setMorph('Fcl_EYE_Joy', eyeCrescent);
 
     const smileFactor = 1 - clamp((t - 0.20) / 2.20, 0, 1);
-    P.expr.happy = 0.24 * smileFactor;
+    P.expr.happy = 0.42*smileFactor;
+    rig.setMorph('Fcl_MTH_Joy',.42*smileFactor);
+    P.head.x+=.19*quintic((t-.9)/1.2);
 
     const gazeShift = quintic(clamp((t - 0.75) / 1.45, 0, 1));
     if (gazeShift > 0.25) {
@@ -1239,8 +1243,8 @@ export const uncaughtPenFadeToBlackout = {
     const withdrawU = quintic(clamp((t - 1.45) / 1.75, 0, 1));
     P.lean.x += 0.11 * (1 - withdrawU);
 
-    const cupL = new V3(0.046, deskTop + 0.0615, frontZ);
-    const cupR = new V3(-0.046, deskTop + 0.0545, frontZ - 0.004);
+    const cupL = new V3(0.046, deskTop + 0.117, frontZ);
+    const cupR = new V3(-0.046, deskTop + 0.110, frontZ - 0.004);
     const rearClearL = new V3(0.11, deskTop + 0.042, rearZ - 0.035);
     const rearClearR = new V3(-0.11, deskTop + 0.042, rearZ - 0.035);
     const lapL = new V3(0.115, deskTop - 0.055, rearZ - 0.065);
@@ -1262,13 +1266,14 @@ export const uncaughtPenFadeToBlackout = {
       h.a1 = 'f'; h.d1.set(-0.12 * sgn, mix(0.08, -0.25, withdrawU), 0.96).normalize();
       h.a2 = 'p'; h.d2.set(-0.22 * sgn, mix(0.91, -0.85, withdrawU), 0.25).normalize();
       h.pole.set(0.38 * sgn, -0.76, -0.52);
-      h.grip = withdrawU < 0.4 ? 'cup' : 'relaxed';
+      h.grip = 'relaxed';
       h.hl = 0.075;
     }
 
     P.gaze.copy(c.look('camera'));
     P.headFollow = 0.72;
 
+    c.at(dur - 0.48, () => {rig._ibBlackoutCut=1;c.env.setBlackout?.(true);});
     c.at(dur - 0.22, () => {
       const prop = ensurePenHolderProp(rig, cfg);
       prop.resetUpright();
@@ -1279,7 +1284,9 @@ export const uncaughtPenFadeToBlackout = {
     c.rig._allowCupSupination = false;
     clearCustomMorphs(c.rig, SUITE_MORPHS);
     const prop = c.rig._sharedPenHolderProp;
-    if (prop) prop.resetUpright();
+    c.rig.setMorph('Fcl_MTH_Joy',0);
+    c.rig._ibBlackoutCut=0;
+    c.env.setBlackout?.(false);
   },
 };
 
@@ -1311,8 +1318,11 @@ export const startleKnockHolderScramble = {
     const restTilt = prop.restTiltAngle();
 
     const jolt = c.env4(0.05, 0.16, 0.28, 0.54, ease.out, ease.io);
-    P.hip.y += 0.016 * jolt;
-    P.lean.x -= 0.06 * jolt;
+    P.hip.y+=.044*jolt; P.hip.z-=.053*jolt;
+    P.hl.sh=.022; P.hl.body=.033; P.hl.head=.04;
+    P.shL.x+=.16*jolt; P.shR.x+=.16*jolt;
+    P.head.x-=.16*jolt; P.expr.surprised=.65*jolt;
+    P.lean.x-=.20*jolt;
 
     let tilt = 0;
     let slide = 0;
@@ -1338,16 +1348,17 @@ export const startleKnockHolderScramble = {
     const fromR = c.saved('fromR', () => P.R.pos.clone());
     const bumpL = new V3(0.295, deskTop + 0.085, 0.485);
 
-    const pressLX = 0.145, pressLZ = 0.465;
-    const pressRX = -0.025, pressRZ = 0.435;
+    const pressLX = 0.145, pressLZ = 0.362;
+    const pressRX = -0.025, pressRZ = 0.332;
     const surfL = deskSurfaceY(cfg, pressLX, pressLZ);
     const surfR = deskSurfaceY(cfg, pressRX, pressRZ);
     const pressL = new V3(pressLX, surfL + 0.0155, pressLZ);
     const pressR = new V3(pressRX, surfR + 0.0155, pressRZ);
 
     if (t < 0.42) {
-      const u = ease.out(t / 0.42);
+      const u = ease.out(clamp((t-.115)/.24,0,1));
       P.L.pos.lerpVectors(fromL, bumpL, u);
+      P.L.pos.z-=.08*jolt*(1-u); P.L.hl=.018;
       P.R.pos.copy(fromR).add(new V3(0, 0.03 * jolt, 0));
       P.L.eff = 'wrist';
       P.L.grip = 'open_palm';
@@ -1438,71 +1449,9 @@ export const reconnectColdSnatchInsert = {
     P.headFollow = 0.85;
     P.still = 0.75;
 
-    const snatchPt = new V3(0.04, deskTop + 0.115, frontZ);
-    const rimApex = new V3(HOLDER_POS.x + spec.slotX * 0.5, deskTop + HOLDER_H + 0.052 + (PEN_L * 0.5 + 0.030), HOLDER_POS.z + spec.slotZ * 0.5);
-    const slotPinch = new V3(HOLDER_POS.x + spec.slotX, deskTop + PEN_L * 0.5 + 0.006 + 0.030, HOLDER_POS.z + spec.slotZ);
-    const fromR = c.saved('fromR', () => P.R.pos.clone());
-    const endR = c.nbPt(-0.10, -0.06, 0.022);
-
-    const turnW = c.env4(0.95, 1.35, 2.05, 2.55, ease.io, ease.io);
-    P.hip.set(0.035 * turnW, 0.030 * turnW, -0.012 * turnW);
-    P.lean.x += 0.12 * turnW;
-    P.lean.y += 0.28 * turnW;
-    P.shR.y += 0.16 * turnW;
-
-    if (t < 0.58) {
-      const u = ease.out(t / 0.58);
-      P.R.pos.lerpVectors(fromR, snatchPt, u);
-      P.R.eff = 'volumeGrip';
-      P.R.a1 = 'f'; P.R.d1.set(0.18, -0.10, 0.98).normalize();
-      P.R.a2 = 'p'; P.R.d2.set(0.65, -0.68, -0.32).normalize();
-      P.R.grip = u > 0.72 ? 'pinch' : 'open_palm';
-      P.R.hl = 0.020;
-
-      hero.mesh.visible = t > 0.18;
-      hero.mesh.position.copy(snatchPt).sub(new V3(0, 0.030, 0));
-      hero.mesh.quaternion.identity();
-    } else if (t < 1.52) {
-      const u = quintic((t - 0.58) / 0.94);
-      const pos = snatchPt.clone().lerp(rimApex, u);
-      pos.y += 0.028 * bell(u);
-      P.R.pos.copy(pos);
-      P.R.eff = 'volumeGrip';
-      P.R.a1 = 'f'; P.R.d1.set(0.48, -0.12, 0.87).normalize();
-      P.R.a2 = 'p'; P.R.d2.set(0.45, -0.78, -0.42).normalize();
-      P.R.grip = 'pinch';
-      P.R.hl = 0.022;
-
-      hero.mesh.visible = true;
-      hero.mesh.position.copy(pos).sub(new V3(0, 0.030, 0));
-      hero.mesh.quaternion.identity();
-    } else if (t < 2.02) {
-      const u = ease.in2((t - 1.52) / 0.50);
-      const pos = rimApex.clone().lerp(slotPinch, u);
-      P.R.pos.copy(pos);
-      P.R.eff = 'volumeGrip';
-      P.R.a1 = 'f'; P.R.d1.set(0.50, -0.12, 0.85).normalize();
-      P.R.a2 = 'p'; P.R.d2.set(0.45, -0.78, -0.42).normalize();
-      P.R.grip = u > 0.9 ? 'open_palm' : 'pinch';
-      P.R.hl = 0.018;
-
-      const { pos: exactSlot, quat: exactQ } = prop.slotInsideTransform(0, 0);
-      hero.mesh.visible = true;
-      hero.mesh.position.lerpVectors(rimApex.clone().sub(new V3(0, 0.030, 0)), exactSlot, u);
-      hero.mesh.quaternion.copy(exactQ);
-    } else {
-      prop.placePenInSlot(0, 0);
-      prop.heroOffscreen = false;
-      const u = quintic((t - 2.02) / (dur - 2.02));
-      const liftClear = rimApex.clone().lerp(endR, u);
-      P.R.pos.copy(liftClear);
-      P.R.eff = 'palm';
-      P.R.a1 = 'f'; P.R.d1.set(0.22, -0.08, 0.97).normalize();
-      P.R.a2 = 'p'; P.R.d2.set(0, -1, 0);
-      P.R.grip = 'relaxed';
-      P.R.hl = 0.055;
-    }
-    P.R.pole.set(-0.44, -0.72, -0.53);
+    P.head.x+=.14;
+    P.eyesWide=true;
+    driveReturnedPen(c,prop,.52,.83,1.52,1.98);
 
     c.emit(0.52, 'motionCue', { phase: 'cold_snatch' });
     c.emit(1.98, 'motionCue', { phase: 'pen_inserted', index: 0 });

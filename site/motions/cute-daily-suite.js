@@ -3,7 +3,7 @@
 // seated elbow abduction, wristSwing <= 34°, zero facial/chin mesh clipping, and >= 14mm (>= 6mm gate)
 // right-temple clearance from `HairPin_00_ACC` (rest center [-0.075, 1.479, 0.059]).
 import * as THREE from 'three';
-import { handFlat, handPen } from '../stage/actions.js';
+import { handFlat, handPen, shortSip } from '../stage/actions.js';
 import { ease } from '../stage/rig.js';
 
 const V3 = THREE.Vector3;
@@ -98,7 +98,7 @@ export const welcomePauseTuckWave = {
       P.L.a1 = 'f'; P.L.d1.set(osc * 3.2 - 0.06, 0.94, 0.30).normalize();
       P.L.a2 = 'p'; P.L.d2.set(-0.18, -0.30, 0.94).normalize();
       P.L.pole.set(0.36, -0.78, -0.50);
-      P.L.grip = 'wave';
+      P.L.grip = 'open_palm';
       P.L.hl = 0.042;
     } else {
       const u = quintic((t - 2.76) / (dur - 2.76));
@@ -362,76 +362,18 @@ export const sipCocoaCupBothHands = {
     c.perf.writePause = true;
     rig._allowNearFaceFlex = true;
 
-    const mugDesk = rig.mugRest.pos.clone().add(new V3(0, 0.048, 0));
-    // 0.215m forward of head bone keeps mug rim at lips while interior elbow stays >= 52° and wristSwing <= 34°!
-    const mouthMug = rig.headWorld(new V3(-0.022, -0.048, 0.215));
-    const fromL = c.saved('fromL', () => P.L.pos.clone());
-    const fromR = c.saved('fromR', () => P.R.pos.clone());
-
-    if (t < 0.95) {
-      // Eyes lead toward mug -> right hand grasps mug
-      const u = quintic(t / 0.95);
-      P.gaze.lerp(mugDesk, clamp(t / 0.45, 0, 1));
-      P.R.pos.lerpVectors(fromR, mugDesk, u);
-      P.R.pos.y += 0.025 * bell(u);
-      P.R.eff = 'mug';
-      P.R.a1 = 'f'; P.R.d1.set(0.18, -0.10, 0.98).normalize();
-      P.R.a2 = 'p'; P.R.d2.set(0.92, -0.15, -0.35).normalize();
-      P.R.pole.set(-0.42, -0.74, -0.52);
-      P.R.grip = u > 0.55 ? 'mug' : 'relaxed';
-      P.R.hl = 0.05;
-      P.mugHeld = clamp((u - 0.65) / 0.35, 0, 1);
-    } else if (t < 3.75) {
-      // Lift to lips & cradle with left cupped hand (`+5.8cm` X separation -> zero hand overlap!)
-      const lu = quintic(clamp((t - 0.95) / 0.72, 0, 1));
-      const du = quintic(clamp((t - 3.10) / 0.65, 0, 1));
-      const holdW = lu * (1 - du);
-
-      P.mugHeld = 1;
-      const curMug = mugDesk.clone().lerp(mouthMug, holdW);
-      P.R.pos.copy(curMug);
-      P.R.eff = 'mug';
-      P.R.a1 = 'f'; P.R.d1.set(0.22, 0.18 * holdW, 0.96).normalize();
-      P.R.a2 = 'p'; P.R.d2.set(0.90, -0.10, -0.42).normalize();
-      P.R.pole.set(-0.40, -0.76, -0.51);
-      P.R.grip = 'mug';
-      P.R.hl = 0.045;
-
-      const cradleL = curMug.clone().add(new V3(0.062, -0.018, 0.012));
-      P.L.pos.lerpVectors(fromL, cradleL, holdW);
-      P.L.eff = 'palm';
-      P.L.a1 = 'f'; P.L.d1.set(-0.24, 0.22, 0.94).normalize();
-      P.L.a2 = 'p'; P.L.d2.set(-0.88, 0.34, 0.32).normalize();
-      P.L.pole.set(0.38, -0.76, -0.52);
-      P.L.grip = holdW > 0.3 ? 'cup' : 'relaxed';
-      P.L.hl = 0.048;
-
-      if (t >= 1.68 && t < 2.28) {
-        // Gentle steam blow
-        const bw = bell((t - 1.68) / 0.60);
-        rig.mouthShapes = { ou: 0.25 * bw, aa: 0 };
-      } else if (t >= 2.28 && t < 3.10) {
-        // Warm contented sip
-        rig.mouthShapes = null;
-        const sw = bell((t - 2.28) / 0.82);
-        P.head.x -= 0.065 * sw;
-        rig.setMorph('Fcl_EYE_Close', 0.48 * sw);
-        P.expr.relaxed = Math.max(P.expr.relaxed, 0.28 * sw);
-      }
-      P.gaze.set(curMug.x, curMug.y + 0.04, curMug.z + 0.12);
-    } else {
-      // Set mug cleanly back onto coaster & return hands
-      rig.setMorph('Fcl_EYE_Close', 0);
-      const u = quintic((t - 3.75) / (dur - 3.75));
-      P.mugHeld = clamp(1 - u * 3.2, 0, 1);
-      P.R.pos.lerpVectors(mugDesk, fromR, u);
-      P.R.grip = u > 0.3 ? 'relaxed' : 'mug';
-      P.R.hl = 0.065;
-      handFlat(P.L, P.L.pos.clone().lerp(c.nbPt(0.105, -0.085, 0.02), u), 'L');
-      P.L.grip = 'rest';
-      P.gaze.lerp(mugDesk, 1 - u);
-    }
-
+    shortSip(c);
+    const bring=c.env4(.72,1.79,3.07,3.90);
+    const support=P.cupPath.base.clone().add(new V3(.055,.039,.012));
+    const start=c.saved('leftStart',()=>P.L.pos.clone());
+    P.L.pos.lerpVectors(start,support,bring);
+    P.L.pos.y+=.071*Math.sin(Math.PI*bring);
+    P.L.eff='palm'; P.L.grip='cup'; P.L.hl=.024;
+    P.L.a1='f'; P.L.d1.set(-.35,.08,.94);
+    P.L.a2='p'; P.L.d2.set(-.91,.23,-.31);
+    c.perf.mouthShape='ou';
+    c.perf.mouthW=.64*c.env4(1.38,1.73,1.89,2.08);
+    P.lid=Math.max(P.lid,c.env4(2.14,2.38,2.65,2.95));
     c.emit(1.72, 'motionCue', { phase: 'blow_cocoa_steam' });
     c.emit(2.45, 'motionCue', { phase: 'sip_cocoa_both_hands' });
   },
