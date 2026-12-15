@@ -332,7 +332,7 @@ export const holdHandsOutWaitAndCatch = {
   group: 'story',
   layer: 'body',
   hands: 'both',
-  pen: 'none',
+  pen: 'free',
   interruptible: false,
   dur: (_r, opts) => (typeof opts?.duration === 'number' ? opts.duration : 4.4),
   init(c) {
@@ -342,7 +342,7 @@ export const holdHandsOutWaitAndCatch = {
   run(c) {
     const { P, rig, cfg, t, dur } = c;
     const deskTop = cfg.desk.top;
-    const frontZ = Math.min(0.64, cfg.desk.front - 0.025);
+    const frontZ = Math.min(0.49, cfg.desk.front - 0.025);
     c.perf.writeActive = false;
     c.perf.writePause = true;
     P.penHeld = 0;
@@ -352,11 +352,12 @@ export const holdHandsOutWaitAndCatch = {
     const catchTime = typeof c.opts?.catchAt === 'number' ? c.opts.catchAt : 2.15;
     const waitOnly = Boolean(c.opts?.waitOnly);
 
-    const enterW = quintic(clamp(t / 0.72, 0, 1));
+    const enterW = quintic(clamp((t - 0.14) / 0.72, 0, 1));
     const exitW = waitOnly ? 1 : 1 - quintic(clamp((t - (dur - 0.65)) / 0.65, 0, 1));
     const activeW = Math.min(enterW, exitW);
 
-    P.lean.x += 0.11 * activeW;
+    P.lean.x += 0.17 * activeW;
+    P.hip.z += 0.032 * activeW;
 
     const caught = !waitOnly && t >= catchTime;
     const cushionT = caught ? t - catchTime : 0;
@@ -379,6 +380,9 @@ export const holdHandsOutWaitAndCatch = {
     P.L.pos.lerpVectors(startL, cupL, enterW).lerp(settleL, postCatchMove);
     P.R.pos.lerpVectors(startR, cupR, enterW).lerp(settleR, postCatchMove);
 
+    const lift = 0.048 * Math.sin(Math.PI * enterW);
+    P.L.pos.y += lift;
+    P.R.pos.y += lift * 0.8;
     const startD1L = c.saved('fromD1L', () => P.L.d1.clone());
     const startD2L = c.saved('fromD2L', () => P.L.d2.clone());
     const startD1R = c.saved('fromD1R', () => P.R.d1.clone());
@@ -425,7 +429,9 @@ export const holdHandsOutWaitAndCatch = {
         prop.heroCaughtInHand = true;
         hero.offscreen = false;
         hero.inHolder = false;
-        const cradleCenter = P.L.pos.clone().lerp(P.R.pos, 0.55 + 0.45 * postCatchMove).add(new V3(0, 0.012, 0));
+        const cradleCenter = rig.effectorWorld('L','palm')
+          .lerp(rig.effectorWorld('R','palm'), 0.5 + 0.5 * postCatchMove);
+        cradleCenter.y += 0.006;
         hero.mesh.position.copy(cradleCenter);
         hero.mesh.quaternion.copy(prop.flatQuatForYaw(1.38, 1.2));
         hero.restPose = { x: cradleCenter.x, y: cradleCenter.y, z: cradleCenter.z, yaw: 1.38 };
@@ -442,7 +448,7 @@ export const holdHandsOutWaitAndCatch = {
     const penTipLook = new V3(-0.04, deskTop + 0.05, frontZ);
 
     if (!caught) {
-      P.gaze.lerp(cursorTarget, enterW);
+      P.gaze.lerp(cursorTarget, quintic(clamp(t / 0.29,0,1)));
       P.headFollow = mix(0.68, 0.76, enterW);
       rig.setMorph('Fcl_EYE_Joy', 0.28 * enterW);
       P.expr.happy = Math.max(P.expr.happy, 0.22 * enterW);
@@ -471,7 +477,7 @@ export const holdHandsOutWaitAndCatch = {
   end(c) {
     clearCustomMorphs(c.rig, SUITE_MORPHS);
     const prop = c.rig._sharedPenHolderProp;
-    if (prop && !c.opts?.waitOnly && c.t >= 2.0) {
+    if (prop && !c.opts?.waitOnly && c.t >= (c.opts.catchAt ?? 2.15)) {
       prop.heroOffscreen = false;
       prop.heroCaughtInHand = true;
     }

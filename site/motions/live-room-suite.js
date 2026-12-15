@@ -136,6 +136,7 @@ export const LIVE_ROOM_ALIASES = {
   hands_to_keyboard: 'pen_put', hands_to_pen: 'pen_take', push_cup2: 'cup2_give',
   tablemate_closeup_push_cup2: 'cup2_give', c08_tablemate_closeup_push_cup2: 'cup2_give',
   a01_act1_return_knock_holder_spill: 'act1_return_knock_holder_spill',
+  hold_hands_out_catch: 'hold_hands_out_wait_and_catch',
   a02_hold_hands_out_wait_and_catch: 'hold_hands_out_wait_and_catch',
   a03_upright_holder_pick_one_by_one: 'upright_holder_pick_one_by_one',
   a04_uncaught_pen_fade_to_blackout: 'uncaught_pen_fade_to_blackout',

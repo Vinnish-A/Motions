@@ -68,7 +68,7 @@ export const REQUESTED_ACTION_SPECS = [
   { code: 'M48', id: 'm48_turing_raise_hands', skillId: 'turing_raise_hands', zh: 'M48 图灵验真：举左手/举右手/举双手', category: 'turing_verify', leaveChair: false, putPenDown: true, learnFirst: false },
   { code: 'M49', id: 'm49_turing_count_fingers', skillId: 'turing_count_fingers', zh: 'M49 图灵验真：伸指比数字 1–5', category: 'turing_verify', leaveChair: false, putPenDown: false, learnFirst: false },
   { code: 'M50', id: 'm50_turing_spin_360', skillId: 'turing_spin_360', zh: 'M50 图灵验真：原地转一圈 360°', category: 'turing_verify', leaveChair: true, stageTarget: 'stage_center', stageFacing: 'camera', learnFirst: false },
-  { code: 'M51', id: 'm51_turing_lean_closeup', skillId: 'm51_turing_lean_closeup', zh: 'M51 图灵验真：凑近镜头贴脸打量', category: 'turing_verify', leaveChair: false, putPenDown: false, learnFirst: false },
+  { code: 'M51', id: 'm51_turing_lean_closeup', skillId: 'turing_lean_closeup', zh: 'M51 图灵验真：凑近镜头贴脸打量', category: 'turing_verify', leaveChair: false, putPenDown: false, learnFirst: false },
   { code: 'M52', id: 'm52_turing_look_behind_taboo', skillId: 'turing_look_behind_taboo', zh: 'M52 图灵验真：回头看后面（半途凝滞禁忌）', category: 'turing_verify', leaveChair: false, putPenDown: false, learnFirst: false },
   { code: 'M53', id: 'm53_turing_touch_nose_blink3', skillId: 'turing_touch_nose_blink3', zh: 'M53 图灵验真：摸鼻子摸耳朵+连眨三次眼', category: 'turing_verify', leaveChair: false, putPenDown: false, learnFirst: false },
   { code: 'M54', id: 'm54_turing_cover_lens', skillId: 'turing_cover_lens', zh: 'M54 图灵验真：伸手挡摄像头', category: 'turing_verify', leaveChair: false, putPenDown: false, learnFirst: false },
@@ -816,6 +816,9 @@ export const ALL_EXTENDED_ACTION_SPECS = [
   ...HORROR_STORYLINE_ACTION_SPECS,
   ...BRANCH_AND_IB_ACTION_SPECS,
   ...WRAITH_ACTION_SPECS,
+  ...['stand_up','sit_down','self_stretch'].map((id,i)=>({
+    id, code: 'T0'+(i+1), skillId: id, zh: ['起身','坐下','起身伸懒腰再坐回去'][i], transition: true,
+  })),
 ];
 
 export const DEFAULT_FALLBACK_ACTION_ID = 'm65_nailoong_belly_laugh';
@@ -837,6 +840,13 @@ export function getActionBreakdownSteps(spec) {
 }
 
 export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs = {}, skipLearn = false } = {}) {
+  if (spec.transition) {
+    const steps = spec.id === 'sit_down' ? [] : ['pause_activity','put_pen_if_held','clear_seat_space','stand_up'];
+    if (spec.id === 'self_stretch') steps.push('standing_stretch');
+    if (spec.id !== 'stand_up') steps.push('sit_down','take_pen_if_required','resume_activity');
+    return {id:spec.id, title:spec.zh, version:2, fixture:'study_room',
+      root:{type:'sequence', children:steps.map(id=>({type:'skill',id}))}};
+  }
   const effectiveLearnFirst = Boolean(spec.learnFirst) && !skipLearn;
   const breakdownSteps = getActionBreakdownSteps(spec);
   const isClipBacked = spec.skillId === 'play_clip' && spec.clipName;

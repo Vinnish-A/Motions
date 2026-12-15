@@ -2,6 +2,7 @@
 //   clear_seat_space, stand_up, sit_down, crouch, rise_from_crouch, turn_to, lean_to, move_chair
 // Every skill decomposes explicitly into Entry -> Breakdowns (中割) -> Terminal Committed State.
 import * as THREE from 'three';
+import { handFlat } from '../stage/actions.js';
 import { ease } from '../stage/rig.js';
 
 const V3 = THREE.Vector3;
@@ -21,14 +22,51 @@ function shortestAngle(from, to) {
   return d;
 }
 
+// Keep palms in desk coordinates while the pelvis moves with the chair.
+function brace({world, legIk, P}, weight) {
+  const desk = world.perf.env.cfg.desk;
+  const edge = desk.front - desk.depth;
+  if (Math.abs(legIk.rootPos.x - desk.x) > desk.width / 2 - 0.2 ||
+      Math.abs(legIk.rootPos.z - edge) > 0.65 || Math.cos(legIk.rootYaw) < 0.8) return;
+  for (const [side, sign] of [['L', 1], ['R', -1]]) {
+    if (side === 'R' && P.penHeld > 0.5) continue;
+    const hand = P[side];
+    const target = new V3(legIk.rootPos.x + sign * 0.185, desk.top + 0.022, edge + 0.038);
+    handFlat(hand, hand.pos.lerp(target, weight), side);
+    hand.hl = 0.035;
+  }
+}
+
 export function registerPostureSkills(registry) {
+  registry.register({
+    id: 'standing_stretch', category: 'posture', zh: '站稳后伸展双肩',
+    resources: ['arm.L','arm.R','hand.L','hand.R','torso','gaze'],
+    cancelPolicy: 'at_safe_point', timeout: 6,
+    preconditions: ({world}) => ({ok:world.actor.posture === 'standing'}),
+    breakdowns: [{
+      id: 'reach', nominalDur: 3.8, minDur: 3.2,
+      drive({P,legIk},u) {
+        const up = offset => ease.io(clamp((u-offset)/0.36,0,1)) * ease.io(clamp((1-u-offset)/0.34,0,1));
+        P.gaze.set(0,1.5+0.6*up(0),1.4);
+        P.lean.x -= 0.12*up(0.06);
+        for (const [side,sign] of [['L',1],['R',-1]]) {
+          const k=up(side==='L'?0.03:0.06);
+          const arc=Math.sin(Math.PI*k);
+          P[side].pos.copy(legIk.localToWorld(sign*(0.21-0.10*k+0.34*arc),legIk.pelvisHeight-0.04+1.02*k,0.05+0.18*arc));
+          P[side].d1.set(sign*arc,2*k-1,0.1).normalize();
+          P[side].grip='relaxed';
+        }
+      },
+    }],
+    terminal:{stabilityTicks:2,predicate:()=>true,commit({emitFact}){emitFact('stretched',{});}},
+  });
   // 1. C04: clear_seat_space — slides chair back while seated if legroom to desk is tight
   registry.register({
     id: 'clear_seat_space',
     category: 'posture',
     zh: '调整座椅留出站起空间（收脚→蹬地退椅→稳固）',
     capabilities: ['legsAndFeet', 'spineAndPelvis'],
-    resources: (args) => ['root', 'support', 'pelvis', 'torso', 'leg.L', 'leg.R', `object.${args.chair || 'chair_01'}`],
+    resources: (args) => ['arm.L', 'arm.R', 'hand.L', 'hand.R', 'root', 'support', 'pelvis', 'torso', 'leg.L', 'leg.R', `object.${args.chair || 'chair_01'}`],
     cancelPolicy: 'recover_before_stop',
     timeout: 4.0,
     preconditions({ world, args }) {
@@ -43,7 +81,7 @@ export function registerPostureSkills(registry) {
       const deskRear = world.perf.env.cfg.desk.front - world.perf.env.cfg.desk.depth;
       state.chair = ch;
       state.z0 = ch.pos.z;
-      state.zTarget = Math.min(ch.pos.z, deskRear - 0.60);
+      state.zTarget = Math.min(ch.pos.z, deskRear - 0.55);
       state.rootZ0 = legIk.rootPos.z;
       state.footLZ0 = legIk.feet.L.solePos.z;
       state.footRZ0 = legIk.feet.R.solePos.z;
@@ -52,11 +90,14 @@ export function registerPostureSkills(registry) {
       {
         id: 'B1_plant_feet_brace',
         label: '中割1：双脚蹬地与双手扶椅准备',
-        nominalDur: 0.28,
+        nominalDur: 0.48,
         minDur: 0.25,
-        drive({ P, legIk, state }, u) {
+        drive({ world, P, legIk, state }, u) {
           const k = ease.io(u);
+          P.head.y += 0.37 * Math.sin(Math.PI * u);
+          P.gaze.set(0.54, 0.65, -0.32);
           P.lean.x = mix(0.15, 0.22, k);
+          brace({world, legIk, P}, ease.io(clamp((u - 0.17) / 0.83, 0, 1)));
           legIk.unlockFoot('L');
           legIk.unlockFoot('R');
           legIk.feet.L.solePos.z = mix(state.footLZ0, state.z0 + 0.24, k);
@@ -82,12 +123,8 @@ export function registerPostureSkills(registry) {
             if (!res.ok) state.blockErr = res.reason;
           }
           legIk.rootPos.z = state.chair.pos.z + 0.02;
-          P.lean.x = 0.22 - 0.06 * k;
-          const deskTop = world.perf.env.cfg.desk.top;
-          for (const [sd, sgn] of [['L', 1], ['R', -1]]) {
-            P[sd].pos.set(legIk.rootPos.x + 0.155 * sgn, deskTop + 0.046, mix(0.28, Math.max(0.16, legIk.rootPos.z + 0.34), k));
-            P[sd].hl = 0.04;
-          }
+          P.lean.x = 0.22 + 0.12 * k;
+          brace({world, legIk, P}, 1);
         },
         checkError({ state }) {
           return state.blockErr || null;
@@ -98,7 +135,9 @@ export function registerPostureSkills(registry) {
         label: '中割3：双脚跟进回位稳固',
         nominalDur: 0.28,
         minDur: 0.24,
-        drive({ legIk, state }, u) {
+        drive({ world, P, legIk, state }, u) {
+          brace({world, legIk, P}, 1);
+          P.lean.x = 0.34;
           const k = ease.io(u);
           legIk.unlockFoot('L');
           legIk.unlockFoot('R');
@@ -130,7 +169,7 @@ export function registerPostureSkills(registry) {
     category: 'posture',
     zh: '起身站立（收脚蓄力 → 前倾离座 → 伸髋伸膝展体）',
     capabilities: ['legsAndFeet', 'spineAndPelvis'],
-    resources: ['root', 'support', 'pelvis', 'torso', 'leg.L', 'leg.R', 'foot.L', 'foot.R'],
+    resources: ['arm.L', 'arm.R', 'hand.L', 'hand.R', 'root', 'support', 'pelvis', 'torso', 'leg.L', 'leg.R', 'foot.L', 'foot.R'],
     cancelPolicy: 'at_safe_point',
     timeout: 4.5,
     preconditions({ world }) {
@@ -159,22 +198,16 @@ export function registerPostureSkills(registry) {
         label: '中割1：双脚回收至重心支撑位，双手轻扶借力',
         nominalDur: 0.36,
         minDur: 0.32,
-        drive({ P, legIk, state }, u) {
+        drive({ world, P, legIk, state }, u) {
           const k = ease.io(u);
           legIk.unlockFoot('L');
           legIk.unlockFoot('R');
           legIk.feet.L.solePos.lerpVectors(state.footL0, state.footLTarget, k);
           legIk.feet.L.solePos.y = Math.sin(Math.PI * k) * 0.018;
           legIk.feet.R.solePos.lerpVectors(state.footR0, state.footRTarget, k);
-          legIk.feet.R.solePos.y = Math.sin(Math.PI * Math.max(0, k - 0.1)) * 0.018;
-          P.lean.x = mix(0.15, 0.30, k);
-          // Hands press lightly onto mid-thighs to push off
-          for (const [side, sgn] of [['L', 1], ['R', -1]]) {
-            if (side === 'R' && P.penHeld > 0.5) continue;
-            const thighPt = new V3(legIk.rootPos.x + 0.11 * sgn, state.startY + 0.05, state.startZ + 0.16);
-            P[side].pos.lerp(thighPt, k * 0.85);
-            P[side].grip = 'relaxed';
-          }
+          legIk.feet.R.solePos.y = Math.sin(Math.PI * Math.max(0, k - 0.1) / 0.9) * 0.018;
+          P.lean.x = mix(0.34, 0.37, k);
+          brace({world, legIk, P}, 1);
         },
         onExit({ legIk, state }) {
           legIk.lockFoot('L', state.footLTarget);
@@ -189,8 +222,9 @@ export function registerPostureSkills(registry) {
         minDur: 0.40,
         drive({ world, P, legIk, state }, u) {
           const k = ease.io(u);
+          brace({world, legIk, P}, 1);
           // Deep forward torso lean shifts COM over locked ankles as pelvis lifts off chair
-          const leanPeak = mix(0.30, 0.48, Math.sin(Math.PI * 0.5 * k));
+          const leanPeak = mix(0.37, 0.48, Math.sin(Math.PI * 0.5 * k));
           P.lean.x = leanPeak;
           P.head.x -= 0.22 * k; // Counter-pitch head so she looks ahead rather than at the floor
           legIk.rootPos.z = mix(state.startZ, state.standZ - 0.02, k);
@@ -218,11 +252,15 @@ export function registerPostureSkills(registry) {
           P.lean.x = leanVal;
           world.actor.torsoLean.set(leanVal, 0, 0);
           P.head.x -= 0.22 * (1 - k);
+          const release = ease.io(clamp((u - 0.08) / 0.92, 0, 1));
+          brace({world, legIk, P}, 1);
           // Smoothly relax arms to natural standing sides
           for (const [side, sgn] of [['L', 1], ['R', -1]]) {
             if (side === 'R' && P.penHeld > 0.5) continue;
             const sideHang = legIk.localToWorld(0.195 * sgn, legIk.pelvisHeight - 0.03, 0.04);
-            P[side].pos.lerp(sideHang, k);
+            P[side].pos.lerp(sideHang, release);
+            P[side].pos.y += 0.065 * Math.sin(Math.PI * release);
+            if (release > 0.25) P[side].grip = 'relaxed';
           }
         },
       },
@@ -265,7 +303,7 @@ export function registerPostureSkills(registry) {
     category: 'posture',
     zh: '对齐落座（站位校准 → 屈膝屈髋下降 → 座面承重回正）',
     capabilities: ['legsAndFeet', 'spineAndPelvis'],
-    resources: (args) => ['root', 'support', 'pelvis', 'torso', 'leg.L', 'leg.R', 'foot.L', 'foot.R', `object.${args.chair || 'chair_01'}`],
+    resources: (args) => ['arm.L', 'arm.R', 'hand.L', 'hand.R', 'root', 'support', 'pelvis', 'torso', 'leg.L', 'leg.R', 'foot.L', 'foot.R', `object.${args.chair || 'chair_01'}`],
     cancelPolicy: 'at_safe_point',
     timeout: 5.0,
     preconditions({ world, args }) {
@@ -295,8 +333,10 @@ export function registerPostureSkills(registry) {
         label: '中割1：微调站位与朝向对齐实际座面锚点',
         nominalDur: 0.36,
         minDur: 0.30,
-        drive({ legIk, state }, u) {
+        drive({ P, legIk, state }, u) {
           const k = ease.io(u);
+          P.head.y += 0.45 * Math.sin(Math.PI * u);
+          P.gaze.copy(state.seatAnchor);
           legIk.rootPos.x = mix(state.startPos.x, state.approach.pos.x, k);
           legIk.rootPos.z = mix(state.startPos.z, state.approach.pos.z, k);
           legIk.rootYaw = state.startYaw + shortestAngle(state.startYaw, state.approach.yaw) * k;
@@ -320,10 +360,11 @@ export function registerPostureSkills(registry) {
         id: 'B2_flex_descend',
         label: '中割2：足底锁定，屈髋屈膝前倾平衡，骨盆落向座面',
         safeInterrupt: false,
-        nominalDur: 0.58,
+        nominalDur: 0.82,
         minDur: 0.52,
-        drive({ P, legIk, state }, u) {
+        drive({ world, P, legIk, state }, u) {
           const k = ease.io(u);
+          brace({world, legIk, P}, ease.io(Math.min(1, u * 2.3)));
           legIk.rootPos.x = mix(state.approach.pos.x, state.seatAnchor.x, k);
           legIk.rootPos.z = mix(state.approach.pos.z, state.seatAnchor.z, k);
           legIk.pelvisHeight = mix(state.startY, state.seatAnchor.y + 0.015, k);
@@ -360,13 +401,13 @@ export function registerPostureSkills(registry) {
           legIk.feet.L.solePos.set(anchor.x + 0.070 * c + fz * s, 0, anchor.z - 0.070 * s + fz * c);
           legIk.feet.R.solePos.set(anchor.x - 0.070 * c + fz * s, 0, anchor.z + 0.070 * s + fz * c);
 
-          const lean = mix(0.28, 0.15, k);
+          const lean = mix(0.38, 0.15, k);
           P.lean.x = lean;
           world.actor.torsoLean.set(lean, 0, 0);
           // Lift hands cleanly over the rear desk edge onto the tabletop with comfortable elbow chord (>= 0.24m)!
           const deskTop = world.perf.env.cfg.desk.top;
           const arcLift = deskTop + 0.044 + 0.036 * Math.sin(Math.PI * k);
-          const zStart = Math.max(anchor.z + 0.28, 0.15);
+          const zStart = world.perf.env.cfg.desk.front - world.perf.env.cfg.desk.depth + 0.038;
           for (const [sd, sgn] of [['L', 1], ['R', -1]]) {
             P[sd].pos.set(anchor.x + 0.15 * sgn, arcLift, mix(zStart, 0.29, k));
             P[sd].hl = 0.038;

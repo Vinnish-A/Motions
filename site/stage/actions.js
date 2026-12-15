@@ -609,38 +609,47 @@ function sipLike(c, kind) {
   const drink = kind === 'check' ? mouth.clone().add(new V3(0.0, -0.12, 0.12)) : kind === 'never' ? mouth.clone().add(new V3(0.004, -0.085, 0.14)) : mouth.clone().add(new V3(0.004, -0.03, 0.05));
   if (kind === 'never') hold.add(new V3(0, -0.035, 0.07));
   R.eff = 'mug'; R.grip = 'mug';
-  if (t < tGrab) { const k = c.w(0, tGrab, ease.reach); R.pos.lerpVectors(from, rest, k); grabOri(R); R.grip = k > 0.75 ? 'mug' : 'relaxed'; P.mugHeld = 0; }
+  if (t < tGrab) { const k = c.w(0.14, tGrab, ease.reach); R.pos.lerpVectors(from, rest, k); R.pos.y += 0.035*Math.sin(Math.PI*k); grabOri(R); R.grip = k > 0.75 ? 'mug' : 'relaxed'; P.mugHeld = 0; }
   else if (t < tLift) {
     const k = c.w(tGrab + 0.12, tLift, ease.io); P.mugHeld = c.w(tGrab, tGrab + 0.12);
     const target = kind === 'blow' ? blowPt : drink;
-    R.pos.lerpVectors(rest, target, k); grabOri(R);
+    R.pos.lerpVectors(rest, target, k); R.pos.y += 0.042*Math.sin(Math.PI*k); grabOri(R);
     R.d1.set(0, Math.cos(tilt * k), -Math.sin(tilt * k)); R.d2.lerp(new V3(0.95, 0, 0.3), k).normalize(); R.pole.lerp(new V3(-0.38, -0.82, -0.42), k);
   } else if (t < tDown) {
     P.mugHeld = 1;
     const u = (t - tLift) / (tDown - tLift);
     let target = drink, tl = tilt;
     if (kind === 'blow') {
-      target = u < 0.65 ? blowPt : drink; tl = u < 0.65 ? 0.25 : 0.5;
+      const draw = c.w(tLift + 0.52*(tDown-tLift), tLift + 0.74*(tDown-tLift), ease.io);
+      target = blowPt.clone().lerp(drink, draw); tl = mix(0.25, 0.5, draw);
       const blow = u < 0.65 ? Math.max(0, Math.sin(u / 0.65 * Math.PI * 2)) : 0;
       c.perf.mouthShape = blow > 0.2 ? 'ou' : null; c.perf.mouthW = blow * 0.45;
       if (blow > 0.6) c.perf.emitThrottled('blow', {}, 0.6);
       c.emit(tLift + (tDown - tLift) * 0.8, 'sip', {});
     } else if (kind === 'check') {
       tl = tilt; P.head.x += 0.12; c.perf.mouthShape = 'ou'; c.perf.mouthW = 0.2 * Math.sin(Math.PI * u);
-    } else { target = u < 0.75 ? drink : hold; tl = u < 0.75 ? tilt + 0.15 * ease.sine(u / 0.75) : 0.2; c.emit(tLift + (tDown - tLift) * 0.35, 'sip', {}); }
+    } else { tl = tilt + 0.12 * Math.sin(Math.PI * u); c.emit(tLift + (tDown - tLift) * 0.35, 'sip', {}); }
     if (kind === 'never') { c.at(tLift + (tDown - tLift) * 0.3, () => c.perf.emit('motion', { kind: 'sip_never', phase: 'sip', music: { kind: 'crackle', sec: Math.max(2, (tDown - tLift) * 0.7) } })); P.fixate = 'lock'; }
+    const away = c.w(tDown - 0.46, tDown, ease.io);
+    target = target.clone().lerp(hold, away);
+    tl = mix(tl, 0.18, away);
     R.pos.copy(target); grabOri(R); R.d1.set(0, Math.cos(tl), -Math.sin(tl)); R.d2.set(0.95, 0, 0.3); R.pole.set(-0.38, -0.82, -0.42); R.hl = 0.14;
     if (kind === 'sip' || kind === 'never') P.head.x -= 0.05 * ease.sine(Math.min(1, u * 3));
     if (kind === 'read') P.head.x += 0.04;
     if (kind === 'blow') P.head.x += 0.06;
     P.lid = kind === 'sip' || kind === 'never' ? 0.45 * c.env4(tLift + 0.2, tLift + 0.5, tDown - 0.5, tDown - 0.2) : kind === 'read' ? 0.3 : 0.12;
-  } else if (t < tRel) { const k = c.w(tDown, tRel, ease.io); R.pos.lerpVectors(hold, rest, k); grabOri(R); P.mugHeld = 1; }
+  } else if (t < tRel) { const k = c.w(tDown, tRel, ease.io); R.pos.lerpVectors(hold, rest, k);
+    R.pos.y += 0.055 * Math.sin(Math.PI*k);
+    grabOri(R);
+    R.d1.set(0, Math.cos(0.18*(1-k)), -Math.sin(0.18*(1-k)));
+    R.d2.lerp(new V3(0.95, 0, 0.3), 1-k).normalize();
+    P.mugHeld = 1; }
   else { const k = c.w(tRel, d, ease.sine); P.mugHeld = 1 - c.w(tRel, tRel + 0.1); R.pos.lerpVectors(rest, rest.clone().add(new V3(-0.04, 0.03, -0.05)), k); grabOri(R); R.grip = 'relaxed'; }
   const reachK = c.env4(0.2, tGrab, tGrab + 0.3, tLift) + c.env4(tDown, tRel - 0.1, tRel, d);
   P.hip.x -= 0.032 * reachK; P.lean.z += 0.09 * reachK; P.lean.x += 0.06 * reachK; P.lean.y -= 0.12 * reachK; P.shR.y += 0.07 * reachK;
   // read: the eyes stay on her left page, line by line, while she drinks
   const scan = kind === 'read' ? c.nbPt(0.04 + (Math.floor((t % 1.6) / 1.6 * 5) / 5) * 0.12, -0.05 - Math.floor(t / 1.6) * 0.009, 0) : null;
-  P.gaze.copy(scan && t > tGrab * 0.6 ? scan : t < tLift || t > tDown ? rest : (kind === 'sip' || kind === 'never' ? c.env.points.monitor : c.rig.mug.position.clone().add(new V3(0, 0.1, 0))));
+  P.gaze.copy(scan && t > tGrab * 0.6 ? scan : t < tLift || t > tDown - 0.28 ? rest : (kind === 'sip' || kind === 'never' ? c.env.points.monitor : c.rig.mug.position.clone().add(new V3(0, 0.1, 0))));
   if (scan) P.headFollow = 0.5;
   P.headFollow = t < tLift || t > tDown ? 0.6 : 0.35;
 }
@@ -673,15 +682,29 @@ def('hold_mug', { pen: 'free', mug: true, dur: (r, o) => (o.ms ? o.ms / 1000 : r
 def('stretch', { pen: 'free', dur: (r) => r.range(4.4, 5.4), run(c) {
   c.rig._allowWideSeatedArm = true;
   const d = c.dur, P = c.P;
-  const up = c.env4(0.2, 1.5, 2.6, d - 0.7, ease.io, ease.io);
-  const fromR = c.saved('r', () => P.R.pos.clone()), fromL = c.saved('l', () => P.L.pos.clone());
-  const topR = new V3(-0.04, 1.71, -0.03), topL = new V3(0.04, 1.71, -0.03);
-  const side = Math.sin(Math.PI * up) * 0.12;
-  P.R.pos.lerpVectors(fromR, topR.clone().add(new V3(-side, -0.15 * Math.sin(Math.PI * up), 0)), up); P.L.pos.lerpVectors(fromL, topL.clone().add(new V3(side, -0.15 * Math.sin(Math.PI * up), 0)), up);
-  for (const [h, s] of [[P.R, -1], [P.L, 1]]) { h.eff = 'palm'; h.a1 = 'f'; h.d1.lerp(new V3(-s * 0.6, 0.6, 0.2), up).normalize(); h.a2 = 'p'; h.d2.lerp(new V3(0, 1, 0), up).normalize(); h.pole.lerp(new V3(s * 0.9, 0.1, -0.3), up); h.grip = up > 0.6 ? 'flat' : 'relaxed'; }
-  P.lean.x -= 0.24 * up; P.hip.z -= 0.02 * up; P.head.x -= 0.25 * up; P.shL.x += 0.14 * up; P.shR.x += 0.14 * up;
+  const prep = c.env4(0, 0.32, 0.42, 0.94);
+  const up = c.env4(0.38, 1.78, d-2.14, d-0.35, ease.io, ease.io);
+  for (const [h, sign] of [[P.R,-1],[P.L,1]]) {
+    const delay = sign > 0 ? 0 : 0.12;
+    const k = c.env4(0.32+delay, 1.61+delay, d-2+delay, d-0.28+delay, ease.io, ease.io);
+    const arc = Math.sin(Math.PI*k);
+    const from = c.saved('arm'+sign,()=>h.pos.clone());
+    h.pos.lerpVectors(from,new V3(sign*0.116,1.79,0.025),k);
+    h.pos.x += sign*0.26*arc;
+    h.pos.z += 0.12*arc;
+    h.eff='palm'; h.a1='f'; h.a2='p';
+    h.d1.lerp(new V3(-sign*0.22,0.95,0.18),k).normalize();
+    h.d2.lerp(new V3(-sign*0.42,0.08,0.9),k).normalize();
+    h.pole.lerp(new V3(sign*0.84,0.04,-0.36),k);
+    h.grip='relaxed'; h.grip2='flat'; h.gmix=k;
+  }
+  P.lean.x += 0.065*prep-0.24*up;
+  P.hip.z -= 0.026*up;
+  P.head.x -= 0.13*up;
+  P.shL.x += 0.14*up; P.shR.x += 0.14*up;
   P.lid = 0.85 * c.env4(1.0, 1.4, 2.5, 3.0); P.mouth = 0.18 * c.env4(1.1, 1.6, 2.4, 2.9);
-  P.gaze.set(0, 1.9, 1.2); P.headFollow = 0.4; P.breath = 1.6;
+  P.gaze.lerp(new V3(0,1.9,1.2),c.env4(0.04,0.48,d-1.55,d-0.38));
+  P.headFollow = 0.4; P.breath = 1+0.6*up;
   c.emit(0.9, 'chair', { kind: 'lean_back' }); c.emit(1.7, 'stretch', {});
 } });
 def('neck_stretch', { dur: (r) => r.range(3.4, 4.2), run(c) {
@@ -949,7 +972,7 @@ function typeClip(name, kind) {
   }, end(c) { c.perf.typer.on = false; c.perf.typer.backspace = false; c.P.R.fingers = c.P.L.fingers = null; } });
 }
 typeClip('type_short', 'short'); typeClip('type_long', 'long'); typeClip('type_hesitate', 'hes'); typeClip('type_notes', 'notes');
-def('type_loop', { pen: 'free', dur: () => 1e9, run(c) {
+def('type_loop', { pen: 'free', dur: (_,opts) => opts.duration ?? 1e9, run(c) {
   if (!c.perf.typingOn && c.perf.typingOff < 0 && c.t > c.r('burst', 1.1, 1.5)) { c.perf.typingOff = c.perf.time; c.perf.pressEnter(); }
   const k = c.w(0, 0.6, ease.reach); const ending = c.perf.typingOff >= 0;
   let kk = k;
@@ -1018,7 +1041,20 @@ def('wave_small', { dur: (r) => r.range(2.1, 2.7), run(c) {
   gestureL(c, new V3(0.17, 1.27, 0.22), new V3(0.25 * wav, 1, -0.15), new V3(0.1 * wav, 0, 1), 'wave', c.opts.look || 'camera', (k) => { c.P.expr.happy = 0.25 * k; c.P.head.z -= 0.06 * k; });
 } });
 def('finger_heart', { dur: (r) => r.range(2.3, 2.9), run(c) {
-  gestureL(c, new V3(0.13, 1.3, 0.24), new V3(-0.2, 1, 0.1), new V3(-0.3, 0, 1), 'heart', c.opts.look || 'camera', (k) => { c.P.head.z -= 0.08 * k; c.P.expr.happy = 0.28 * k; });
+  const P=c.P, d=c.dur;
+  const look=c.env4(0,0.28,d-0.54,d-0.06);
+  const lift=c.env4(0.18,0.84,d-0.76,d-0.07,ease.reach,ease.io);
+  const pinch=c.env4(0.53,0.9,d-0.86,d-0.52);
+  const h=P.L;
+  h.pos.lerp(new V3(0.145,1.29,0.225+0.045*pinch),lift);
+  h.pos.x += 0.052*Math.sin(Math.PI*lift);
+  h.d1.lerp(new V3(-0.20,1,0.1),lift).normalize();
+  h.d2.lerp(new V3(-0.30,0,1),lift).normalize();
+  h.grip='relaxed'; h.grip2='heart'; h.gmix=pinch;
+  P.gaze.lerp(c.look(c.opts.look || 'camera'),look);
+  P.head.z -= 0.083*pinch; P.lean.x += 0.046*pinch;
+  P.expr.happy=0.32*pinch;
+  c.perf.writeActive=false; c.perf.writePause=true;
 } });
 def('fist_pump_small', { dur: (r) => r.range(1.4, 1.8), run(c) {
   const pump = c.env4(0.55, 0.7, 0.75, 0.95, ease.out, ease.io);
