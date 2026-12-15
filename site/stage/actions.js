@@ -653,7 +653,61 @@ function sipLike(c, kind) {
   if (scan) P.headFollow = 0.5;
   P.headFollow = t < tLift || t > tDown ? 0.6 : 0.35;
 }
-def('sip', { pen: 'free', mug: true, dur: (r) => r.range(5.2, 6.4), run: (c) => sipLike(c, 'sip') });
+// A single small mouthful. The rim is the contact point, not the centre of
+// the cup. The measured lower lip is 9 mm above the head joint on this VRM.
+def('sip', { pen:'free', mug:true, fixedDuration:true, dur:()=>4.78, run(c) {
+  const {P,rig,cfg,t}=c, R=P.R;
+  const rest=rig.mugRest.pos;
+  const reach=c.env4(0.18,0.92,3.9,4.61,ease.io,ease.io);
+  const hold=c.env4(0.92,1.06,3.77,3.9);
+  const lift=c.env4(1.06,1.96,2.94,3.77,ease.io,ease.io);
+  const sip=c.env4(1.85,2.22,2.72,3.03,ease.io,ease.io);
+  const tip=c.env4(2.10,2.53,2.63,2.95,ease.io,ease.io);
+  const theta=0.07*sip+0.27*tip;
+  const tilt=new Q().setFromAxisAngle(new V3(1,0,0),-theta);
+  const axis=new V3(0,1,0).applyQuaternion(tilt);
+  const lipOffset=new V3(0,0,cfg.mug.r+0.0015).applyQuaternion(tilt);
+  const lip=c.head(0,0.009,0.100);
+  const base=lip.clone().add(lipOffset).addScaledVector(axis,-cfg.mug.h);
+  base.y-=0.089*(1-sip); base.z+=0.078*(1-sip);
+  base.x-=0.045*(1-sip);
+  base.lerp(rest,1-lift);
+  base.y+=0.054*Math.sin(Math.PI*lift);
+  const yaw=(Math.PI-cfg.mug.handleYaw+0.62)*lift;
+  const orientation=tilt.clone().multiply(new Q().setFromAxisAngle(new V3(0,1,0),yaw));
+  P.cupPath={base,orientation,lip,contact:sip*lift};
+  P.mugHeld=hold;
+  const handFrame=tilt.clone().multiply(new Q().setFromAxisAngle(new V3(0,1,0),yaw+cfg.mug.handleYaw-Math.PI));
+  const grasp=new V3(-0.089,0.050-0.023*lift,-0.045+0.009*lift).applyQuaternion(handFrame).add(base);
+  const origin=c.saved('origin',()=>rig.wristFor('R',R));
+  R.eff='wrist'; R.a1='t'; R.a2='p';
+  R.pos.lerpVectors(origin,grasp,reach);
+  R.pos.y+=0.087*Math.sin(Math.PI*reach);
+  R.pos.z-=0.095*Math.sin(Math.PI*reach);
+  R.d1.set(0,0.04,1).lerp(axis,reach).normalize();
+  R.d2.set(0,-1,0).lerp(new V3(1,0,0).applyQuaternion(handFrame),reach).normalize();
+  R.pole.set(-0.69-0.35*lift,-0.83+0.31*lift,-0.25);
+  R.grip='rest';R.grip2='mug';R.gmix=hold;
+  R.hl=0.012;
+  rig._allowNearFaceFlex=true;
+  const settle=c.env4(0,0.64,3.78,4.65);
+  P.L.pos.lerp(c.nbPt(0.11,-0.137,0.023),settle);
+  P.L.d1.lerp(new V3(-0.64,-0.06,0.76),settle).normalize();
+  P.L.pole.set(0.64,-0.56,-0.71);
+  P.L.grip='rest'; P.shL.x-=0.08*settle;
+  P.lean.y-=0.19*(reach-lift);
+  P.lean.z+=0.055*(reach-lift);
+  P.lean.x+=0.12*(reach-lift);
+  P.shR.y+=0.17*(reach-lift);
+  P.hip.x-=0.074*(reach-lift);
+  P.hl.body=0.095;
+  P.gaze.copy(rest).lerp(c.look('camera'),c.env4(1.02,1.78,2.81,3.26));
+  P.headFollow=0.67;
+  P.head.x-=0.145*tip;
+  P.hl.head=0.075;P.hl.gazeHead=0.11;
+  P.lid=0.10+0.35*sip;
+  c.emit(2.41,'sip',{});
+}, end(c) { c.rig._allowNearFaceFlex=false; } });
 def('blow_cocoa', { pen: 'free', mug: true, dur: (r) => r.range(5.2, 6.2), run: (c) => sipLike(c, 'blow') });
 def('check_cup', { pen: 'free', mug: true, dur: (r) => r.range(3.0, 3.6), run: (c) => sipLike(c, 'check') });
 def('sip_read', { pen: 'free', mug: true, dur: (r) => r.range(4.8, 6.0), run: (c) => sipLike(c, 'read') });
@@ -972,7 +1026,7 @@ function typeClip(name, kind) {
   }, end(c) { c.perf.typer.on = false; c.perf.typer.backspace = false; c.P.R.fingers = c.P.L.fingers = null; } });
 }
 typeClip('type_short', 'short'); typeClip('type_long', 'long'); typeClip('type_hesitate', 'hes'); typeClip('type_notes', 'notes');
-def('type_loop', { pen: 'free', dur: (_,opts) => opts.duration ?? 1e9, run(c) {
+def('type_loop', { pen: 'free', dur: () => 1e9, run(c) {
   if (!c.perf.typingOn && c.perf.typingOff < 0 && c.t > c.r('burst', 1.1, 1.5)) { c.perf.typingOff = c.perf.time; c.perf.pressEnter(); }
   const k = c.w(0, 0.6, ease.reach); const ending = c.perf.typingOff >= 0;
   let kk = k;
@@ -1026,12 +1080,20 @@ def('cover_mouth_laugh', { dur: (r) => r.range(2.2, 2.9), run(c) {
   P.expr.happy = 0.3 * k; P.headFollow = 0.4;
 }, end(c) { c.rig._allowNearFaceFlex = false; c.env?.setChairOffset?.(0, 0, 0, 0); } });
 function gestureL(c, pos, f, p, grip, look = 'camera', extra) {
-  const d = c.dur, P = c.P; const k = c.env4(0.05, Math.min(0.55, d * 0.3), d - Math.min(0.6, d * 0.3), d - 0.05, ease.reach, ease.io);
+  const d = c.dur, P = c.P; const k = c.env4(0.13, Math.min(0.68, d * 0.39), d - Math.min(0.6, d * 0.3), d - 0.05, ease.reach, ease.io);
   const from = c.saved('l', () => P.L.pos.clone());
   const fromF = c.saved('lf', () => P.L.d1.clone()), fromP = c.saved('lp', () => P.L.d2.clone());
   P.L.pos.lerpVectors(from, pos, k); P.L.eff = 'wrist'; P.L.a1 = 'f'; P.L.d1.lerpVectors(fromF, f, k).normalize(); P.L.a2 = 'p'; P.L.d2.lerpVectors(fromP, p, k).normalize();
-  if (k > 0.4) P.L.grip = grip; P.L.pole.lerp(new V3(0.8, -0.6, -0.1), k);
-  if (look && k > 0.15) { P.gaze.copy(c.look(look)); P.headFollow = mix(P.headFollow, 0.75, k); }
+  P.L.pos.x += 0.042 * Math.sin(Math.PI*k);
+  P.L.pos.y += 0.026 * Math.sin(Math.PI*k);
+  P.L.grip2 = grip;
+  P.L.gmix = ease.io(clamp((k-0.19)/0.66,0,1));
+  P.L.pole.lerp(new V3(0.8, -0.6, -0.1), k);
+  if (look) {
+    const eyes = c.env4(0,0.22,d-0.38,d);
+    P.gaze.lerp(c.look(look),eyes);
+    P.headFollow = mix(P.headFollow,0.75,eyes);
+  }
   c.perf.writeActive = false; c.perf.writePause = true;
   extra?.(k);
   return k;
@@ -1040,21 +1102,39 @@ def('wave_small', { dur: (r) => r.range(2.1, 2.7), run(c) {
   const on = c.t > 0.5 && c.t < c.dur - 0.6 ? 1 : 0, wav = Math.sin((c.t - 0.5) * TAU * 2.8) * on;
   gestureL(c, new V3(0.17, 1.27, 0.22), new V3(0.25 * wav, 1, -0.15), new V3(0.1 * wav, 0, 1), 'wave', c.opts.look || 'camera', (k) => { c.P.expr.happy = 0.25 * k; c.P.head.z -= 0.06 * k; });
 } });
-def('finger_heart', { dur: (r) => r.range(2.3, 2.9), run(c) {
-  const P=c.P, d=c.dur;
-  const look=c.env4(0,0.28,d-0.54,d-0.06);
-  const lift=c.env4(0.18,0.84,d-0.76,d-0.07,ease.reach,ease.io);
-  const pinch=c.env4(0.53,0.9,d-0.86,d-0.52);
+def('finger_heart', { fixedDuration:true, dur:()=>3.35, run(c) {
+  const {P,rig}=c;
+  const look=c.env4(0,0.31,2.86,3.32);
+  const lift=c.env4(0.20,1.04,2.40,3.28,ease.io,ease.io);
+  const pinch=c.env4(0.50,0.98,2.51,2.94,ease.io,ease.io);
+  const smile=c.env4(0.57,1.18,2.35,3.15);
   const h=P.L;
-  h.pos.lerp(new V3(0.145,1.29,0.225+0.045*pinch),lift);
-  h.pos.x += 0.052*Math.sin(Math.PI*lift);
-  h.d1.lerp(new V3(-0.20,1,0.1),lift).normalize();
-  h.d2.lerp(new V3(-0.30,0,1),lift).normalize();
-  h.grip='relaxed'; h.grip2='heart'; h.gmix=pinch;
-  P.gaze.lerp(c.look(c.opts.look || 'camera'),look);
-  P.head.z -= 0.083*pinch; P.lean.x += 0.046*pinch;
-  P.expr.happy=0.32*pinch;
-  c.perf.writeActive=false; c.perf.writePause=true;
+  const origin=c.saved('wrist',()=>rig.wristFor('L',h));
+  h.eff='wrist';
+  h.pos.lerpVectors(origin,new V3(0.122,1.298,0.255),lift);
+  h.pos.x+=0.075*Math.sin(Math.PI*lift);
+  h.pos.y+=0.034*Math.sin(Math.PI*lift);
+  h.a1='f'; h.a2='p';
+  h.d1.lerp(new V3(0.695,0.714,0.083),lift).normalize();
+  h.d2.lerp(new V3(-0.71,0.68,-0.21),lift).normalize();
+  h.pole.lerp(new V3(0.25,-0.98,-0.34),lift);
+  h.grip='relaxed';h.grip2='heart';h.gmix=pinch;
+  h.hl=0.048;
+  P.gaze.lerp(c.look('camera'),look);
+  P.head.z-=0.235*smile;
+  P.head.x-=0.058*smile;
+  P.lean.x+=0.045*smile;
+  P.lean.z-=0.052*smile;
+  P.hl.head=0.084; P.hl.finger=0.045;
+  c.perf.smileScriptedUntil=c.perf.time+0.25;
+  P.expr.happy=0.24*smile;
+  rig.setMorph('Fcl_MTH_Joy',0.29*smile);
+  rig.setMorph('Fcl_EYE_Joy',0.21*smile);
+  P.mouth=0.038*smile;
+  c.perf.writeActive=false;c.perf.writePause=true;
+}, end(c) {
+  c.rig.setMorph('Fcl_MTH_Joy',0);
+  c.rig.setMorph('Fcl_EYE_Joy',0);
 } });
 def('fist_pump_small', { dur: (r) => r.range(1.4, 1.8), run(c) {
   const pump = c.env4(0.55, 0.7, 0.75, 0.95, ease.out, ease.io);
@@ -1065,7 +1145,7 @@ def('thumbs_up', { dur: (r) => r.range(1.3, 1.7), run(c) {
 } });
 def('shh_finger', { dur: (r) => r.range(1.6, 2.0), run(c) {
   const m = hp(c, 'mouth', 0.002, -0.01, 0.045);
-  gestureL(c, m.clone().add(new V3(0.0, -0.1, 0.01)), new V3(-0.05, 1, 0.15), new V3(-0.15, 0, -1), 'point', c.opts.look || 'camera', (k) => { c.P.L.eff = k > 0.5 ? 'tip' : 'wrist'; if (k > 0.5) c.P.L.pos.copy(m); c.P.expr.happy = 0.15 * k; c.P.head.z += 0.06 * k; });
+  gestureL(c, m.clone().add(new V3(0.0, -0.1, 0.01)), new V3(-0.05, 1, 0.15), new V3(-0.15, 0, -1), 'point', c.opts.look || 'camera', (k) => { c.P.L.eff='tip'; c.P.L.pos.lerp(m,k*k); c.P.expr.happy = 0.15 * k; c.P.head.z += 0.06 * k; });
 } });
 def('point_monitor', { dur: (r) => r.range(1.3, 1.7), run(c) {
   const mon = c.env.points.monitor; const dir = mon.clone().sub(new V3(0.2, 1.2, 0.15)).normalize();
@@ -1073,7 +1153,7 @@ def('point_monitor', { dur: (r) => r.range(1.3, 1.7), run(c) {
 } });
 def('facepalm_soft', { dur: (r) => r.range(2.0, 2.5), run(c) {
   const fh = hp(c, 'forehead', 0.01, 0, 0.02);
-  gestureL(c, fh.clone().add(new V3(0.02, -0.12, 0.04)), new V3(-0.4, 0.85, -0.3), new V3(-0.5, -0.2, -0.85), 'relaxed', null, (k) => { if (k > 0.4) { c.P.L.eff = 'tip'; c.P.L.pos.copy(fh); } c.P.head.x += 0.12 * k; c.P.lid = 0.8 * k; c.P.breath = 1.6; c.P.headFollow = 0.4; });
+  gestureL(c, fh.clone().add(new V3(0.02, -0.12, 0.04)), new V3(-0.4, 0.85, -0.3), new V3(-0.5, -0.2, -0.85), 'relaxed', null, (k) => { c.P.L.eff='tip'; c.P.L.pos.lerp(fh,k*k); c.P.head.x += 0.12 * k; c.P.lid = 0.8 * k; c.P.breath = 1.6; c.P.headFollow = 0.4; });
 } });
 def('clap_silent', { pen: 'free', dur: (r) => r.range(1.6, 2.0), run(c) {
   const d = c.dur, P = c.P; const k = c.env4(0.05, 0.45, d - 0.45, d - 0.05, ease.reach, ease.io);
@@ -1647,7 +1727,7 @@ class Brain {
 class Inst {
   constructor(perf, name, opts, fromIdle) {
     this.name = name; this.def = CLIPS[name]; this.opts = opts || {}; this.t = 0; this.params = {}; this.fired = new Set();
-    const k = this.def.meta.group === 'director' || this.def.meta.group === 'story' || this.opts.ms || typeof this.opts.duration === 'number' ? 1 : perf.rng.range(0.9, 1.1);
+    const k = this.def.fixedDuration || this.def.meta.group === 'director' || this.def.meta.group === 'story' || this.opts.ms || typeof this.opts.duration === 'number' ? 1 : perf.rng.range(0.9, 1.1);
     this.dur = this.def.dur(perf.rng, this.opts) * k;
     this.fromIdle = fromIdle; this.done = false; this.resolve = null; this.ctx = new Ctx(perf, this);
     // horror glitches (opts.glitch): 'freeze' stops her dead for 2-3 s partway through, 'twice' plays the clip again, identical
@@ -1698,13 +1778,14 @@ export class Performer {
     for (const k in P.expr) P.expr[k] = 0;
     P.lid = 0.08; P.mouth = 0; P.breath = 1; P.noise = 1; P.blink = true; P.still = 0; P.eyesWide = false;
     Object.assign(P.hl, { body: 0.32, head: 0.2, hand: 0.13, finger: 0.07, sh: 0.2, expr: 0.25, pole: 0.3, gazeHead: 0.16 });
-    P.page = -1; P.pageDir = 1; P.mugHeld = 0;
+    P.page = -1; P.pageDir = 1; P.mugHeld = 0; P.cupPath=null;
     const c = Math.cos(nb.rotY), s = Math.sin(nb.rotY);
     const lp = (lx, lz, h) => new V3(nb.x + lx * c + lz * s, nb.top + h, nb.z - lx * s + lz * c);
     handFlat(P.L, lp(0.105, -0.085, 0.02), 'L'); P.L.grip = 'rest'; P.L.hl = 0; P.L.fingers = null;
     if (this.penInHand) { handPen(P.R, this.writer.toWorld({ ...this.writer.cur, h: Math.max(0.008, this.writer.cur.h) })); P.penHeld = 1; }
     else { handFlat(P.R, this.rig.penRest.pos.clone().add(new V3(-0.02, 0.03, -0.03)), 'R'); P.R.grip = 'relaxed'; P.penHeld = 0; }
     P.R.hl = 0; P.R.fingers = null;
+    P.R.grip2=P.L.grip2=null; P.R.gmix=P.L.gmix=0;
     P.gaze.copy(this.penInHand ? this.writer.toWorld(this.writer.cur) : lp(-0.06, -0.08, 0)); P.gaze.y = nb.top;
   }
 
@@ -1740,6 +1821,19 @@ export class Performer {
     const inst = new Inst(this, item.name, item.opts, fromIdle); inst.resolve = item.resolve;
     this.layers[layer] = inst;
     this.env.onClip?.(item.name, true);
+  }
+  cancelClip(name) {
+    const id=ALIASES[name] || name;
+    for (const layer of ['body','head']) {
+      const inst=this.layers[layer];
+      if (!inst || (inst.name!==id && inst.then?.name!==id)) continue;
+      // A suspended cup must land before control returns to the host.
+      if (inst.def.mug && this.P.mugHeld>0) {
+        inst.cancelAfterLanding=true;
+      } else this._stop(layer,false);
+      return true;
+    }
+    return false;
   }
   _stop(layer, completed) {
     const inst = this.layers[layer]; if (!inst) return;
@@ -1958,7 +2052,7 @@ export class Performer {
       const inst = this.layers[layer];
       if (inst && (inst.done || inst.t >= inst.dur)) {
         if (layer === 'body' && !inst.done && inst.glitch?.kind === 'twice' && !inst.glitch.again) { this._again(inst); continue; }
-        const then = inst.then; this._stop(layer, true);
+        const then = inst.then; this._stop(layer, !inst.cancelAfterLanding);
         if (then) this._start(layer, then, inst.fromIdle);
       }
     }

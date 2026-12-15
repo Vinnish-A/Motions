@@ -100,7 +100,7 @@ export function copyPose(d, s) {
   }
   for (const k in s.expr) d.expr[k] = s.expr[k];
   d.lid = s.lid; d.mouth = s.mouth; d.breath = s.breath; d.noise = s.noise; d.blink = s.blink;
-  d.penHeld = s.penHeld; d.mugHeld = s.mugHeld; d.page = s.page; d.pageDir = s.pageDir; d.phoneHeld = s.phoneHeld; d.phoneMix = s.phoneMix;
+  d.penHeld = s.penHeld; d.mugHeld = s.mugHeld; d.cupPath=s.cupPath; d.page = s.page; d.pageDir = s.pageDir; d.phoneHeld = s.phoneHeld; d.phoneMix = s.phoneMix;
   Object.assign(d.hl, s.hl); d.still = s.still;
   return d;
 }
@@ -1708,7 +1708,7 @@ export class Rig {
     let qT = this._handFrameQuat(side, h, new Q());
     // writing / resting on the page: the wrist can't hook. Limit how far the hand bends away from the forearm
     // (twist stays free); the arm then moves so the pen tip / palm still lands where it should.
-    const wmax = (h.grip === 'pen' && h.eff === 'pen')
+    const wmax = h.grip === 'desk_brace' ? 1.30 : (h.grip === 'pen' && h.eff === 'pen')
       ? 0.42
       : (h.eff === 'palm' && (h.grip === 'flat' || h.grip === 'rest'))
         ? 0.54
@@ -2075,6 +2075,19 @@ export class Rig {
       }
       this.nb(pre + THUMB[si]).quaternion.copy(q);
     }
+    if (side==='L' && h.grip2==='heart') {
+      const rotations = [
+        ['ThumbMetacarpal',0.21,0.36,-0.24],
+        ['ThumbProximal',0.18,0.35,0.06],
+        ['ThumbDistal',0.17,0.16,0.02],
+        ['IndexProximal',0,-0.12,-1.14],
+        ['IndexIntermediate',0,0,-0.48],
+        ['IndexDistal',0,0,-0.25],
+      ];
+      for(const [joint,x,y,z] of rotations) {
+        this.nb(pre+joint).quaternion.slerp(T.q.setFromEuler(T.e.set(x,y,z,'YXZ')),m);
+      }
+    }
   }
 
   _afterPose(dt, pose, frozen) {
@@ -2174,6 +2187,12 @@ export class Rig {
       const mpos = hand.localToWorld(this.mugGrip.pos.clone()); const mq = hand.getWorldQuaternion(new Q()).multiply(this.mugGrip.q);
       const e = ease.sine(mw);
       this.mug.position.lerpVectors(this.mugRest.pos, mpos, e); this.mug.quaternion.slerpQuaternions(this.mugRest.q, mq, e);
+    }
+    if (pose.cupPath && mw>0) {
+      const path=pose.cupPath;
+      const delta=this.headWorld(new V3(0,0.009,0.100)).sub(path.lip);
+      this.mug.position.copy(path.base).addScaledVector(delta,path.contact);
+      this.mug.quaternion.copy(path.orientation);
     }
     const onDesk = mw < 0.02;
     if (onDesk !== this.mugOnDesk) { this.mugOnDesk = onDesk; this.emit(onDesk ? 'cupdown' : 'cupup', {}); }

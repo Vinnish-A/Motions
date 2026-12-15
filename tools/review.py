@@ -26,6 +26,7 @@ setup = """async () => {
      if(lab.clips.includes(id)) return lab.play(id,o);
      p.perf.recover();
      p.perf.penInHand=id!=='pen_take';
+     if(id==='phone_hold') p.perf.phonePick();
      return p.perf.play(id,o);
    },
    hasPlan:id=>!!cat.getRequestedActionSpec(id),
@@ -45,11 +46,41 @@ setup = """async () => {
  window.shoot=async(id,estimate)=>{
    const plan=!!WW.action.resolve(id).plan;
    let result,frames=[],tick=0;
+   p.rig._sharedPenHolderProp?.resetUpright();
    const n=eventsSeen.length;
-   WW.action.perform({id,args:id==='type_loop'?{duration:5}:{}}).then(r=>result=r);
+   const side=id==='stand_up'||id==='sit_down';
+   const detail=side||id==='sip'||id==='finger_heart';
+   const trace=[];
+   const phrase=[];
+   const travel=new Set(['put_pen_if_held','take_pen_if_required','clear_seat_space',
+     'stand_up','sit_down','walk_to','turn_to','look_at','release_gaze','pause_activity','resume_activity']);
+   function measure(){
+     const r=p.rig, V=r.mug.position.constructor;
+     const elbow=r.jointMetrics();
+     const left=r.effectorWorld('L','palm'), right=r.effectorWorld('R','palm');
+     if(side){
+       const chair=p.world.getObject('chair_01');
+       trace.push({chair:chair.group.position.z,hip:r.nb('hips').getWorldPosition(new V()).y,
+         left:left.toArray(),right:right.toArray(),yaw:r.s.hy.x,flex:elbow.L.elbowFlexDeg});
+     }else if(id==='sip'){
+       const {h,r:radius}=p.perf.env.cfg.mug;
+       const lip=r.headWorld(new V(0,0.009,0.100));
+       const local=r.mug.worldToLocal(lip);
+       trace.push({gap:Math.hypot(local.y-h,Math.hypot(local.x,local.z)-radius),
+         coaster:r.mug.position.distanceTo(r.mugRest.pos),flex:elbow.L.elbowFlexDeg});
+     }else if(id==='finger_heart') {
+       trace.push({roll:r.s.hr.x,smile:r.morphX.Fcl_MTH_Joy||0});
+     }
+   }
+   WW.action.perform(id).then(r=>result=r);
    const step=async count=>{
      for(let i=0;i<count&&!result;i++){
-       p.update(1/60);tick++;
+       p.update(1/60);tick++;if(detail)measure();
+       if(plan && !estimate) {
+         for(const sk of p.executor.currentRun?.activeSkills||[]) {
+           if (!travel.has(sk.def.id)) { phrase.push(tick); break; }
+         }
+       }
        if(!(p.perf.layers.body||p.perf.layers.head)||plan||i%6===0)await Promise.resolve();
      }
    };
@@ -58,24 +89,50 @@ setup = """async () => {
    if(!plan) {
      while(p.perf.layers.body?.then && tick<180)await step(1);
      const inst=[p.perf.layers.head,p.perf.layers.body].find(x=>x?.name===id);
-     estimate=tick+Math.ceil((inst?.dur||3)*60);
+     estimate=tick+Math.ceil((id==='type_loop'?1.62:inst?.dur||3)*60);
    }
    if(estimate){
      const cam=reviewCamera, canvas=reviewRenderer.domElement;
      const start=tick;
-     const end=estimate;
-     const samples=plan&&estimate>880?[0,.29,.35,.40,.45,.50,.55,.60,.65,1].map(v=>Math.round(estimate*v)):id==='hold_hands_out_wait_and_catch'?[0,.28,.65,1.2,1.96,2.14,2.32,2.94,3.82,4.38].map(v=>tick+Math.round(v*60)):
+     const end=estimate.tick||estimate;
+     const beats=estimate.phrase;
+     const seconds={
+       stand_up:[0,.8,1.36,1.95,2.44,3.12,3.78,4.22,4.63,5.04,5.39,5.85],
+       sit_down:[0,.66,1.30,1.86,2.23,2.69,3.16,3.64,4.14,4.64,5.40,6.12],
+       sip:[0,.58,1.04,1.52,1.96,2.23,2.55,2.91,3.31,3.78,4.12,4.76],
+       finger_heart:[0,.33,.63,.86,1.08,1.39,1.75,2.15,2.48,2.72,2.99,3.35],
+       act1_return_knock_holder_spill:[0,.27,.62,.76,.95,1.08,1.4,1.85,2.24,4.32],
+       hold_hands_out_wait_and_catch:[0,.28,.65,1.2,1.96,2.14,2.32,2.94,3.82,4.38],
+     };
+     const samples=seconds[id]?seconds[id].map(v=>tick+Math.round(v*60)):
+       beats?.length>1 && /^M/.test(id)?[0,...Array.from({length:8},(_,i)=>beats[Math.round((beats.length-1)*(i+0.24)/7.5)]),end]:
        Array.from({length:10},(_,i)=>Math.round(start+(end-start)*i/9));
+     // Never parent the camera to the character. The desk, feet and chair
+     // must be comparable in screen space from the first to the last frame.
+     const wide=plan && /^M/.test(id) && cat.getRequestedActionSpec(id).leaveChair;
+     let eye=[0,1.39,1.43], focus=[0,1.24,.18], fov=34;
+     if (side) {
+       eye=[-1.255,1.12,0.03];focus=[0,.80,-.095];fov=73;
+     } else if (id==='finger_heart') {
+       eye=[0,1.395,1.225];focus=[.058,1.365,.07];fov=29;
+     } else if (id==='sip') {
+       eye=[-.52,1.42,1.44];focus=[-.145,1.24,.18];fov=39;
+     } else if (wide) {
+       eye=[.15,1.24,3.32];focus=[.12,.96,.68];fov=56;
+     } else if (plan && /^M/.test(id)) {
+       eye=[-.16,1.16,1.53];focus=[0,.99,.08];fov=36;
+     } else if (plan) {
+       eye=[.32,1.22,2.27];focus=[0,.98,-.20];fov=49;
+     } else if (id.startsWith('stretch')) {
+       focus[1]=1.37;fov=46;
+     }
+     cam.position.set(...eye);cam.lookAt(...focus);cam.fov=fov;
+     cam.aspect=1.15;cam.updateProjectionMatrix();cat.frameCamera(cam,id);
+     const fixed=cam.clone();
+     reviewRenderer.setSize(detail?552:368,detail?480:320,false);
      for(const t of samples){
        await step(t-tick);
-       const full=plan, root=p.world.legIk.rootPos;
-       const x=full?root.x:0,z=full?root.z:0;
-       const side=['stand_up','sit_down'].includes(id);
-       cam.position.set(x+(id==='sip'?-0.32:side?-1.32:full?.32:0),full?1.22:1.39,z+(side?1.65:full?2.42:1.43));
-       cam.lookAt(x+(id==='sip'?-0.12:0),full?.90:id.startsWith('stretch')?1.37:1.24,z+(full?0:.18));
-       cam.fov=full?49:id==='sip'?39:id.startsWith('stretch')?46:34;
-       cam.aspect=1.15;cam.updateProjectionMatrix();
-       reviewRenderer.setSize(368,320,false);
+       cam.copy(fixed);
        p.render();
        frames.push([tick,canvas.toDataURL().split(',')[1]]);
      }
@@ -84,23 +141,45 @@ setup = """async () => {
    for(let i=0;i<12;i++)await Promise.resolve();
    if(!result?.done||eventsSeen.length!==n+1||!eventsSeen[n].done)
      throw Error(id+JSON.stringify(result)+' at '+tick);
-   return {tick,frames};
+   return {tick,frames,trace,phrase};
  };
 }"""
 
 def render(page, name):
-    estimate = {'stand_up':206,'sit_down':143}.get(name,0)
+    estimate = 1 if name in ('stand_up','sit_down') else 0
     for _ in range(2):
         data = page.evaluate('a=>shoot(...a)', [name,estimate])
         if data['frames']:
             break
-        estimate=data['tick']
-    sheet=Image.new('RGB',(1840,692),'#111722')
+        estimate=data
+    trace=data['trace']
+    if name in ('stand_up','sit_down'):
+        dz=trace[-1]['chair']-trace[0]['chair']
+        assert dz*(-1 if name=='stand_up' else 1)>0.24, dz
+        pressed=[i for i,x in enumerate(trace) if all(
+            abs(x[side][1]-.72)<.013 and abs(x[side][2]-.082)<.014 for side in ('left','right'))]
+        assert pressed and len(pressed)>90
+        if name=='stand_up':
+            assert trace[pressed[-1]]['hip']>.87
+        else:
+            assert max(abs(x['yaw']) for x in trace[:65])>0.85
+            assert trace[pressed[0]]['hip']>.86
+        print('chair travel, both palms on edge (m, s)',round(dz,3),round(len(pressed)/60,2))
+    if name=='sip':
+        count=sum(x['gap']<.005 for x in trace)
+        assert 0<count<60 and trace[-1]['coaster']<.001
+        print('rim near lip (s), coaster offset (m), min left elbow flexion (deg)',
+              round(count/60,3),trace[-1]['coaster'],min(x['flex'] for x in trace))
+    if name=='finger_heart':
+        assert max(abs(x['roll']) for x in trace)>.18
+        assert max(x['smile'] for x in trace)>.2
+    cols,w,h=(4,552,480) if len(data['frames'])==12 else (5,368,320)
+    sheet=Image.new('RGB',(cols*w,len(data['frames'])//cols*(h+26)),'#111722')
     draw=ImageDraw.Draw(sheet)
     for i,(frame,blob) in enumerate(data['frames']):
-        x,y=i%5*368,i//5*346
+        x,y=i%cols*w,i//cols*(h+26)
         sheet.paste(Image.open(io.BytesIO(base64.b64decode(blob))),(x,y))
-        draw.text((x+9,y+325),f'{name}   {frame/60:.2f}s',fill='white')
+        draw.text((x+9,y+h+5),f'{name}   {frame/60:.2f}s',fill='white')
     sheet.save(root/'review'/f'{name}.png')
     print(name,data['tick'],flush=True)
 
@@ -117,10 +196,14 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=root/'site')) a
     page.add_script_tag(path=host/'js/world/action.js')
     page.evaluate(setup)
     (root/'review').mkdir(exist_ok=True)
+    errors=[]
     for name in sys.argv[1:]:
         if name=='--list':
             print(json.dumps(page.evaluate('catalog'),ensure_ascii=False))
         else:
             try: render(page,name)
-            except Exception as e: print('FAIL',name,e,flush=True)
+            except Exception as e:
+                errors.append(name)
+                print('FAIL',name,e,flush=True)
     browser.close()
+    if errors: raise SystemExit(f'Failed: {errors}')

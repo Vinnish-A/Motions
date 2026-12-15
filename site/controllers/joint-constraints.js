@@ -277,7 +277,7 @@ export class JointConstraintController {
       const armCfg = side === 'L' ? cfgL : cfgR;
       const armScale = clamp(armCfg.jointLimitScale ?? scale, 0.35, 1.35);
       const h = P[side];
-      if (world.fixtureId !== 'desk_stream' && world.staticObstacles?.some((o) => o.id === 'desk_01')) {
+      if (h.grip !== 'desk_brace' && !(h.eff==='palm' && h.grip==='rest') && h.eff!=='pen' && world.fixtureId !== 'desk_stream' && world.staticObstacles?.some((o) => o.id === 'desk_01')) {
         const d = world.perf.env.cfg.desk;
         const dRear = d.front - d.depth;
         const curW = this.rig.s?.[side]?.wrist?.x;
@@ -389,8 +389,8 @@ export class JointConstraintController {
   _enforceFullBody3DCapsuleClearance(P, world, cosY, sinY) {
     const rig = this.rig;
     const isSeated = world?.actor?.posture === 'seated';
-    const lockedL = Boolean(rig._contactLockedArm?.L) || Boolean(world.actor?.held?.L);
-    const lockedR = Boolean(rig._contactLockedArm?.R) || Boolean(world.actor?.held?.R && world.actor.held.R !== 'pen_01') || P.penHeld > 0.5;
+    const lockedL = P.L.grip==='desk_brace' || Boolean(rig._contactLockedArm?.L) || Boolean(world.actor?.held?.L);
+    const lockedR = P.R.grip==='desk_brace' || Boolean(rig._contactLockedArm?.R) || Boolean(world.actor?.held?.R && world.actor.held.R !== 'pen_01') || P.penHeld > 0.5;
 
     const pHip = rig.nb('hips')?.getWorldPosition(new V3());
     const pSpine = rig.nb('spine')?.getWorldPosition(new V3());
@@ -733,7 +733,7 @@ export class JointConstraintController {
       const allowFloor = Boolean(cfg.allowFloorWrist || rig._allowFloorWrist);
       const explicitWristSwing = this.armOverrides[side]?.wristMaxSwingDeg ?? this.globalOverride?.wristMaxSwingDeg;
       const pWrNow = hand.getWorldPosition(new V3());
-      const onFloorSupport = allowFloor && !rig._ibCrawlClipMode && pWrNow.y < 0.18;
+      const onFloorSupport = world.perf.P[side].grip==='desk_brace' || allowFloor && !rig._ibCrawlClipMode && pWrNow.y < 0.18;
       const baseWrSwing = rig._ibCrawlClipMode
         ? 45.6
         : (explicitWristSwing != null

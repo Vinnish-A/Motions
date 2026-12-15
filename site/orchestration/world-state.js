@@ -1,3 +1,4 @@
+import { outside } from '../motions/frame-crossing.js';
 // Authoritative World, Actor, Fixture & Base Posture Manager (Spec §3, §6, §9.1).
 // Bridges legacy `desk_stream` and full-body `study_room` fixtures, maintains persistent
 // actor posture/root/prop/support ownership, and blends concurrent body channels cleanly.
@@ -31,6 +32,10 @@ export const FIXTURE_PRESETS = {
     chairPos: [0, 0, -0.22],
     penHeld: true,
     sliderInitial: 0.50,
+  },
+  study_room_outside: {
+    id:'study_room_outside', label:'画框外', mode:'room', windowInitialQ:0.9,
+    chairPos:[0,0,-0.49],penHeld:false,startStanding:true,startPos:[outside[0],outside[2]],
   },
   study_room_window_closed: {
     id: 'study_room_window_closed',
@@ -163,8 +168,8 @@ export class WorldState {
       this.rig._seatedDeskGuard = (this.actor?.posture === 'seated') && !this.rig._overrideStandingPosture;
       const cKeys = this.contacts?.active ? [...this.contacts.active.keys()] : [];
       this.rig._contactLockedArm = {
-        L: cKeys.some((k) => k.startsWith('L:')) || Boolean(this.actor?.supports?.has?.('desk_brace_L')) || Boolean(this.actor?.held?.L && this.actor.held.L !== 'pen_01'),
-        R: cKeys.some((k) => k.startsWith('R:')) || Boolean(this.actor?.supports?.has?.('desk_brace_R')) || Boolean(this.actor?.held?.R && this.actor.held.R !== 'pen_01'),
+        L: pose.L.grip==='desk_brace' || cKeys.some((k) => k.startsWith('L:')) || Boolean(this.actor?.supports?.has?.('desk_brace_L')) || Boolean(this.actor?.held?.L && this.actor.held.L !== 'pen_01'),
+        R: pose.R.grip==='desk_brace' || cKeys.some((k) => k.startsWith('R:')) || Boolean(this.actor?.supports?.has?.('desk_brace_R')) || Boolean(this.actor?.held?.R && this.actor.held.R !== 'pen_01'),
       };
       this.legIk.solveLegs();
       this.joints.enforceAndMeasurePostIK(dt, this);
@@ -367,7 +372,7 @@ export class WorldState {
     addBox(3.6, 0.05, 3.2, 0, -0.025, 0.15, 0x6b5a48);
     const grid = new THREE.GridHelper(3.2, 16, 0x85735f, 0x776654);
     grid.position.set(0, 0.001, 0.15);
-    this.roomGroup.add(grid);
+    if (this.player) this.roomGroup.add(grid);
     this.roomBounds = { minX: -1.30, maxX: 1.65, minZ: -1.38, maxZ: 1.38 };
 
     addBox(3.6, 2.4, 0.05, 0, 1.2, -1.45, 0x9c9690);       // Back wall
@@ -400,7 +405,7 @@ export class WorldState {
       paper.add(pages, spine);
       this.roomGroup.add(paper);
 
-      this.rig.penRest.pos.set(nbCfg.x - 0.035, nbCfg.top + 0.0045, nbCfg.z - 0.065);
+      this.rig.penRest.pos.set(nbCfg.x - 0.090, nbCfg.top + 0.0045, nbCfg.z - 0.125);
       this.rig.mugRest.pos.set(-0.35, deskCfg.top, 0.30);
       this.rig.phone.visible = false;
       if (this.rig.cup2) this.rig.cup2.visible = false;
@@ -785,7 +790,7 @@ export class WorldState {
       const s = Math.sin(nb.rotY);
       const lp = (lx, lz, h) => new V3(nb.x + lx * c + lz * s, nb.top + h, nb.z - lx * s + lz * c);
 
-      handFlat(P.L, lp(0.105, -0.085, 0.02), 'L');
+      handFlat(P.L, this.legIk.enabled ? lp(0.12, -0.143, 0.02) : lp(0.105, -0.085, 0.02), 'L');
       P.L.grip = 'rest';
       P.L.grip2 = null;
       P.L.gmix = 0;

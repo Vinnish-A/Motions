@@ -1,3 +1,5 @@
+import { crossing, crossingPlan } from '../motions/frame-crossing.js';
+export { frameCamera } from '../motions/frame-crossing.js';
 // Complete Extended Requested Player Action Catalog (`site/plans/requested-actions-catalog.js`)
 // Compiles every enumerated motion (M01–M109 + A01–A08 + B01–B12 + C01–C14 + D01–D10) into an end-to-end plan with:
 //   - `watch_monitor_learn` ("先看旁边副屏假装学一会") for complex dances / martial arts / tricks,
@@ -816,6 +818,7 @@ export const ALL_EXTENDED_ACTION_SPECS = [
   ...HORROR_STORYLINE_ACTION_SPECS,
   ...BRANCH_AND_IB_ACTION_SPECS,
   ...WRAITH_ACTION_SPECS,
+  ...crossing.map((id,i)=>({id,code:'E0'+(i+1),skillId:id,zh:['离开画框','回到座位','空椅探头'][i]})),
   ...['stand_up','sit_down','self_stretch'].map((id,i)=>({
     id, code: 'T0'+(i+1), skillId: id, zh: ['起身','坐下','起身伸懒腰再坐回去'][i], transition: true,
   })),
@@ -840,6 +843,7 @@ export function getActionBreakdownSteps(spec) {
 }
 
 export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs = {}, skipLearn = false } = {}) {
+  if (crossing.includes(spec.id)) return crossingPlan(spec);
   if (spec.transition) {
     const steps = spec.id === 'sit_down' ? [] : ['pause_activity','put_pen_if_held','clear_seat_space','stand_up'];
     if (spec.id === 'self_stretch') steps.push('standing_stretch');

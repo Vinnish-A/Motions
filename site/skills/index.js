@@ -1,3 +1,4 @@
+import { registerEdgePeek } from '../motions/frame-crossing.js';
 // Unified Skill Registry Factory (Phase 1 Core + Phase 2/3 Studio & Horror + 5-Channel Parallel Primitives + All 84 Requested Action Skills)
 import { registerAthleticSkills } from './athletic-skills.js';
 import { SkillRegistry } from './base-skill.js';
@@ -18,6 +19,7 @@ import { registerViralDanceSkills } from './viral-dance-skills.js';
 export function createSkillRegistry() {
   const registry = new SkillRegistry();
   registerPostureSkills(registry);
+  registerEdgePeek(registry);
   registerLocomotionSkills(registry);
   registerManipulationSkills(registry);
   registerAthleticSkills(registry);
