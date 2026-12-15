@@ -9,6 +9,7 @@ import { FIXTURE_PRESETS, WorldState } from './orchestration/world-state.js';
 import { buildRoom } from './room.js';
 import { createSkillRegistry } from './skills/index.js';
 import { Performer } from './stage/actions.js';
+import { installIbHoldHooks } from './motions/live-room-suite.js';
 import { Ink } from './stage/ink.js';
 import { loadRig, makeRng } from './stage/rig.js';
 
@@ -351,6 +352,13 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     attachClipPlanes(rig);
 
     perf = new Performer(rig, env, rng);
+    installIbHoldHooks(perf);
+    // the Ib set piece (live-room-suite.js) drives the page through ib_* events; on this stage its blackout
+    // flashes and camera push-in go to the existing Ib render flags
+    perf.on('ib_blackout_state', (s) => {
+      if ('blackoutFlash' in s || 'fullBlackoutCut' in s) rig._ibBlackoutCut = (s.blackoutFlash || s.fullBlackoutCut) ? 1 : 0;
+      if (typeof s.dollyK === 'number') rig._ibCameraDeltaZ = -0.34 * s.dollyK;
+    });
     perf.idle(false);
     ink = new Ink(scene, perf.writer, rig, 43);
     ink.prefill();

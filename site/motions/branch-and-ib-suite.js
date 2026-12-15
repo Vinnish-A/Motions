@@ -87,11 +87,27 @@ export function clearBranchAndIbState(
     rig._ibCrawlClipMode = false;
     rig._ibDynamicMotion = false;
     rig._ibHardBlackout = false;
-    if (rig._penHolderProp?.group) rig._penHolderProp.group.visible = true;
     env?.setHorrorMode?.('normal', { lockCamera: false });
     env?.setBlackout?.(false);
     env?.setLampOmen?.('normal');
   }
+}
+
+// -----------------------------------------------------------------------------
+// Page-side contract of the Ib set piece. A live-room host (Momo) draws the blackout, the dropped desk
+// occluder, the frame overflow, the glass press and the bezel grip on the page from these events; the
+// lab stage maps the blackout/dolly fields onto its own render flags (scene.js). One full state per phase.
+// -----------------------------------------------------------------------------
+const IB_PAGE_OFF = {
+  on: true, blackoutFlash: false, fullBlackoutCut: false, dollyK: 0, mix: 1, occDrop: 1, sillReach: false,
+  pageBlackout: false, glassPressed: false, frameOverflow: false, bezelGripped: false, offscreen: false,
+};
+function ibPagePhase(c, phase, fields = {}, extra = null) {
+  const k = `_ibPage_${phase}`;
+  if (c.inst.params[k]) return;
+  c.inst.params[k] = true;
+  c.perf.emit('ib_blackout_state', { ...IB_PAGE_OFF, ...fields, phase });
+  if (extra) extra();
 }
 
 function applyDeadpanAnomalyEyes(rig, P, w = 1.0, { highlightHide = 0.56, wide = 0.0 } = {}) {
@@ -292,6 +308,9 @@ export const tauntLonelyChuckle = {
     rig.setMorph('Momo_LOWERLID_Tight_R', 0.22 * envW);
 
     c.emit(1.30, 'motionCue', { phase: 'taunt_lonely_chuckle', sfx: 'taunt_cold_chuckle_breath' });
+    c.emit(1.30, 'foley', { sfx: 'taunt_cold_chuckle_breath' });
+    c.emit(1.54, 'foley', { sfx: 'pen_tap' });
+    c.emit(2.10, 'foley', { sfx: 'pen_tap' });
   },
   end(c) {
     c.P.R.fingers = null;
@@ -526,12 +545,15 @@ export const patronizingRetrievePen = {
 
     c.emit(0.86, 'motionCue', { phase: 'patronizing_pinch_retrieve' });
     c.emit(1.36, 'motionCue', { phase: 'patronizing_good_pet_tap' });
+    c.emit(1.36, 'foley', { sfx: 'pat' });
     c.emit(3.15, 'motionCue', { phase: 'pen_inserted', index: 0, patronizing: true });
+    c.emit(3.15, 'foley', { sfx: 'pen_insert_cup' });
   },
   end(c) {
     const prop = c.rig._sharedPenHolderProp;
     if (prop) prop.resetUpright();
     clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
+    c.perf.penInHand = true;
   },
 };
 
@@ -604,6 +626,7 @@ export const qboxCasualBrushOff = {
     P.R.hl = 0.052;
 
     c.emit(1.15, 'motionCue', { phase: 'qbox_casual_brush_off' });
+    c.emit(1.15, 'foley', { sfx: 'cloth_linen_rustle' });
   },
   end(c) {
     clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
@@ -675,6 +698,7 @@ export const qboxBoundaryLeanBite = {
     P.R.hl = 0.045;
 
     c.emit(0.22, 'motionCue', { phase: 'qbox_pen_hard_stop' });
+    c.emit(0.22, 'foley', { sfx: 'paper_taut_snap_kick' });
     c.emit(0.76, 'motionCue', { phase: 'qbox_boundary_lean_bite' });
   },
   end(c) {
@@ -750,6 +774,7 @@ export const vodDmInterceptErase = {
     P.L.hl = (t >= 0.85 && t <= 1.45) ? 0.028 : 0.055;
 
     c.emit(1.05, 'motionCue', { phase: 'vod_dm_erase', sfx: 'dm_tape_snap_erase' });
+    c.emit(1.05, 'foley', { sfx: 'dm_tape_snap_erase' });
   },
   end(c) {
     c.P.L.fingers = null;
@@ -870,11 +895,15 @@ export const tablemateEvasion3Tier = {
     } else if (singleTier === 2) {
       w2 = c.env4(0.0, 0.65, dur - 0.55, dur, quintic, quintic);
       c.emit(0.55, 'motionCue', { phase: 'tablemate_evasion_tier2', tier: 2 });
+      c.emit(0.18, 'foley', { sfx: 'leak_near_mic_breath' });
     } else if (singleTier === 3) {
       w2 = c.env4(0.0, 0.45, dur - 0.45, dur, quintic, quintic);
       w3 = c.env4(0.35, 0.85, dur - 0.45, dur, quintic, quintic);
       tapPress = (t > 1.05 && t < 1.55) ? bell((t - 1.05) / 0.50) : 0;
       c.emit(1.25, 'motionCue', { phase: 'forced_composer_send', tier: 3 });
+      c.emit(0.15, 'foley', { sfx: 'leak_near_mic_breath' });
+      c.emit(1.25, 'foley', { sfx: 'finger_desk_tap' });
+      c.emit(1.25, 'tablemate_forced_send', { tier: 3 });
     } else {
       // Full 3-tier progression (0..1.45s Tier 1 -> 1.45..3.10s Tier 2 -> 3.10..4.80s Tier 3)
       w1 = c.env4(0.0, 0.50, 1.35, 1.85, quintic, quintic);
@@ -1396,7 +1425,6 @@ export const ibBlackoutCrawlDemandPen = {
       },
     }));
 
-    if (rig._penHolderProp?.group) rig._penHolderProp.group.visible = false;
     const wantHM = t < 2.82 ? 'subtle_mismatch' : 'juon_blood_tears';
     if (c.inst.params._hm !== wantHM) {
       c.inst.params._hm = wantHM;
@@ -1431,6 +1459,39 @@ export const ibBlackoutCrawlDemandPen = {
       applyStaticIbTableau(rig, env, P, tabs.T3, { hl: 0.003 });
     }
 
+    // page contract (see ibPagePhase)
+    if (t < 0.09) {
+      ibPagePhase(c, 'blackout_1', { blackoutFlash: true, occDrop: 0 }, () => {
+        c.perf.emit('ib_crawl_mode', { on: true, phase: 'crawl_start' });
+        c.perf.emit('foley', { sfx: 'lamp_tungsten_sizzle' });
+      });
+    } else if (t < 1.04) {
+      const occDrop = ease.io(clamp((t - 0.09) / 0.95, 0, 1));
+      c.perf.emit('ib_occ_drop', { k: occDrop });
+      ibPagePhase(c, 'rising_stand_brace', { occDrop });
+      if (t >= 0.40 && !c.inst.params._chairScraped) {
+        c.inst.params._chairScraped = true;
+        c.perf.emit('chair', { kind: 'stand' });
+        c.perf.emit('foley', { sfx: 'cloth_linen_rustle' });
+      }
+    } else if (t < 1.56) {
+      ibPagePhase(c, 'tableau_1_stand_brace');
+    } else if (t < 1.94) {
+      ibPagePhase(c, 'blackout_2', { blackoutFlash: true, dollyK: 0.38, sillReach: true, frameOverflow: true }, () => {
+        c.perf.emit('foley', { sfx: 'ib_frame_grip_creak', opts: { gain: -2 } });
+        c.perf.emit('foley', { sfx: 'cloth_linen_rustle' });
+      });
+    } else if (t < 2.82) {
+      ibPagePhase(c, 'tableau_2_sill_reach', { dollyK: 0.38, sillReach: true, frameOverflow: true },
+        () => c.perf.emit('ib_frame_overflow', { on: true }));
+    } else if (t < 3.30) {
+      ibPagePhase(c, 'blackout_3', { blackoutFlash: true, dollyK: 0.90, pageBlackout: true, glassPressed: true, frameOverflow: true },
+        () => c.perf.emit('foley', { sfx: 'ib_glass_palm_press' }));
+    } else {
+      ibPagePhase(c, 'crawl_demand', { dollyK: 0.90, pageBlackout: true, glassPressed: true, frameOverflow: true },
+        () => c.perf.emit('ib_glass_press', { on: true, slide: false }));
+    }
+
     c.emit(0.02, 'motionCue', { phase: 'ib_blackout_start', blackoutCut: 1, rimLight: true });
     c.emit(1.06, 'motionCue', { phase: 'ib_desk_brace', tableau: 1 });
     c.emit(1.57, 'motionCue', { phase: 'ib_blackout_cut_2', blackoutCut: 2 });
@@ -1442,8 +1503,22 @@ export const ibBlackoutCrawlDemandPen = {
     c.P.R.fingers = null;
     c.rig._ibBlackoutCut = 0;
     c.rig._ibDynamicMotion = false;
-    const keepDark = Boolean(c.opts?.keepIbDarkness || c.opts?.holdBlackoutOnEnd || c.opts?.chainToD10);
-    clearBranchAndIbState(c.rig, (c.env || c.perf?.env), { keepIbDarkness: keepDark, keepCameraCreep: keepDark });
+    c.perf.emit('ib_blackout_state', { blackoutFlash: false });
+    // opts.holdEnd: she stays in the demand tableau (T3) after the clip until the host releases her
+    // (installIbHoldHooks replays perf._ibHoldPose every frame while perf.ibHold === 'crawl_demand')
+    const hold = Boolean(c.opts?.holdEnd) && c.completed !== false;
+    const keepDark = hold || Boolean(c.opts?.keepIbDarkness || c.opts?.holdBlackoutOnEnd || c.opts?.chainToD10);
+    clearBranchAndIbState(c.rig, (c.env || c.perf?.env), { keepIbDarkness: keepDark, keepCameraCreep: keepDark, stayOffscreen: hold });
+    if (hold) {
+      const tabs = c.inst.params.tabs;
+      const rig = c.rig, env = c.env || c.perf?.env;
+      c.perf.ibHold = 'crawl_demand';
+      c.perf._ibHoldPose = tabs ? (P) => {
+        rig._ibCrawlClipMode = true; rig._allowFloorWrist = true; rig._allowWideSeatedArm = true;
+        applyDeadpanAnomalyEyes(rig, P, 1.0, { highlightHide: 0.85, wide: 0.08 });
+        applyStaticIbTableau(rig, env, P, tabs.T3, { hl: 0.003 });
+      } : null;
+    }
   },
 };
 
@@ -1501,7 +1576,6 @@ export const ibSpotEscapeBraceFrameExit = {
     rig._allowWideSeatedArm = true;
     rig._ibBlackoutProgress = 1.0;
 
-    if (rig._penHolderProp?.group) rig._penHolderProp.group.visible = false;
     const wantD10HM = t < 0.20 ? 'juon_blood_tears' : 'normal';
     if (c.inst.params._hm !== wantD10HM) {
       c.inst.params._hm = wantD10HM;
@@ -1562,6 +1636,28 @@ export const ibSpotEscapeBraceFrameExit = {
       applyStaticIbTableau(rig, env, P, tabs.T5, { hl: 0.0025 });
     }
 
+    // page contract (see ibPagePhase); the bezel anchor is her bracing right palm, projected by the host
+    const ibStay = { dollyK: 0.90, pageBlackout: true, glassPressed: true, frameOverflow: true };
+    const gripAnchor = () => c.inst.params._gripAnchor ||= rig.effectorWorld('R', 'palm', new V3());
+    if (t < 0.20) {
+      ibPagePhase(c, 'escape_spotted', ibStay, () => c.perf.emit('ib_crawl_mode', { on: true, phase: 'escape_spotted' }));
+    } else if (t < 0.74) {
+      ibPagePhase(c, 'blackout_cut_a', { blackoutFlash: true, fullBlackoutCut: true, pageBlackout: true, gripSide: 'right' },
+        () => c.perf.emit('foley', { sfx: 'cloth_linen_rustle' }));
+    } else if (t < 1.50) {
+      ibPagePhase(c, 'looking_back_player', { bezelGripped: true, gripSide: 'right', anchor: gripAnchor().clone() }, () => {
+        c.perf.emit('foley', { sfx: 'ib_frame_grip_creak', opts: { gain: -4 } });
+        c.perf.emit('ib_bezel_grip', { on: true, side: 'right', anchor: gripAnchor().clone() });
+      });
+    } else if (t < 2.58) {
+      ibPagePhase(c, 'walking_out', {}, () => {
+        c.perf.emit('ib_bezel_grip', { on: false, side: 'right' });
+        c.perf.emit('foley', { sfx: 'ib_walkout_pan_steps' });
+      });
+    } else {
+      ibPagePhase(c, 'offscreen_aftermath', { offscreen: true });
+    }
+
     c.emit(0.04, 'motionCue', { phase: 'ib_spot_escape', lookSide: 'screen_right' });
     c.emit(0.22, 'motionCue', { phase: 'ib_blackout_cut_frame', blackoutCut: 1 });
     c.emit(0.76, 'motionCue', { phase: 'ib_brace_frame', frameSide: 'right', sfx: 'ib_frame_grip_creak' });
@@ -1584,6 +1680,15 @@ export const ibSpotEscapeBraceFrameExit = {
       keepIbDarkness: stay,
       stayOffscreen: stay,
     });
+    c.perf.emit('ib_bezel_grip', { on: false });
+    c.perf.emit('ib_blackout_state', { blackoutFlash: false, fullBlackoutCut: false, sillReach: false, pageBlackout: false });
+    c.perf.ibHold = null; c.perf._ibHoldPose = null;
+    // stayOffscreen: she has left the room; the host keeps her out until it releases her
+    if (stay && c.completed !== false) {
+      c.perf.ibHold = 'offscreen';
+      if (c.rig?.vrm?.scene) c.rig.vrm.scene.visible = false;
+      c.perf.emit('ib_walkout_complete', { stayOffscreen: true });
+    }
   },
 };
 

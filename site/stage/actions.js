@@ -281,7 +281,11 @@ class Ctx {
     const t = this.t; if (t <= t0 || t >= t3) return 0; if (t < t1) return eIn((t - t0) / (t1 - t0)); if (t <= t2) return 1; return 1 - eOut((t - t2) / (t3 - t2));
   }
   at(t, fn) { const f = this.inst.fired; const k = 'at' + t; if (this.t >= t && !f.has(k)) { f.add(k); fn(); } }
-  emit(t, evt, payload = {}) { this.at(t, () => this.perf.emit(evt, payload)); }
+  // once per (time, event, payload): several events may share a moment (a cue and its foley)
+  emit(t, evt, payload = {}) {
+    const f = this.inst.fired, k = `em${t}:${evt}:${JSON.stringify(payload)}`;
+    if (this.t >= t && !f.has(k)) { f.add(k); this.perf.emit(evt, payload); }
+  }
   head(x, y, z, out = new V3()) { return this.rig.headWorld(new V3(x, y, z), out); }
   nbPt(lx, lz, h = 0, out = new V3()) { const nb = this.cfg.notebook, c = Math.cos(nb.rotY), s = Math.sin(nb.rotY); return out.set(nb.x + lx * c + lz * s, nb.top + h, nb.z - lx * s + lz * c); }
   saved(key, fn) { const p = this.inst.params; if (!(key in p)) p[key] = fn(); return p[key]; }
@@ -1671,6 +1675,8 @@ export class Performer {
   // ---- API (stage.js wraps these) ----
   play(name, opts = {}) {
     name = ALIASES[name] || name;
+    // hosts may give a length in ms (Momo's director does); clips read seconds from opts.duration
+    if (opts.ms != null && typeof opts.duration !== 'number') opts = { ...opts, duration: opts.ms / 1000 };
     if (PEN_FACE.has(name) && !opts.force && !this.brain.faceGap(name, this.time)) name = 'eyes_up_think';
     const def = CLIPS[name];
     if (!def) return Promise.resolve({ name, done: false, error: 'unknown' });
@@ -1683,7 +1689,7 @@ export class Performer {
       const layer = def.meta.layer === 'head' ? 'head' : 'body';
       const cur = this.layers[layer];
       if (META[name]) this.brain.note(name);
-      if (layer === 'head' || opts.now || !cur || cur.def?.alwaysInterruptible || (cur.fromIdle && (cur.def.meta.interruptible !== false))) {
+      if (layer === 'head' || opts.now || !cur || (cur.def?.alwaysInterruptible && !cur.opts?.hold) || (cur.fromIdle && (cur.def.meta.interruptible !== false))) {
         if (cur) this._stop(layer, false);
         this._start(layer, item);
       } else { this.queue.push(item); this.queue.sort((a, b) => b.prio - a.prio); }

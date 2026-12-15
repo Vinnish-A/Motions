@@ -248,6 +248,8 @@ export class PenHolderProp {
     this.state = 'upright'; // 'upright' | 'tipped_scattered'
     this.heroOffscreen = false;
     this.heroCaughtInHand = false;
+    this.hidden = false; // host-driven (e.g. lights out): stays hidden until setHidden(false), whatever clips run
+    this._offscreenFired = false;
     this.tiltRad = 0;
     this.slideDist = 0;
     this.deskShake = { active: false, elapsed: 0, intensity: 1.0, dz: 0, pitch: 0, peakDz: 0 };
@@ -286,6 +288,19 @@ export class PenHolderProp {
 
     addOutline(this.holder, wall, 0.0011);
     this.root.add(this.holder);
+
+    // soft contact shadow under the cup (follows the holder; hidden with the root)
+    {
+      const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+      const g = cv.getContext('2d'), gr = g.createRadialGradient(32, 32, 3, 32, 32, 30);
+      gr.addColorStop(0, 'rgba(0,0,0,0.48)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.24)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+      this.shadow = new THREE.Mesh(new THREE.PlaneGeometry(HOLDER_R * 3.1, HOLDER_R * 2.8),
+        new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, depthWrite: false }));
+      this.shadow.name = 'pen_holder_shadow';
+      this.shadow.rotation.x = -Math.PI / 2; this.shadow.renderOrder = -1;
+      this.root.add(this.shadow);
+    }
 
     this.pens = SHARED_PEN_SPECS.map((spec) => {
       const mesh = buildPenMesh(spec);
@@ -360,6 +375,45 @@ export class PenHolderProp {
     this.holder.position.set(this.basePos.x + offsetX, deskTop, this.basePos.z + offsetZ);
     this.holder.quaternion.identity();
     this.holder.updateMatrixWorld(true);
+    this._syncShadow();
+  }
+
+  _syncShadow() {
+    if (!this.shadow) return;
+    // a tipped cup lies on its side: the shadow follows its footprint, centred under the body
+    const c = this.fallenBodyGraspWorld(new V3());
+    const k = Math.min(1, Math.abs(this.tiltRad) / (Math.PI / 2));
+    this.shadow.position.set(mix(this.holder.position.x, c.x, k) + 0.006, this.cfg.desk.top + 0.0008, mix(this.holder.position.z, c.z, k) + 0.005);
+  }
+
+  // Host signal: the hero pen has left the desk over the front edge (once per spill, until resetUpright).
+  _announceHeroOffscreen(worldX, worldZ) {
+    if (this._offscreenFired) return;
+    this._offscreenFired = true;
+    this.rig?.emit?.('hero_pen_offscreen', { worldX, worldZ });
+  }
+
+  // Persistent hide (lights out / Ib blackout). Clips that touch the cup do not undo it.
+  setHidden(on) {
+    this.hidden = !!on;
+    this.root.visible = !this.hidden;
+  }
+
+  // Host-side bookkeeping for the hero pen being off the desk (e.g. dragged across the page).
+  // Silent: this is the host saying where the pen is, not the pen falling, so no hero_pen_offscreen.
+  setHeroOffscreen(off) {
+    const hero = this.pens.find((p) => p.isHero);
+    if (!hero) return;
+    if (off) {
+      this.heroOffscreen = true;
+      this._offscreenFired = true;
+      hero.inHolder = false; hero.offscreen = true; hero.mesh.visible = false;
+    } else {
+      this.heroOffscreen = false;
+      hero.offscreen = false;
+      if (this.state === 'upright') this.placePenInSlot(hero.index, 0);
+      else hero.mesh.visible = true;
+    }
   }
 
   slotInsideTransform(index, liftOffset = 0, outPos = new V3(), outQuat = new Q()) {
@@ -418,9 +472,10 @@ export class PenHolderProp {
   }
 
   resetUpright(offsetX = 0, offsetZ = 0) {
-    this.root.visible = true;
+    this.root.visible = !this.hidden;
     this.state = 'upright';
     this.heroOffscreen = false;
+    this._offscreenFired = false;
     this.heroCaughtInHand = false;
     if (this.deskShake) this.deskShake.peakDz = 0;
     this.basePos = { x: HOLDER_POS.x, z: HOLDER_POS.z };
@@ -467,7 +522,7 @@ export class PenHolderProp {
     baseOffsetX = 0,
     baseOffsetZ = 0,
   } = {}) {
-    this.root.visible = true;
+    this.root.visible = !this.hidden;
     this.tiltRad = tiltRad;
     this.slideDist = slideDist;
     const hPos = new V3();
@@ -477,6 +532,7 @@ export class PenHolderProp {
     this.holder.position.copy(hPos);
     this.holder.quaternion.copy(hQuat);
     this.holder.updateMatrixWorld(true);
+    this._syncShadow();
 
     const mouthWorld = new V3(0, HOLDER_H, 0).applyQuaternion(hQuat).add(hPos);
 
@@ -526,6 +582,7 @@ export class PenHolderProp {
           p.offscreen = overU >= 0.85;
           p.mesh.visible = !p.offscreen;
           this.heroOffscreen = p.offscreen;
+          if (p.offscreen) this._announceHeroOffscreen(curX, curZ);
         } else {
           p.offscreen = false;
           p.mesh.visible = true;
@@ -559,6 +616,10 @@ export class PenHolderProp {
     });
     this.state = 'tipped_scattered';
     this.heroOffscreen = Boolean(spillHeroOffscreen && stopAtProgress == null);
+    if (this.heroOffscreen) {
+      const hero = this.pens.find((p) => p.isHero);
+      this._announceHeroOffscreen(hero?.mesh.position.x ?? HOLDER_POS.x, this.cfg.desk.front + 0.025);
+    }
   }
 
   fallenBodyGraspWorld(out = new V3()) {
@@ -655,7 +716,7 @@ export class PenHolderProp {
 export function ensurePenHolderProp(rig, cfg) {
   const activeCfg = cfg || rig.cfg;
   if (rig[SHARED_PROP_KEY]) {
-    rig[SHARED_PROP_KEY].root.visible = true;
+    rig[SHARED_PROP_KEY].root.visible = !rig[SHARED_PROP_KEY].hidden;
     rig[SHARED_PROP_KEY].syncCfg(activeCfg);
     return rig[SHARED_PROP_KEY];
   }

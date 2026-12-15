@@ -298,6 +298,14 @@ export const act1ReturnKnockHolderSpill = {
     P.headFollow = mix(0.68, 0.82, headTrack);
     P.head.x += 0.10 * headTrack;
 
+    // host events (live room: chair scrape, camera/desk jolt, foley); the pen leaving the desk is announced
+    // by the prop itself (rig 'hero_pen_offscreen') the moment it rolls over the edge
+    c.perf.penInHand = false;
+    c.emit(0.05, 'chair', { kind: 'lean_in' });
+    c.emit(0.74, 'desk_bump_jolt', { amp: 1.75 });
+    c.emit(0.74, 'foley', { sfx: 'finger_desk_tap', opts: { gain: 2.5 } });
+    c.emit(1.06, 'foley', { sfx: 'pen_holder_tip' });
+    c.emit(1.12, 'foley', { sfx: 'pen_roll_desk' });
     c.emit(1.07, 'motionCue', { phase: 'holder_hit', cause: 'desk_vibration' });
     c.emit(2.04, 'motionCue', {
       phase: 'hero_pen_offscreen',
@@ -425,9 +433,12 @@ export const holdHandsOutWaitAndCatch = {
     }
 
     const cam = c.look('camera');
-    const cursorTarget = Array.isArray(c.opts?.cursorWorld)
-      ? new V3(...c.opts.cursorWorld)
-      : new V3(0.0, deskTop + 0.22, frontZ + 0.05);
+    // eyes follow the pen the player is carrying back: a host-fed live point (rig.penTrackTarget), else opts.cursorWorld
+    const cursorTarget = rig.penTrackTarget
+      ? rig.penTrackTarget.clone()
+      : Array.isArray(c.opts?.cursorWorld)
+        ? new V3(...c.opts.cursorWorld)
+        : new V3(0.0, deskTop + 0.22, frontZ + 0.05);
     const penTipLook = new V3(-0.04, deskTop + 0.05, frontZ);
 
     if (!caught) {
@@ -1138,6 +1149,10 @@ export const uprightHolderPickOneByOne = {
         if (!firedSet.has(k)) {
           firedSet.add(k);
           c.perf.emit('motionCue', payload);
+          // host foley for the same moments (live room)
+          if (payload.phase === 'pen_inserted') c.perf.emit('foley', { sfx: 'pen_insert_cup' });
+          else if (payload.phase === 'holder_uprighted') c.perf.emit('foley', { sfx: 'cloth_linen_rustle', opts: { gain: -6 } });
+          else if (payload.phase === 'smooth_notebook') c.perf.emit('foley', { sfx: 'cloth_linen_rustle', opts: { gain: -7 } });
         }
       },
     });
@@ -1471,149 +1486,17 @@ export const reconnectColdSnatchInsert = {
 
     c.emit(0.52, 'motionCue', { phase: 'cold_snatch' });
     c.emit(1.98, 'motionCue', { phase: 'pen_inserted', index: 0 });
+    c.emit(1.98, 'foley', { sfx: 'pen_insert_cup' });
   },
   end(c) {
     c.rig._allowCupSupination = false;
     clearCustomMorphs(c.rig, SUITE_MORPHS);
     const prop = c.rig._sharedPenHolderProp;
     if (prop) prop.resetUpright();
+    c.perf.penInHand = true; // the old pen is back in the cup; she goes back to writing with her own
   },
 };
 
-// -----------------------------------------------------------------------------
-// A08: `provoke_fake_drop_pen_refuse`
-// -----------------------------------------------------------------------------
-export const provokeFakeDropPenRefuse = {
-  name: 'provoke_fake_drop_pen_refuse',
-  zh: '不眨眼死盯镜头，从笔筒捏出旧圆珠笔悬在桌沿外侧半松开手指假装要丢掉，随即猛地捏紧收回重重插回笔筒',
-  group: 'director',
-  layer: 'body',
-  hands: 'R',
-  pen: 'none',
-  interruptible: false,
-  dur: () => 4.2,
-  init(c) {
-    clearCustomMorphs(c.rig, SUITE_MORPHS);
-    const prop = ensurePenHolderProp(c.rig, c.cfg);
-    prop.resetUpright();
-  },
-  run(c) {
-    const { P, rig, cfg, t, dur } = c;
-    const deskTop = cfg.desk.top;
-    const edgeZ = Math.min(0.74, cfg.desk.front + 0.01);
-    c.perf.writeActive = false;
-    c.perf.writePause = true;
-    P.penHeld = 0;
-
-    const prop = ensurePenHolderProp(rig, cfg);
-    const hero = prop.pens[0];
-    const spec = hero.spec;
-
-    applyAnomalyEyeLock(rig, P, 1.0, 0.22);
-    P.gaze.copy(c.look('camera'));
-    P.headFollow = 0.85;
-    P.still = 0.70;
-
-    const slotPinch = new V3(HOLDER_POS.x + spec.slotX, deskTop + PEN_L * 0.5 + 0.006 + 0.030, HOLDER_POS.z + spec.slotZ);
-    const rimApex = new V3(HOLDER_POS.x + spec.slotX * 0.5, deskTop + HOLDER_H + 0.052 + (PEN_L * 0.5 + 0.030), HOLDER_POS.z + spec.slotZ * 0.5);
-    const edgePoise = new V3(0.06, deskTop + 0.145, edgeZ);
-    const fromR = c.saved('fromR', () => P.R.pos.clone());
-    const endR = c.nbPt(-0.10, -0.06, 0.022);
-
-    const holderTurn = c.env4(0.10, 0.45, 0.95, 1.35, ease.io, ease.io) + c.env4(2.75, 3.05, 3.65, 4.00, ease.io, ease.io);
-    const edgeReach = c.env4(1.05, 1.45, 2.75, 3.10, ease.io, ease.io);
-    P.hip.set(0.035 * holderTurn, 0.035 * Math.max(holderTurn, edgeReach), -0.012 * Math.max(holderTurn, edgeReach));
-    P.lean.x += 0.32 * edgeReach + 0.25 * holderTurn;
-    P.lean.y += 0.28 * holderTurn;
-    P.shR.y += 0.16 * Math.max(holderTurn, edgeReach);
-
-    if (t < 0.48) {
-      const u = ease.reach(t / 0.48);
-      P.R.pos.lerpVectors(fromR, slotPinch, u);
-      P.R.pos.y += 0.045 * bell(u);
-      P.R.eff = 'volumeGrip';
-      P.R.grip = u > 0.6 ? 'pinch' : 'relaxed';
-      prop.placePenInSlot(0, 0);
-    } else if (t < 0.92) {
-      const u = quintic((t - 0.48) / 0.44);
-      const pos = slotPinch.clone().lerp(rimApex, u);
-      P.R.pos.copy(pos);
-      P.R.eff = 'volumeGrip';
-      P.R.grip = 'pinch';
-      hero.mesh.position.copy(pos).sub(new V3(0, 0.030, 0));
-      hero.mesh.quaternion.identity();
-      hero.inHolder = false;
-    } else if (t < 1.62) {
-      const u = quintic((t - 0.92) / 0.70);
-      const pos = rimApex.clone().lerp(edgePoise, u);
-      P.R.pos.copy(pos);
-      P.R.eff = 'volumeGrip';
-      P.R.grip = 'pinch';
-      hero.mesh.position.copy(pos).sub(new V3(0, 0.030, 0));
-      hero.mesh.quaternion.identity();
-    } else if (t < 2.52) {
-      const u = clamp((t - 1.62) / 0.90, 0, 1);
-      const halfOpen = quintic(u);
-      P.R.pos.copy(edgePoise);
-      P.R.eff = 'volumeGrip';
-      P.R.grip = 'pinch';
-      P.R.grip2 = 'open_palm';
-      P.R.gmix = 0.54 * halfOpen;
-      hero.mesh.position.copy(edgePoise).sub(new V3(0, 0.030 + 0.014 * halfOpen, 0));
-      hero.mesh.quaternion.setFromEuler(new THREE.Euler(0.06 * halfOpen, 0, -0.08 * halfOpen));
-    } else if (t < 2.82) {
-      const u = ease.out((t - 2.52) / 0.30);
-      P.R.pos.copy(edgePoise);
-      P.R.pos.y += 0.008 * bell(u);
-      P.R.eff = 'volumeGrip';
-      P.R.grip = 'pinch';
-      P.R.grip2 = null;
-      P.R.gmix = 0;
-      hero.mesh.position.copy(P.R.pos).sub(new V3(0, 0.030, 0));
-      hero.mesh.quaternion.identity();
-    } else if (t < 3.42) {
-      const u = quintic((t - 2.82) / 0.60);
-      const pos = edgePoise.clone().lerp(rimApex, u);
-      pos.y += 0.026 * bell(u);
-      P.R.pos.copy(pos);
-      P.R.eff = 'volumeGrip';
-      P.R.grip = 'pinch';
-      hero.mesh.position.copy(pos).sub(new V3(0, 0.030, 0));
-      hero.mesh.quaternion.identity();
-    } else if (t < 3.78) {
-      const u = ease.in2((t - 3.42) / 0.36);
-      const pos = rimApex.clone().lerp(slotPinch, u);
-      P.R.pos.copy(pos);
-      P.R.eff = 'volumeGrip';
-      P.R.grip = u > 0.9 ? 'open_palm' : 'pinch';
-      const { pos: exactSlot, quat: exactQ } = prop.slotInsideTransform(0, 0);
-      hero.mesh.position.lerpVectors(rimApex.clone().sub(new V3(0, 0.030, 0)), exactSlot, u);
-      hero.mesh.quaternion.copy(exactQ);
-    } else {
-      prop.placePenInSlot(0, 0);
-      const u = quintic((t - 3.78) / (dur - 3.78));
-      P.R.pos.lerpVectors(rimApex, endR, u);
-      P.R.eff = 'palm';
-      P.R.grip = 'relaxed';
-    }
-
-    P.R.a1 = 'f'; P.R.d1.set(0.32, -0.14, 0.94).normalize();
-    P.R.a2 = 'p'; P.R.d2.set(0.52, -0.74, -0.42).normalize();
-    P.R.pole.set(-0.44, -0.72, -0.53);
-    P.R.hl = 0.024;
-
-    c.emit(1.58, 'motionCue', { phase: 'poised_over_edge' });
-    c.emit(1.90, 'motionCue', { phase: 'fake_drop_half_open' });
-    c.emit(2.54, 'motionCue', { phase: 'snap_catch_refuse' });
-    c.emit(3.75, 'motionCue', { phase: 'pen_inserted', index: 0 });
-  },
-  end(c) {
-    c.rig._allowCupSupination = false;
-    clearCustomMorphs(c.rig, SUITE_MORPHS);
-    const prop = c.rig._sharedPenHolderProp;
-    if (prop) prop.resetUpright();
-  },
-};
 
 // -----------------------------------------------------------------------------
 // Helper: Soft bent-elbow (~96° interior angle) WIDE, FLAT-SPREAD upturned palms (`手掌摊得开一点，不像捧水那么深`)
@@ -2164,7 +2047,6 @@ export const PEN_HOLDER_SUITE_CLIPS = [
   uncaughtPenFadeToBlackout,
   startleKnockHolderScramble,
   reconnectColdSnatchInsert,
-  provokeFakeDropPenRefuse,
   afterTidyNoticeMissingAndReceive,
   afterTidyUnreturnedBlackoutStare,
 ];

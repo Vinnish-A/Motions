@@ -1615,7 +1615,7 @@ def main():
         if not filter_arg or "LEGACY" in filter_arg:
             page, _ = open_fresh_page(page)
             print("\n=== [4C] Auditing All Built-In Legacy CLIPS (101 ACTIONS) at 60 Hz ===")
-            legacy_items = page.evaluate("() => window.__ACT_MOD.ACTIONS.map((a) => a.name).filter((n) => window.motionLab.clips.includes(n))")
+            legacy_items = page.evaluate("() => window.__ACT_MOD.ACTIONS.filter((a) => !a.liveRoom).map((a) => a.name).filter((n) => window.motionLab.clips.includes(n))")
             wide_exempt = {"stretch", "stretch_side", "stretch_far", "window_linger", "volume_reach", "point_monitor"}
             near_face_legacy = {
                 "scratch_head", "rub_eyes", "rub_neck", "hair_fiddle", "tuck_hidden",

@@ -5,6 +5,7 @@ import danmakuReadReply from './danmaku-read-reply.js';
 import horrorCurtainGaze from './horror-curtain-gaze.js';
 import horrorGonjiamClimax from './horror-gonjiam-climax.js';
 import { HORROR_STORYLINE_SUITE_CLIPS } from './horror-storyline-suite.js';
+import { registerLiveRoomCatalogue } from './live-room-suite.js';
 import horrorWraithStalk from './horror-wraith-stalk.js';
 import listenBriefly from './listen-briefly.js';
 import { PEN_HOLDER_SUITE_CLIPS } from './pen-holder-suite.js';
@@ -58,3 +59,6 @@ export const moduleActions = modules.map((mod) => {
   CLIPS[name] = { meta, pen, alwaysInterruptible, dur, init, run: wrappedRun, end };
   return meta;
 });
+
+// storyline catalogue rows + live-room clips (live-room-suite.js) apply once every module clip is in
+registerLiveRoomCatalogue();

@@ -296,7 +296,10 @@ export const neckSnapHandKeepsWriting = {
 // C03: `tap_fingers_desk_2tier` (CRITICAL Act 3 Beat 3!)
 // Puts pen down / pauses writing; left index & middle fingers tap wood desk `y = deskTop`
 // within `[-2mm, +3mm]` accelerating from `1.1 Hz` (Tier 1) to `2.8 Hz` (Tier 2),
-// emitting `motionCue` `{ phase: 'finger_desk_tap', tier: 1|2 }` on EVERY exact contact frame!
+// emitting `motionCue` `{ phase: 'finger_desk_tap', tier: 1|2 }` and `tap_knock_hit { tier, count, hz }`
+// on EVERY exact contact frame, `tap_knock_stop` at the end.
+// Host knobs: `opts.duration` (or `ms`), `opts.tier2At` (s, default 2.35), `perf.tapTier = 2` (tier 2 now),
+// `opts.hold` (queued plays wait instead of preempting: the Act 3 rescue window).
 // `interruptible: true` & `alwaysInterruptible: true` -> ANY hand-occupying action preempts cleanly <= 0.12s!
 // -----------------------------------------------------------------------------
 export const tapFingersDesk2Tier = {
@@ -332,7 +335,11 @@ export const tapFingersDesk2Tier = {
     const dt = clamp(t - (c.inst.params._lastT ?? t), 0, 0.05) || (1 / 60);
     c.inst.params._lastT = t;
 
-    const tier2Blend = quintic(clamp((t - 2.35) / 0.65, 0, 1));
+    // Tier 2 starts at opts.tier2At (s), or the moment the host raises perf.tapTier to 2, whichever is first.
+    const prm = c.inst.params;
+    if (c.perf.tapTier === 2 && prm._tier2Start == null) prm._tier2Start = t;
+    const tier2From = Math.min(prm._tier2Start ?? Infinity, c.opts.tier2At ?? 2.35);
+    const tier2Blend = quintic(clamp((t - tier2From) / 0.65, 0, 1));
     const freqHz = mix(1.1, 2.8, tier2Blend);
     const currentTier = tier2Blend >= 0.5 ? 2 : 1;
 
@@ -377,6 +384,7 @@ export const tapFingersDesk2Tier = {
       const errMm = Number(((tipW.y - deskTop) * 1000).toFixed(2));
       c.inst.params._wasDown = true;
       c.inst.params._tapCount++;
+      c.perf.emit('tap_knock_hit', { tier: currentTier, count: c.inst.params._tapCount, hz: Number(freqHz.toFixed(2)) });
       c.perf.emit('motionCue', {
         phase: 'finger_desk_tap',
         tier: currentTier,
@@ -407,6 +415,8 @@ export const tapFingersDesk2Tier = {
     c.P.L.fingers = null;
     c.P.L.hl = 0.04; // Snappy <= 0.12s handoff to any interrupting hand action!
     clearHorrorSuiteState(c.rig);
+    c.perf.tapTier = 1;
+    c.perf.emit('tap_knock_stop', {});
   },
 };
 
@@ -788,6 +798,7 @@ export const day1031HardFreeze12sStare = {
   },
   end(c) {
     clearHorrorSuiteState(c.rig);
+    c.perf.penInHand = true;
   },
 };
 

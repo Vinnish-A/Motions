@@ -60,7 +60,7 @@ export default {
     const t = c.t;
     const d = c.dur;
     const deskTop = c.cfg.desk.top;
-    const spillHero = Boolean(c.opts?.spillHeroOffscreen || c.opts?.act5Reconnect);
+    const spillHero = Boolean(c.opts?.spillHeroOffscreen || c.opts?.dropHeroOffscreen || c.opts?.act5Reconnect);
 
     c.perf.writeActive = false;
     c.perf.writePause = true;
@@ -241,6 +241,8 @@ export default {
     c.emit(1.80, 'motionCue', { phase: 'knock_over' });
     c.emit(2.24, 'motionCue', { phase: 'holder_hit' });
     c.emit(2.30, 'motionCue', { phase: 'pens_roll' });
+    c.emit(2.24, 'foley', { sfx: 'pen_holder_tip' });
+    c.emit(2.30, 'foley', { sfx: 'pen_roll_desk' });
     if (spillHero) {
       c.emit(3.05, 'motionCue', { phase: 'hero_pen_offscreen', x: Number((prop.basePos.x - 0.15).toFixed(3)) });
     }
@@ -249,7 +251,7 @@ export default {
   end(c) {
     const prop = c.rig._sharedPenHolderProp;
     if (!prop) return;
-    const spillHero = Boolean(c.opts?.spillHeroOffscreen || c.opts?.act5Reconnect);
+    const spillHero = Boolean(c.opts?.spillHeroOffscreen || c.opts?.dropHeroOffscreen || c.opts?.act5Reconnect);
     if (c.t < 1.80 && !c.completed) {
       prop.resetUpright();
     } else {
