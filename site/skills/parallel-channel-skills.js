@@ -1396,18 +1396,19 @@ function registerSingleArmChannel(registry, side) {
                 break;
               }
               case 'fn_best_mates_rainbow': {
-                // Authentic OG Fortnite Best Mates (`PCEfOLHZ8-g`): HIGH OVERHEAD paired rainbow arm swings (`dy = 0.64..0.74m, lx = ±0.34m` above head!)
+                // Best Mates (M97 spec): both arms as a parallel pair at chest-shoulder height, wiping wide left-right
+                // like windscreen wipers (hands chest -> shoulder, `dy = 0.36..0.42m`, `lx` sweep ±0.29m, in front of the chest)
                 const sw = Math.sin(u * Math.PI * 2 * state.cycles);
                 const arch = 1.0 - sw * sw;
                 target = bodyLocalToWorld(
                   world,
                   rig,
-                  0.155 * sgn + 0.295 * sw,
-                  0.775 + 0.085 * arch,
-                  0.115,
+                  0.155 * sgn + 0.29 * sw,
+                  0.36 + 0.06 * arch,
+                  0.255,
                 );
                 opts = {
-                  d1: [0.48 * sw, 0.86, 0.18],
+                  d1: [0.42 * sw, 0.80, 0.42],
                   d2: [0, -0.25, 0.96],
                   preset: 'soft_fist',
                   elbowSpread: 0.48,
@@ -1419,16 +1420,16 @@ function registerSingleArmChannel(registry, side) {
                 break;
               }
               case 'fn_carlton_swing': {
-                // Authentic Fresh / The Carlton (`PCEfOLHZ8-g`): wide ear/temple-height paired swings (`dy -> 0.535m`) with finger-snap `ok_sign` at each peak!
+                // Fresh / The Carlton (M98 spec): loose fists swung together as a pair at shoulder height, side to side
+                // with the weight shift (both hands the same height, `dy = 0.40..0.45m`; a light stagger keeps them apart)
                 const sw = Math.sin(u * Math.PI * 2 * state.cycles);
-                const highSide = clamp(0.5 + 0.5 * sw * sgn, 0, 1);
-                const stagY = side === 'L' ? 0.032 : -0.032;
+                const stagY = side === 'L' ? 0.012 : -0.012;
                 const stagZ = side === 'L' ? 0.034 : -0.034;
                 target = bodyLocalToWorld(
                   world,
                   rig,
                   0.125 * sgn + 0.335 * sw,
-                  mix(0.195, 0.535, highSide) + stagY + 0.045 * Math.abs(sw),
+                  0.40 + stagY + 0.05 * Math.abs(sw),
                   0.265 + stagZ,
                 );
                 opts = {
