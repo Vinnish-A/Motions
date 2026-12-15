@@ -343,7 +343,7 @@ export const holdHandsOutWaitAndCatch = {
   run(c) {
     const { P, rig, cfg, t, dur } = c;
     const deskTop = cfg.desk.top;
-    const frontZ = Math.min(0.49, cfg.desk.front - 0.025);
+    const frontZ = Math.min(0.385, cfg.desk.front - 0.025);
     c.perf.writeActive = false;
     c.perf.writePause = true;
     P.penHeld = 0;
@@ -376,8 +376,8 @@ export const holdHandsOutWaitAndCatch = {
 
     const waitFloat = Math.sin(t * 2.4) * 0.0025 * activeW;
 
-    const cupL = new V3(0.046, deskTop + 0.0615 + waitFloat - cushionDrop, frontZ);
-    const cupR = new V3(-0.046, deskTop + 0.0545 + waitFloat - cushionDrop, frontZ - 0.004);
+    const cupL = new V3(0.046, deskTop + 0.117 + waitFloat - cushionDrop, frontZ);
+    const cupR = new V3(-0.046, deskTop + 0.110 + waitFloat - cushionDrop, frontZ - 0.004);
 
     const startL = c.saved('fromL', () => P.L.pos.clone());
     const startR = c.saved('fromR', () => P.R.pos.clone());
@@ -400,21 +400,25 @@ export const holdHandsOutWaitAndCatch = {
       const h = P[side];
       const sD1 = side === 'L' ? startD1L : startD1R;
       const sD2 = side === 'L' ? startD2L : startD2R;
-      const cupD1 = new V3(-0.12 * sgn, -0.06, 0.99).normalize();
-      const cupD2 = new V3(-0.34 * sgn, 0.78, 0.52).normalize();
+      const cupD1 = new V3(-0.18 * sgn, 0.15, 0.97).normalize();
+      const cupD2 = new V3(-0.25 * sgn, 0.96, -0.20).normalize();
       h.eff = 'palm';
       h.a1 = 'f';
       h.d1.copy(sD1).lerp(cupD1, enterW).normalize();
       h.a2 = 'p';
       h.d2.copy(sD2).lerp(cupD2, enterW).normalize();
+      if (side==='L' && postCatchMove) {
+        h.d1.lerp(sD1,postCatchMove).normalize();
+        h.d2.lerp(sD2,postCatchMove).normalize();
+      }
       h.pole.set(0.38 * sgn, -0.76, -0.52);
       if (!caught) {
-        h.grip = enterW > 0.3 ? 'cup' : 'relaxed';
+        h.grip = enterW > 0.3 ? 'relaxed' : 'rest';
         h.grip2 = null;
         h.gmix = 0;
       } else {
         const curlU = quintic(clamp(cushionT / 0.28, 0, 1));
-        h.grip = 'cup';
+        h.grip = 'relaxed';
         h.grip2 = side === 'R' ? 'penrest' : 'rest';
         h.gmix = side === 'R' ? curlU * 0.82 : curlU * 0.55 * (1 - postCatchMove);
       }
@@ -428,7 +432,8 @@ export const holdHandsOutWaitAndCatch = {
       } else if (t < catchTime) {
         const du = clamp((t - dropStart) / 0.24, 0, 1);
         const skyPt = new V3(0.0, deskTop + 0.24, frontZ + 0.02);
-        const catchCenter = cupL.clone().lerp(cupR, 0.52).add(new V3(0, 0.012, 0));
+        const catchCenter = rig.effectorWorld('L','palm')
+          .lerp(rig.effectorWorld('R','palm'),0.5).add(new V3(0,0.012,0));
         hero.mesh.visible = true;
         hero.mesh.position.lerpVectors(skyPt, catchCenter, du * du);
         hero.mesh.quaternion.copy(prop.flatQuatForYaw(1.42, du * 1.2));
@@ -440,7 +445,7 @@ export const holdHandsOutWaitAndCatch = {
         hero.inHolder = false;
         const cradleCenter = rig.effectorWorld('L','palm')
           .lerp(rig.effectorWorld('R','palm'), 0.5 + 0.5 * postCatchMove);
-        cradleCenter.y += 0.006;
+        cradleCenter.y += 0.012;
         hero.mesh.position.copy(cradleCenter);
         hero.mesh.quaternion.copy(prop.flatQuatForYaw(1.38, 1.2));
         hero.restPose = { x: cradleCenter.x, y: cradleCenter.y, z: cradleCenter.z, yaw: 1.38 };

@@ -14,6 +14,7 @@ export function driveWraith(action,monsterRig,state,dt,nowSec,dist3D) {
       const s1 = Math.sin(qPh);
       if (monsterRig.poseId !== id) {
         monsterRig.poseId = id;
+        monsterRig.poseTime = 0;
         monsterRig.from = monsterRig.from || ch.bones.map(b=>b.quaternion.clone());
         monsterRig.hipFrom = ch.bones[hi].position.clone();
         ch.bones.forEach((b,i)=>monsterRig.from[i].copy(b.quaternion));
@@ -21,12 +22,19 @@ export function driveWraith(action,monsterRig,state,dt,nowSec,dist3D) {
         monsterRig.initialized = true;
       }
 
+      monsterRig.poseTime += dt;
+      const age=monsterRig.poseTime;
+      const ramp=(a,b)=>{
+        const t=Math.max(0,Math.min(1,(age-a)/(b-a)));
+        return t*t*(3-2*t);
+      };
+      const whisper=id==='gonjiam_whisper_spasm'?ramp(0.05,0.48):0;
       const isCloseClutch = id === 'blackout_blink_lunge';
       const isFrozenStare = id === 'dead_stillness' || id === 'gonjiam_whisper_spasm';
 
       // 19 Hz `gonjiam_whisper_spasm`
       const spasmWindow = (Math.sin(nowSec * 6.7) * Math.cos(nowSec * 11.3) > 0.32) ? 1.0 : 0.22;
-      const whisperTwitch = id === 'gonjiam_whisper_spasm' ? 0.42 + 0.56 * Math.abs(Math.sin(nowSec * Math.PI * 19)) * spasmWindow : 0.09;
+      const whisperTwitch = id === 'gonjiam_whisper_spasm' ? 0.12 + whisper*(0.29 + 0.56 * Math.abs(Math.sin(nowSec * Math.PI * 19)) * spasmWindow) : 0.09;
       const wantRattle = (m.screamPoseTimer > 0 || isCloseClutch) ? 0.92 : 0.0;
       monsterRig.screamBlend += (wantRattle - monsterRig.screamBlend) * Math.min(1, dt * 11.0);
       const scr = monsterRig.screamBlend;
@@ -62,9 +70,9 @@ export function driveWraith(action,monsterRig,state,dt,nowSec,dist3D) {
         ch.bones[hi].position.set(ch.restPos[hi].x - 0.012, ch.restPos[hi].y * 0.985, ch.restPos[hi].z);
         ch.setBoneCharEuler('hips', 0.02, 0, -0.035);
         ch.setBoneCharEuler('spine', 0.06, 0, -0.045);
-        ch.setBoneCharEuler('chest', 0.07, 0, -0.04);
-        ch.setBoneCharEuler('neck', 0.14, headTrackYaw * 0.4, 0.08);
-        ch.setBoneCharEuler('head', 0.16 - scr * 0.14 - (id === 'gonjiam_whisper_spasm' ? 0.22 : 0), headTrackYaw, -0.18 + microTremor);
+        ch.setBoneCharEuler('chest', 0.07+0.11*whisper, -0.07*whisper, -0.04-0.055*whisper);
+        ch.setBoneCharEuler('neck', 0.14-0.16*whisper, headTrackYaw * 0.4, 0.08-0.19*whisper);
+        ch.setBoneCharEuler('head', 0.16 - scr * 0.14 - (id === 'gonjiam_whisper_spasm' ? 0.22*ramp(0,0.22) : 0), headTrackYaw, -0.18 + microTremor);
         ch.setBoneCharEuler('upperLegL', -0.03, 0.04, -0.02);
         ch.setBoneCharEuler('lowerLegL', 0.06, 0, 0);
         ch.setBoneCharEuler('upperLegR', 0.05, -0.08, 0.05);
@@ -79,14 +87,17 @@ export function driveWraith(action,monsterRig,state,dt,nowSec,dist3D) {
         const isChase = (m.mode === 'chase');
         const lurchStep = Math.max(0, s1);
         const dragTrail = Math.max(0, -s1);
-        const sinkY = isCloseClutch ? 0.87 : (isChase ? 0.93 : 0.975);
+        // Load through the hips before the shoulder leads, then soften the elbow.
+        const load=ramp(0,0.15)-ramp(0.16,0.43);
+        const reach=ramp(0.14,0.42)-0.24*ramp(0.52,0.95);
+        const sinkY = isCloseClutch ? 0.935-0.085*load-0.04*reach : (isChase ? 0.93 : 0.975);
         const limpDrop = lurchStep * (isChase ? 0.038 : 0.022);
         ch.bones[hi].position.set(
           ch.restPos[hi].x - 0.022 + lurchStep * 0.028,
           ch.restPos[hi].y * sinkY - limpDrop,
           ch.restPos[hi].z
         );
-        const fwdHunch = isCloseClutch ? 0.16+0.16*scr : (isChase ? 0.15 : 0.08);
+        const fwdHunch = isCloseClutch ? 0.16+0.20*reach : (isChase ? 0.15 : 0.08);
         const lateralList = -0.065 - lurchStep * 0.045;
         ch.setBoneCharEuler('hips', fwdHunch * 0.4, s1 * 0.08, lateralList * 0.5);
         ch.setBoneCharEuler('spine', fwdHunch * 0.5, -s1 * 0.06, lateralList * 0.6);
@@ -110,9 +121,9 @@ export function driveWraith(action,monsterRig,state,dt,nowSec,dist3D) {
         ch.setBoneCharEuler('lowerArmL', -0.08, -0.12, 0.04);
 
         if (isCloseClutch) {
-          ch.setBoneCharEuler('shoulderR', 0, -0.12, 0.08);
-          ch.setBoneCharEuler('upperArmR', -0.36 - 1.02*scr + microTremor * 1.5, 0.04, 1.57);
-          ch.setBoneCharEuler('lowerArmR', -0.22, 0.42, -0.12);
+          ch.setBoneCharEuler('shoulderR', 0, -0.20*ramp(0.09,0.3), 0.08);
+          ch.setBoneCharEuler('upperArmR', -0.14 - 1.24*reach + microTremor * 1.5, 0.04, 1.57);
+          ch.setBoneCharEuler('lowerArmR', -0.52+0.30*reach-0.22*load, 0.42, -0.12);
         } else {
           const pendulumR = -Math.sin(qPh - 1.05) * (isChase ? 0.14 : 0.07);
           ch.setBoneCharEuler('shoulderR', 0, 0, 0.04);

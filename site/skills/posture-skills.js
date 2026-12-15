@@ -410,12 +410,14 @@ export function registerPostureSkills(registry) {
           legIk.rootPos.set(anchor.x,0,anchor.z+0.045*(1-k));
           legIk.pelvisHeight=anchor.y;
           for (const [side,sign] of [['L',1],['R',-1]]) {
-            const step=side==='L'?phase(u,0,0.28):phase(u,0.41,0.78);
+            // Slide a few centimetres ahead of the seat. Reaching the final
+            // position before the chair moves forces the knee straight.
+            const step=side==='L'?phase(u,0.17,0.77):phase(u,0.31,0.90);
             const forward=0.31+(nearDesk?-0.22-state.chairZ0:0);
             const fz=mix(0.33,forward,step);
             legIk.unlockFoot(side);
             legIk.feet[side].solePos.set(anchor.x+0.08*sign*Math.cos(state.chair.yaw)+fz*Math.sin(state.chair.yaw),
-              0.018*Math.sin(Math.PI*step),state.chairZ0-0.08*sign*Math.sin(state.chair.yaw)+fz*Math.cos(state.chair.yaw));
+              0,state.chairZ0-0.08*sign*Math.sin(state.chair.yaw)+fz*Math.cos(state.chair.yaw));
           }
           incline(P,legIk,0.31*(1-k),0.34-0.19*k);
           brace(ctx,1);

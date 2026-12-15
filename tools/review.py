@@ -46,10 +46,15 @@ setup = """async () => {
  window.shoot=async(id,estimate)=>{
    const plan=!!WW.action.resolve(id).plan;
    let result,frames=[],tick=0;
+   p.perf.ph=null; // A previous phone preview owns the left arm until explicitly released.
    p.rig._sharedPenHolderProp?.resetUpright();
+   if(id==='hold_hands_out_wait_and_catch'||id==='upright_holder_pick_one_by_one'){
+     const {ensurePenHolderProp}=await import('./fixtures/pen-holder-prop.js');
+     ensurePenHolderProp(p.rig,p.perf.env.cfg).commitTippedScattered({spillHeroOffscreen:true});
+   }
    const n=eventsSeen.length;
    const side=id==='stand_up'||id==='sit_down';
-   const detail=side||id==='sip'||id==='finger_heart';
+   const detail=side||id==='sip'||id==='finger_heart'||id==='act1_return_knock_holder_spill'||id==='hold_hands_out_wait_and_catch';
    const trace=[];
    const phrase=[];
    const travel=new Set(['put_pen_if_held','take_pen_if_required','clear_seat_space',
@@ -60,7 +65,8 @@ setup = """async () => {
      const left=r.effectorWorld('L','palm'), right=r.effectorWorld('R','palm');
      if(side){
        const chair=p.world.getObject('chair_01');
-       trace.push({chair:chair.group.position.z,hip:r.nb('hips').getWorldPosition(new V()).y,
+       const feet=p.world.legIk.observed;
+       trace.push({soles:[feet.L.soleWorld.y,feet.R.soleWorld.y],chair:chair.group.position.z,hip:r.nb('hips').getWorldPosition(new V()).y,
          left:left.toArray(),right:right.toArray(),yaw:r.s.hy.x,flex:elbow.L.elbowFlexDeg});
      }else if(id==='sip'){
        const {h,r:radius}=p.perf.env.cfg.mug;
@@ -101,8 +107,9 @@ setup = """async () => {
        sit_down:[0,.66,1.30,1.86,2.23,2.69,3.16,3.64,4.14,4.64,5.40,6.12],
        sip:[0,.58,1.04,1.52,1.96,2.23,2.55,2.91,3.31,3.78,4.12,4.76],
        finger_heart:[0,.33,.63,.86,1.08,1.39,1.75,2.15,2.48,2.72,2.99,3.35],
-       act1_return_knock_holder_spill:[0,.27,.62,.76,.95,1.08,1.4,1.85,2.24,4.32],
-       hold_hands_out_wait_and_catch:[0,.28,.65,1.2,1.96,2.14,2.32,2.94,3.82,4.38],
+       tablemate_evasion_3tier:[0,.55,1.35,1.85,2.36,3.17,3.55,3.90,4.18,4.78],
+       act1_return_knock_holder_spill:[0,.27,.62,.76,.95,1.08,1.4,1.70,1.96,2.24,2.9,4.32],
+       hold_hands_out_wait_and_catch:[0,.28,.65,1.2,1.96,2.14,2.32,2.94,3.21,3.82,4.14,4.38],
      };
      const samples=seconds[id]?seconds[id].map(v=>tick+Math.round(v*60)):
        beats?.length>1 && /^M/.test(id)?[0,...Array.from({length:8},(_,i)=>beats[Math.round((beats.length-1)*(i+0.24)/7.5)]),end]:
@@ -123,6 +130,12 @@ setup = """async () => {
        eye=[-.16,1.16,1.53];focus=[0,.99,.08];fov=36;
      } else if (plan) {
        eye=[.32,1.22,2.27];focus=[0,.98,-.20];fov=49;
+     } else if (id==='act1_return_knock_holder_spill') {
+       eye=[-.38,1.51,1.60];focus=[.045,1.10,.30];fov=45;
+     } else if (id==='tablemate_evasion_3tier') {
+       eye=[-.48,1.365,1.45];focus=[0,1.15,.22];fov=45;
+     } else if (id==='tap_fingers_desk_2tier'||id==='tablemate_closeup_push_cup2') {
+       eye=[-.50,1.45,1.54];focus=[.09,1.12,.29];fov=42;
      } else if (id.startsWith('stretch')) {
        focus[1]=1.37;fov=46;
      }
@@ -164,6 +177,9 @@ def render(page, name):
         else:
             assert max(abs(x['yaw']) for x in trace[:65])>0.85
             assert trace[pressed[0]]['hip']>.86
+            heights=[y for x in trace[195:266] for y in x['soles']]
+            assert max(map(abs,heights))<.003, (min(heights),max(heights))
+            print('pull-in sole height range (m)',min(heights),max(heights))
         print('chair travel, both palms on edge (m, s)',round(dz,3),round(len(pressed)/60,2))
     if name=='sip':
         count=sum(x['gap']<.005 for x in trace)

@@ -853,8 +853,8 @@ export const softCallOutRegular = {
 // D08: `tablemate_evasion_3tier`
 // Supports `opts.tier` (`1`, `2`, `3`, or full 3-tier progression when omitted):
 //   Tier 1: Soft head-tilt expectant wait
-//   Tier 2: Both forearms/hands cross-rest forward on desk (`z = 0.56`), leaning close into camera
-//   Tier 3: Right index finger reaches forward to `z = 0.70, y = desk.top + 0.03` and taps downward
+//   Tier 2: Both forearms/hands cross-rest forward on desk (`z ≈ 0.30`), leaning close into camera
+//   Tier 3: Right index finger reaches forward to `z ≈ 0.60, y = desk.top` and taps downward
 //           firmly to press the player's `[发送]` button (`{ phase: 'forced_composer_send' }`)!
 // =============================================================================
 export const tablemateEvasion3Tier = {
@@ -884,9 +884,9 @@ export const tablemateEvasion3Tier = {
     const fromRD1 = c.saved('fromRD1', () => P.R.d1.clone());
     const fromRD2 = c.saved('fromRD2', () => P.R.d2.clone());
 
-    const crossL = new V3(0.055, deskTop + 0.030, Math.min(0.415, cfg.desk.front - 0.10));
-    const crossR = new V3(-0.042, deskTop + 0.056, Math.min(0.435, cfg.desk.front - 0.08));
-    const sendHoverR = new V3(-0.025, deskTop + 0.056, Math.min(0.545, cfg.desk.front - 0.03));
+    const crossL = new V3(0.055, deskTop + 0.030, Math.min(0.285, cfg.desk.front - 0.10));
+    const crossR = new V3(-0.042, deskTop + 0.056, Math.min(0.313, cfg.desk.front - 0.08));
+    const sendHoverR = new V3(-0.025, deskTop + 0.056, Math.min(0.475, cfg.desk.front - 0.03));
 
     let w1 = 0, w2 = 0, w3 = 0, tapPress = 0;
     if (singleTier === 1) {
@@ -923,26 +923,29 @@ export const tablemateEvasion3Tier = {
     P.gaze.copy(c.look('camera'));
     P.headFollow = 0.88;
     P.head.z += 0.16 * w1 + 0.06 * w2;
+    const brace = singleTier===1 ? 0 : c.env4(singleTier ? 0 : 1.22,
+      singleTier ? 0.38 : 1.83, dur-0.32,dur,quintic,quintic);
     P.lean.x += 0.08 * w1 + 0.44 * w2 + 0.08 * w3;
     P.hip.z += 0.035 * w2;
     P.lean.z -= 0.045*w3;
     P.gaze.lerp(sendHoverR,0.6*w3*(1-tapPress));
 
     // Left forearm/hand rests forward across desk in Tier 2 & Tier 3
-    P.L.pos.lerpVectors(fromL, crossL, w2);
+    P.L.pos.lerpVectors(fromL, crossL, brace);
     P.L.eff = 'wrist';
     P.L.a1 = 'f';
     P.L.d1.copy(fromLD1).lerp(new V3(-0.78, -0.06, 0.62).normalize(), w2).normalize();
     P.L.a2 = 'p';
     P.L.d2.copy(fromLD2).lerp(new V3(0, -1, 0), w2).normalize();
     P.L.pole.set(0.42, -0.74, -0.52);
-    P.L.grip = w2 > 0.35 ? 'open_palm' : 'rest';
+    P.L.grip = brace > 0.35 ? 'relaxed' : 'rest';
     P.L.hl = 0.06;
 
     // Right hand cross-rests in Tier 2, then extends index forward to tap `[发送]` in Tier 3!
     const rTier2 = fromR.clone().lerp(crossR, w2);
+    rTier2.y += 0.035*Math.sin(Math.PI*w2);
     const sendTarget = sendHoverR.clone();
-    sendTarget.y -= 0.022 * tapPress;
+    sendTarget.y += 0.045*Math.sin(Math.PI*w3) - 0.012*tapPress;
     P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', rTier2.lerp(sendTarget, w3), { minChordRatio: 0.52 }));
     P.R.eff = 'wrist';
     P.R.a1 = 'f';

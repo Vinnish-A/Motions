@@ -745,54 +745,45 @@ export function registerViralDanceSkills(registry) {
         drive(ctx, u) {
           const { world, rig, P, state } = ctx;
           const k = quintic(u);
-          const tL = bodyLocalToWorld(world, rig, 0.085, 0.278, 0.340);
-          const tR = bodyLocalToWorld(world, rig, -0.085, 0.268, 0.255);
+          const tL = bodyLocalToWorld(world, rig, 0.036, 0.288, 0.367);
+          const tR = bodyLocalToWorld(world, rig, -0.036, 0.278, 0.247);
           setSafeHandTarget(world, rig, P, 'L', state.startL.clone().lerp(tL, k), {
             d1: [-0.18, 0.94, 0.28], d2: [0, 0.12, 0.99], preset: 'open_palm', elbowSpread: 0.44, elbowDown: -0.76, deskClearance: 0.08, hl: 0.038,
           });
           setSafeHandTarget(world, rig, P, 'R', state.startR.clone().lerp(tR, k), {
             d1: [0.18, 0.94, 0.28], d2: [0, 0.12, -0.99], preset: 'open_palm', elbowSpread: 0.44, elbowDown: -0.76, deskClearance: 0.08, hl: 0.038,
           });
-          enforceTwoHandSeparation(P, 0.134);
+          enforceTwoHandSeparation(P, 0.12);
           applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.24 });
         },
       },
       {
         id: 'B2_figure8_wrist_bloom',
         label: '中割2：锁骨下方不挡脸双腕错层8字翻花 + 45°高低斜向双扇绽放',
-        nominalDur: 1.72,
-        minDur: 1.68,
+        nominalDur: 2.22,
+        minDur: 2.22,
         drive(ctx, u) {
           const { world, rig, P, state, intensity = 1 } = ctx;
-          const om = u * Math.PI * 8.0; // 4 full flower-hand rotations
-          state.rotCycles = Math.max(state.rotCycles, u * 4.0);
-          const bloomOut = u > 0.64 ? quintic((u - 0.64) / 0.36) : 0;
-          const rX = mix(0.125, 0.055, bloomOut) * intensity;
-          const rY = 0.062 * intensity;
-
-          // Wide, vibrant figure-8 wrist orbits (`handSpan > 0.44m`) below collarbone (100% unobstructed face!) blooming into 45° diagonal twin fans!
-          const swayX = 0.075 * Math.sin(u * Math.PI * 4.0) * (1 - bloomOut);
-          const pL = bodyLocalToWorld(
-            world, rig,
-            mix(0.088, 0.245, bloomOut) + swayX + rX * Math.cos(om),
-            mix(0.285, 0.455, bloomOut) + rY * Math.sin(2 * om),
-            mix(0.355, 0.325, bloomOut) + 0.024 * Math.sin(om),
-          );
-          const pR = bodyLocalToWorld(
-            world, rig,
-            mix(-0.088, -0.265, bloomOut) + swayX - rX * Math.cos(om + Math.PI * 0.5),
-            mix(0.275, 0.255, bloomOut) - rY * Math.sin(2 * om),
-            mix(0.268, 0.315, bloomOut) - 0.024 * Math.sin(om),
-          );
-
-          const nLx = Math.sin(om) * 0.72 * (1 - 0.6 * bloomOut);
-          const nLz = mix(Math.cos(om) * 0.72, 0.92, bloomOut);
-          const nRx = -Math.sin(om + 1.25) * 0.72 * (1 - 0.6 * bloomOut);
-          const nRz = mix(-Math.cos(om + 1.25) * 0.72, 0.92, bloomOut);
-          const preset = bloomOut > 0.55 ? 'splay_wide' : (Math.sin(om * 1.5) > 0 ? 'splay_wide' : 'open_palm');
+          // Keep the wrists paired in depth. The fingers sweep around
+          // the pair, then the elbows open to lead the final fan.
+          const om = 8*Math.PI*(u-0.065*Math.sin(2*Math.PI*u));
+          state.rotCycles = Math.max(state.rotCycles, om/(2*Math.PI));
+          const bloomOut = u > 0.74 ? quintic((u - 0.74) / 0.26) : 0;
+          const wave=Math.sin(u*Math.PI*4)*(1-bloomOut);
+          const swing=0.065*wave*intensity;
+          const x=0.042*Math.cos(om)-0.012;
+          const y=0.036*Math.sin(om);
+          const pL=bodyLocalToWorld(world,rig,swing+mix(x,0.24,bloomOut),
+            mix(0.30+y,0.44,bloomOut),mix(0.37,0.305,bloomOut));
+          const pR=bodyLocalToWorld(world,rig,swing+mix(-x,-0.228,bloomOut),
+            mix(0.29-y,0.242,bloomOut),mix(0.244,0.295,bloomOut));
+          const fan=Math.sin(om)*0.80*(1-bloomOut);
+          const nLx = -fan*0.45, nRx = fan*0.45;
+          const nLz = 0.95, nRz = mix(-0.95,0.95,bloomOut);
+          const preset = 'splay_wide';
 
           setSafeHandTarget(world, rig, P, 'L', pL, {
-            d1: [-0.20 * Math.cos(om) * (1 - bloomOut) + 0.34 * bloomOut, 0.92, 0.22],
+            d1: [fan + 0.34 * bloomOut, 0.92-0.45*fan*fan, 0.22],
             d2: [nLx, 0.14, nLz],
             preset,
             elbowSpread: 0.46,
@@ -801,7 +792,7 @@ export function registerViralDanceSkills(registry) {
             hl: 0.024,
           });
           setSafeHandTarget(world, rig, P, 'R', pR, {
-            d1: [0.20 * Math.cos(om) * (1 - bloomOut) - 0.38 * bloomOut, 0.88, 0.26],
+            d1: [-fan - 0.38 * bloomOut, 0.88-0.45*fan*fan, 0.26],
             d2: [nRx, 0.14, nRz],
             preset,
             elbowSpread: 0.46,
@@ -809,9 +800,9 @@ export function registerViralDanceSkills(registry) {
             deskClearance: 0.09,
             hl: 0.024,
           });
-          enforceTwoHandSeparation(P, 0.134);
+          enforceTwoHandSeparation(P, 0.12);
 
-          const groove = Math.sin(u * Math.PI * 4.0);
+          const groove = 0.55*wave;
           P.lean.x = state.startLean.x - 0.105 * Math.abs(groove) * intensity;
           P.lean.z = state.startLean.z + 0.235 * groove * intensity - 0.10 * bloomOut;
           P.lean.y = 0.195 * groove * intensity;
