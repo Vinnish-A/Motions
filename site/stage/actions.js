@@ -1349,14 +1349,6 @@ def('erase_pen_end', { pen: 'need', dur: (r) => r.range(2.9, 3.6), run(c) {
   P.expr.angry = Math.max(P.expr.angry, 0.05 * rub);
   c.perf.writeActive = false; if (rub > 0.5) c.perf.emitThrottled('scratch', {}, 0.5);
 } });
-def('write_burst', { pen: 'need', dur: (r, o) => (o.ms ? o.ms / 1000 : r.range(6, 10)), run(c) {
-  const plan = c.saved('plan', () => { const a = [], g = rr(c); let t = 0; while (t < c.dur - 0.5) { const w = g.range(0.7, 1.8); a.push([t, t + w, 'w']); t += w; const p = g.range(0.35, 1.1); a.push([t, t + p, 'p']); t += p; } return a; });
-  const seg = plan.find(([a, b]) => c.t >= a && c.t < b) || [0, 1, 'p'];
-  const u = clamp((c.t - seg[0]) / Math.max(0.1, seg[1] - seg[0]), 0, 1);
-  writeRun(c, seg[2] === 'w' ? 1.9 : 1);
-  if (seg[2] === 'w') { c.P.head.x += 0.035 * Math.sin(Math.PI * u); c.P.shR.x += 0.03 * Math.sin(Math.PI * u); c.P.lean.x += 0.04; }
-  else { c.perf.writePause = true; c.P.head.x -= 0.02 * Math.sin(Math.PI * u); c.P.lean.x -= 0.03 * Math.sin(Math.PI * u); }
-} });
 def('pen_twirl', { pen: 'need', dur: (r) => r.range(2.2, 3.4), run(c) {
   c.P.penMotion={angle:TAU*2*c.w(.34,c.dur-.34,ease.io)};
   const d = c.dur, P = c.P, R = P.R; const k = c.env4(0, 0.45, d - 0.5, d, ease.reach, ease.io);
