@@ -283,13 +283,14 @@ export function carouselPose(item, seconds) {
       });
       break;
     }
-    case 'fn_boogie_down':
-      steps(0.094, 0.13);
-      both((side, s) => {
-        const high = smooth(0.5 + s * sway);
-        hand(side, lerp([s * 0.155, 0.937, 0.09], [s * 0.403, 1.605, 0.17], high), 'point', [s * 0.47, 0.93, 0]);
-      });
+    case 'fn_boogie_down': {
+      steps(0.11, 0.14);
+      const pointK = smooth(sin(phase * 0.5) * 0.5 + 0.5);
+      p.headRx = -0.18 * pointK;
+      hand('L', [0.17 + 0.05 * cos(2 * phase), 1.06 + 0.06 * sin(2 * phase), 0.14], 'fist');
+      hand('R', lerp([-0.17 - 0.05 * cos(2 * phase), 1.06 - 0.06 * sin(2 * phase), 0.14], [-0.38, 1.62, 0.15], pointK), pointK > 0.45 ? 'point' : 'fist', [-0.45, 0.92, 0]);
       break;
+    }
     case 'fn_default_dance':
       steps(0.157, 0.155);
       both((side, s) =>
