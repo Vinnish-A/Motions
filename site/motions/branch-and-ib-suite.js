@@ -562,73 +562,6 @@ export const qboxCasualBrushOff = {
 // Hard pen stop -> plants left palm on notebook margin, leans torso forward 0.24 rad,
 // tilts head -10° with `anomaly` unblinking eyes staring straight through the player.
 // =============================================================================
-export const qboxBoundaryLeanBite = {
-  name: 'qbox_boundary_lean_bite',
-  zh: '提问箱结界弹回与反咬：硬问一楼门禁或后期越界时停笔撑桌前倾冷审（纸上没有的写不出来）',
-  group: 'director',
-  layer: 'body',
-  hands: 'both',
-  pen: 'any',
-  interruptible: false,
-  dur: () => 3.5,
-  init(c) {
-    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
-  },
-  run(c) {
-    const { P, rig, cfg, t, dur } = c;
-    const deskTop = cfg.desk.top;
-    c.perf.writeActive = false;
-    c.perf.writePause = true;
-
-    const envW = c.env4(0.14, 0.72, dur - 0.68, dur, quintic, quintic);
-    applyDeadpanAnomalyEyes(rig, P, Math.max(0.35, envW), { highlightHide: 0.60 });
-    P.still = 0.92 * envW;
-    rig.unc.noBreath = envW > 0.5;
-
-    P.lean.x += 0.35 * envW;
-    P.hip.y += 0.028 * envW;
-    P.hip.z += .062*envW; P.hl.body=.068;
-    P.head.z -= 0.175 * envW; // Exact -10.0° cold examining head tilt
-    P.gaze.copy(c.look('camera'));
-    P.headFollow = 0.90;
-
-    // Left palm plants firmly on notebook/desk front-left margin
-    const fromL = c.saved('fromL', () => rig.wristFor('L', P.L));
-    const fromLD1 = c.saved('fromLD1', () => P.L.d1.clone());
-    const fromLD2 = c.saved('fromLD2', () => P.L.d2.clone());
-    const braceL = new V3(0.155, deskTop + 0.032, Math.min(.29,cfg.desk.front-.10));
-
-    P.L.pos.lerpVectors(fromL, braceL, envW);
-    P.L.eff = 'wrist';
-    P.L.a1 = 'f';
-    P.L.d1.copy(fromLD1).lerp(new V3(-0.18, -0.06, 0.98).normalize(), envW).normalize();
-    P.L.a2 = 'p';
-    P.L.d2.copy(fromLD2).lerp(new V3(0, -1, 0), envW).normalize();
-    P.L.pole.set(0.42, -0.74, -0.52);
-    P.L.grip = envW > 0.35 ? 'open_palm' : 'rest';
-    P.L.hl = 0.055;
-
-    // Right hand freezes dead-still holding pen at exact stop point
-    const frozenR = c.saved('frozenR', () => rig.wristFor('R', P.R));
-    const frozenRD1 = c.saved('frozenRD1', () => P.R.d1.clone());
-    const frozenRD2 = c.saved('frozenRD2', () => P.R.d2.clone());
-    P.R.pos.copy(frozenR);
-    P.R.eff = 'wrist';
-    P.R.a1 = 'f';
-    P.R.d1.copy(frozenRD1);
-    P.R.a2 = 'p';
-    P.R.d2.copy(frozenRD2);
-    P.R.pole.set(-0.42, -0.74, -0.52);
-    P.R.hl = 0.045;
-
-    c.emit(0.22, 'motionCue', { phase: 'qbox_pen_hard_stop' });
-    c.emit(0.22, 'foley', { sfx: 'paper_taut_snap_kick' });
-    c.emit(0.76, 'motionCue', { phase: 'qbox_boundary_lean_bite' });
-  },
-  end(c) {
-    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
-  },
-};
 
 // =============================================================================
 // D06: `vod_dm_intercept_erase`
@@ -1762,7 +1695,6 @@ export const BRANCH_AND_IB_SUITE_CLIPS = [
   smirkFreezeIrisLock,
   patronizingRetrievePen,
   qboxCasualBrushOff,
-  qboxBoundaryLeanBite,
   vodDmInterceptErase,
   softCallOutRegular,
   tablemateEvasion3Tier,
