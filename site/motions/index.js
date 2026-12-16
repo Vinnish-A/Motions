@@ -48,6 +48,7 @@ import hankyWraithDrop from './hanky_wraith_drop.js';
 import ibBlackoutCrawlDemandPen from './ib_blackout_crawl_demand_pen.js';
 import ibSpotEscapeBraceFrameExit from './ib_spot_escape_brace_frame_exit.js';
 import leanBackCeiling from './lean_back_ceiling.js';
+import leaveFrame from './leave_frame.js';
 
 const modules = [
   ...slowHorror,
@@ -64,6 +65,7 @@ const modules = [
   act3TapHair,
   act3TapThrowCup,
   adjustCollarFocusSettle,
+  leaveFrame,
   tipPenHolder,
   horrorCurtainGaze,
   horrorGonjiamClimax,
