@@ -32,6 +32,7 @@ import act5TablemateIdle from './act5_tablemate_idle.js';
 import act5TablemateSettle from './act5_tablemate_settle.js';
 import act5TablemateTalk from './act5_tablemate_talk.js';
 import act5TablemateTilt from './act5_tablemate_tilt.js';
+import adjustCollarFocusSettle from './adjust_collar_focus_settle.js';
 
 const modules = [
   ...slowHorror,
@@ -47,6 +48,7 @@ const modules = [
   act1PhonePutdown,
   act3TapHair,
   act3TapThrowCup,
+  adjustCollarFocusSettle,
   tipPenHolder,
   horrorCurtainGaze,
   horrorGonjiamClimax,

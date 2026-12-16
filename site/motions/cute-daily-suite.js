@@ -830,47 +830,6 @@ export const wristRollReliefSigh = {
   },
 };
 
-// -----------------------------------------------------------------------------
-// B12: `adjust_collar_focus_settle`
-// -----------------------------------------------------------------------------
-export const adjustCollarFocusSettle = {
-  name: 'adjust_collar_focus_settle',
-  zh: '左手轻捏领口微调坐姿，深吸一口气收敛心神重新投入演算',
-  group: 'body',
-  layer: 'body',
-  hands: 'L',
-  pen: 'any',
-  dur: () => 2.6,
-  init(c) {
-    clearDailyMorphs(c.rig);
-  },
-  run(c) {
-    const { P, rig, t, dur } = c;
-    const envW = c.env4(0.0, 0.52, dur - 0.58, dur, quintic, quintic);
-    const chestBone = rig.nb('upperChest') || rig.nb('chest');
-    const chestW = chestBone.getWorldPosition(new V3());
-    // >= 11cm clear of chest bone (`minChestDist >= 0.072m` gate!)
-    const collarPt=rig.nb('neck').localToWorld(new V3(.042,-.037,.076));
-    const tug = t > 0.65 && t < 1.75 ? Math.sin((t - 0.65) * Math.PI * 3.0) * 0.008 : 0;
-    collarPt.z+=2.3*Math.max(0,tug);
-
-    const fromL = c.saved('fromL', () => P.L.pos.clone());
-    P.L.pos.lerpVectors(fromL, collarPt, envW);
-    P.L.eff = 'tip';
-    P.L.a1 = 'f'; P.L.d1.set(-0.35, 0.65, -0.67).normalize();
-    P.L.a2 = 'p'; P.L.d2.set(-0.55, -0.68, -0.48).normalize();
-    P.L.pole.set(0.42, -0.74, -0.52);
-    P.L.grip = envW > 0.35 ? 'pinch' : 'relaxed';
-    P.L.hl = 0.045;
-
-    P.lean.x -= 0.03 * envW;
-    rig.setMorph('Fcl_MTH_Close', 0.20 * envW);
-  },
-  end(c) {
-    clearDailyMorphs(c.rig);
-  },
-};
-
 export const CUTE_DAILY_SUITE_CLIPS = [
   welcomePauseTuckWave,
   penSpinFumbleCuteSave,
@@ -883,5 +842,4 @@ export const CUTE_DAILY_SUITE_CLIPS = [
   danmakuGlanceShyNod,
   notebookPageTurnSmooth,
   wristRollReliefSigh,
-  adjustCollarFocusSettle,
 ];
