@@ -50,6 +50,7 @@ import ibSpotEscapeBraceFrameExit from './ib_spot_escape_brace_frame_exit.js';
 import leanBackCeiling from './lean_back_ceiling.js';
 import leaveFrame from './leave_frame.js';
 import leftPalmWait from './left_palm_wait.js';
+import mutoCountBack from './muto_count_back.js';
 
 const modules = [
   ...slowHorror,
@@ -102,6 +103,7 @@ const modules = [
   ibBlackoutCrawlDemandPen,
   ibSpotEscapeBraceFrameExit,
   leanBackCeiling,
+  mutoCountBack,
 ];
 
 export const moduleActions = modules.map((mod) => {
