@@ -80,6 +80,7 @@ import stanceShellRejectionGlitch from './stance_shell_rejection_glitch.js';
 import tablemateEvasion3tier from './tablemate_evasion_3tier.js';
 import tapFingersDesk2Tier from './tap_fingers_desk_2tier.js';
 import tapPen from './tap_pen.js';
+import thumbCapTwice from './thumb_cap_twice.js';
 
 const modules = [
   ...slowHorror,
@@ -100,6 +101,7 @@ const modules = [
   leftPalmWait,
   roosterJoltLockedIris,
   tapFingersDesk2Tier,
+  thumbCapTwice,
   tipPenHolder,
   horrorCurtainGaze,
   horrorGonjiamClimax,
