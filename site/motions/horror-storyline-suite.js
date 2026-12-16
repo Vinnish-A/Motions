@@ -368,51 +368,6 @@ export const twistedPerfunctoryDemo = {
 // -----------------------------------------------------------------------------
 // C05: `stance_contract_stillness`
 // -----------------------------------------------------------------------------
-export const stanceContractStillness = {
-  name: 'stance_contract_stillness',
-  zh: '契约死寂定格：呼吸与微动彻底归零，双手对称静置桌面，零眨眼穿透屏幕凝视',
-  group: 'director',
-  layer: 'body',
-  hands: 'both',
-  pen: 'any',
-  interruptible: false,
-  dur: () => 3.6,
-  init(c) {
-    clearHorrorSuiteState(c.rig);
-  },
-  run(c) {
-    const { P, rig, t, dur } = c;
-    const w = c.env4(0.0, 0.45, dur - 0.45, dur, quintic, quintic);
-    c.perf.writeActive = false;
-    c.perf.writePause = true;
-
-    P.still = 0.98 * w;
-    P.noise = 1 - 0.98 * w;
-    P.blink = w < 0.2;
-    P.fixate = 'lock';
-    rig.unc.noBreath = w > 0.35;
-
-    P.lean.set(0.14, 0, 0);
-    P.gaze.copy(c.look('camera'));
-    P.headFollow = 0.88;
-
-    handFlat(P.L, c.nbPt(0.125, -0.055, 0.018), 'L');
-    if (P.penHeld < 0.5) {
-      handFlat(P.R, c.nbPt(-0.125, -0.055, 0.018), 'R');
-    }
-    P.L.grip = 'open_palm';
-
-    rig.setMorph('Momo_EYELID_Aloof_L', 0.30 * w);
-    rig.setMorph('Momo_EYELID_Aloof_R', 0.30 * w);
-    rig.setMorph('Momo_BRW_CalmFlat', 0.38 * w);
-    rig.setMorph('Fcl_EYE_HighlightHide', 0.55 * w);
-
-    c.emit(0.50, 'motionCue', { phase: 'contract_stillness' });
-  },
-  end(c) {
-    clearHorrorSuiteState(c.rig);
-  },
-};
 
 // -----------------------------------------------------------------------------
 // C06: `stance_alien_curiosity_tilt` (`22°` eerie head tilt)
@@ -790,7 +745,6 @@ export const fourthWallLeanCloseWhisper = {
 export const HORROR_STORYLINE_SUITE_CLIPS = [
   tapFingersDesk2Tier,
   twistedPerfunctoryDemo,
-  stanceContractStillness,
   stanceShellRejectionGlitch,
   tablemateCloseupPushCup2,
   curtainGlanceDoubleTake,
