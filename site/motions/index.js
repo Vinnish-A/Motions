@@ -72,6 +72,7 @@ import seatButtonGaze from './seat_button_gaze.js';
 import settleIn from './settle_in.js';
 import shoulderRoll from './shoulder_roll.js';
 import sitBack from './sit_back.js';
+import sleepySway from './sleepy_sway.js';
 
 const modules = [
   ...slowHorror,
@@ -146,6 +147,7 @@ const modules = [
   settleIn,
   shoulderRoll,
   sitBack,
+  sleepySway,
 ];
 
 export const moduleActions = modules.map((mod) => {
