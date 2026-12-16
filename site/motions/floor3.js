@@ -75,7 +75,7 @@ export function floor3({rooms,dead,trueDoor,player,emit}){
         actor.body.visible=k>.44;
         const p=r.doorPivot.parent.worldToLocal(new T.Vector3(player.x,0,player.z));
         const yaw=T.MathUtils.clamp(Math.atan2(p.x,p.z-.18),-1.32,1.32);
-        actor.head.rotation.y=T.MathUtils.damp(actor.head.rotation.y,yaw,1.55,dt);
+        actor.head.rotation.y=T.MathUtils.damp(actor.head.rotation.y,yaw,2.15,dt);
       }
     },
     dispose(){
