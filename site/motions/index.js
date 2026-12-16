@@ -82,6 +82,7 @@ import tapFingersDesk2Tier from './tap_fingers_desk_2tier.js';
 import tapPen from './tap_pen.js';
 import thumbCapTwice from './thumb_cap_twice.js';
 import twistedPerfunctoryDemo from './twisted_perfunctory_demo.js';
+import uncaughtPenFadeToBlackout from './uncaught_pen_fade_to_blackout.js';
 
 const modules = [
   ...slowHorror,
@@ -104,6 +105,7 @@ const modules = [
   tapFingersDesk2Tier,
   thumbCapTwice,
   twistedPerfunctoryDemo,
+  uncaughtPenFadeToBlackout,
   tipPenHolder,
   horrorCurtainGaze,
   horrorGonjiamClimax,
