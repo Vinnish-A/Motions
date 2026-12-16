@@ -553,46 +553,6 @@ def('write_card', { pen:'need', dur:r=>r.range(5,6),run(c){
 // ----- the second cup (S3 hot cocoa): her left hand brings it up from beside her chair, over her edge of the desk, sets
 // it down on the empty side and pushes it over to where a deskmate would sit. The cup rides on the solved hand.
 function cupOriL(h) { h.a1 = 't'; h.d1.set(0, 1, 0); h.a2 = 'p'; h.d2.set(-0.55, 0, 0.83); h.pole.set(0.42, -0.76, -0.48); }
-def('cup2_give', { pen: 'any', dur: () => 5.4, run(c) {
-  const P = c.P, L = P.L, t = c.t, cup = c.rig.cup2, cf = c.cfg.cup2; if (!cup || !cf) return;
-  const top = c.cfg.desk.top, hh = c.cfg.mug.h * 0.5, up = new V3(0, hh, 0);
-  const from = c.saved('from', () => L.pos.clone());
-  const B = new V3(cf.x, top, cf.z), A = new V3(cf.x - cf.push[0], top, cf.z - cf.push[1]);
-  const under = new V3(cf.x - 0.19, top - 0.15, 0.14), lip = new V3(cf.x - 0.16, top + hh + 0.05, 0.12);
-  const behind = (p) => p.clone().add(new V3(-0.02, 0.028, -0.07)); // the flat hand on her side of the cup, fingers on it
-  let held = false, at = null;
-  if (t < 0.95) { // down past her edge of the desk, beside the chair
-    const k = c.w(0, 0.95, ease.io), mid = lip.clone().lerp(from, 0.35);
-    L.pos.copy(k < 0.5 ? from.clone().lerp(mid, k * 2) : mid.lerp(under, (k - 0.5) * 2)); cupOriL(L); L.eff = 'wrist'; L.grip = 'relaxed';
-  } else if (t < 2.15) { // up with the cup, over the edge, down at A
-    const k = c.w(1.1, 2.15, ease.io); held = t > 1.0;
-    L.pos.copy(k < 0.45 ? under.clone().add(up).lerp(lip.clone().add(up), k / 0.45) : lip.clone().add(up).lerp(A.clone().add(up), (k - 0.45) / 0.55));
-    cupOriL(L); L.eff = 'mugL'; L.grip = t > 1.0 ? 'mug' : 'relaxed';
-  } else if (t < 2.55) { // let go; the hand comes round behind it
-    const k = c.w(2.15, 2.55, ease.io); at = A;
-    if (k < 0.5) { L.pos.lerpVectors(A.clone().add(up), behind(A), k); cupOriL(L); L.eff = 'mugL'; L.grip = 'relaxed'; } else handFlat(L, A.clone().add(up).lerp(behind(A), k), 'L');
-  } else if (t < 3.85) { // pushed over, slowly
-    const k = c.w(2.55, 3.85, ease.io); at = A.clone().lerp(B, k);
-    handFlat(L, behind(at), 'L'); c.emit(2.6, 'cupslide', { ms: 1200 });
-  } else { // the hand back
-    const k = c.w(3.85, 4.8, ease.io); at = B;
-    handFlat(L, behind(B).lerp(from, k), 'L'); if (k > 0.6) L.grip = 'relaxed';
-  }
-  if (held) { // on the hand as solved last frame
-    const hb = c.rig.nb('leftHand'); hb.updateWorldMatrix(true, false);
-    const ctr = hb.localToWorld(c.rig._effLocal('L', 'mugL', new V3()));
-    at = ctr.sub(up); if (at.y < top - 0.3) at.y = top - 0.3;
-  }
-  if (at) { cup.visible = true; cup.position.copy(at); if (!held || at.y < top + 0.002) cup.position.y = Math.max(top, at.y); cup.quaternion.identity(); }
-  if (cup.userData.shadow) cup.userData.shadow.visible = !held || cup.position.y < top + 0.004;
-  if (c.t > 0.95 && c.t < 1.05) c.emit(0.98, 'cuppick', {});
-  c.emit(2.15, 'cupdown2', {});
-  // lean: down and to her left for the reach under, forward for the push; eyes on the hand, then on you
-  const down = c.env4(0.2, 0.9, 1.2, 1.9), fwd = c.env4(2.4, 3.0, 3.6, 4.4);
-  P.lean.z -= 0.14 * down + 0.05 * fwd; P.lean.x += 0.05 * down + 0.08 * fwd; P.lean.y += 0.1 * down + 0.12 * fwd; P.shL.y += 0.05 * (down + fwd);
-  if (t < 3.85) { P.gaze.copy(held ? cup.position.clone().add(up) : (at || under).clone().add(up)); P.headFollow = 0.55; }
-  else { P.gaze.copy(c.env.camPos()); P.headFollow = 0.25; }
-}, end(c) { const cup = c.rig.cup2, cf = c.cfg.cup2; if (cup && cf) { cup.visible = true; cup.position.set(cf.x, c.cfg.desk.top, cf.z); cup.quaternion.identity(); if (cup.userData.shadow) cup.userData.shadow.visible = true; } } });
 
 // she drinks from the second cup (the one she pushed over to your side): her left hand, and once it is up, her eyes on you.
 // stage.play('sip', {cup: 'cup2'}) comes here. The cup rides the hand as solved the frame before, tilting with it.
