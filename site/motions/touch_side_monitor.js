@@ -12,7 +12,7 @@ const REACH_DUR = 0.6;
 const SLIDE_DUR = 0.5;
 const RETURN_DUR = 1.2;
 const TOUCH_AT = TURN_DUR + REACH_DUR; // 1.6 s
-const PAD_RADIUS = 0.0020; // bone centerline to index finger pad skin surface
+const PAD_RADIUS = 0.0095; // index tip centreline to its skin (finger points into the glass)
 
 const DEFAULT_MON_CENTER = new Vector3(0.6, 1.29, -0.12);
 const DEFAULT_HER_HEAD = new Vector3(0.05, 1.42, 0.2);
@@ -130,13 +130,16 @@ export default {
 
     // Target hand orientation at the screen: finger pointing up-and-across the
     // glass, index finger pad ('p') facing straight into `-mon.normal`.
-    const reachDir = mon.vAxis.clone().multiplyScalar(0.80)
-      .addScaledVector(mon.uAxis, 0.44)
-      .addScaledVector(mon.normal, -0.40)
+    // A touch-screen tap: the index points into the glass at ~50 deg (slightly up),
+    // the palm faces down and only partly toward the screen, so the curled fingers
+    // stay below and behind the index instead of hitting the glass first.
+    const reachDir = mon.normal.clone().multiplyScalar(-0.72)
+      .addScaledVector(mon.vAxis, 0.30)
+      .addScaledVector(mon.uAxis, 0.18)
       .normalize();
-    const reachPalm = mon.normal.clone().negate().multiplyScalar(0.91)
-      .addScaledVector(mon.vAxis, -0.36)
-      .addScaledVector(mon.uAxis, -0.20)
+    const reachPalm = mon.vAxis.clone().multiplyScalar(-0.80)
+      .addScaledVector(mon.normal, -0.45)
+      .addScaledVector(mon.uAxis, -0.12)
       .normalize();
 
     if (st.aborting) {
@@ -147,8 +150,8 @@ export default {
 
       P.lean.x += 0.16;
       P.lean.y += 0.64 * turnK; // ~36.7 deg torso + ~25 deg neck = ~62 deg total turn
-      P.lean.z += 0.018 * turnK;
-      P.hip.x += 0.072 * turnK;
+      P.lean.z += 0.06 * turnK;
+      P.hip.x += 0.10 * turnK;
       P.hip.y -= 0.024 * turnK;
       P.hip.z += 0.022 * turnK;
       P.shL.y += 0.14 * turnK;
@@ -224,8 +227,8 @@ export default {
 
     P.lean.x += 0.16;
     P.lean.y += 0.64 * turnK;
-    P.lean.z += 0.018 * turnK;
-    P.hip.x += 0.072 * turnK;
+    P.lean.z += 0.06 * turnK;
+    P.hip.x += 0.10 * turnK;
     P.hip.y -= 0.024 * turnK;
     P.hip.z += 0.022 * turnK;
     P.shL.y += 0.16 * ease.io(clamp((t - 0.80) / 0.72, 0, 1)) * (1 - ease.io(clamp((t - tRel) / 0.68, 0, 1)));
@@ -336,24 +339,31 @@ export default {
 
       const desiredPadCenter = glassTarget.clone().addScaledVector(mon.normal, PAD_RADIUS);
 
-      if (reachK > 0.55) {
-        const idxMid = rig.nb('leftIndexIntermediate').getWorldPosition(new Vector3());
-        const idxDist = rig.nb('leftIndexDistal').getWorldPosition(new Vector3());
-        const solvedPadCenter = idxDist.clone().addScaledVector(idxDist.clone().sub(idxMid), 0.72);
-        const err = desiredPadCenter.clone().sub(solvedPadCenter);
-        st.corr.addScaledVector(err, reachK > 0.92 ? 0.52 : 0.3);
-        st.corr.clampLength(0, 0.11);
-      } else {
-        st.corr.multiplyScalar(0.8);
-      }
-
       const tipPos = t < TURN_DUR
         ? leftRest.clone().lerp(prepPt, prepK)
         : prepPt.clone().lerp(desiredPadCenter, reachK);
       if (t >= TURN_DUR && t < TOUCH_AT) {
         tipPos.y += 0.02 * arc(reachK);
       }
+
+      // Pad correction: compare the solved pad with what was commanded last frame
+      // (not with the final glass target, or the remaining approach winds up into
+      // a push through the screen), smoothed and small.
+      if (reachK > 0.55 && st.lastCmd) {
+        const idxMid = rig.nb('leftIndexIntermediate').getWorldPosition(new Vector3());
+        const idxDist = rig.nb('leftIndexDistal').getWorldPosition(new Vector3());
+        const solvedPadCenter = idxDist.clone().addScaledVector(idxDist.clone().sub(idxMid), 0.72);
+        const err = st.lastCmd.clone().sub(solvedPadCenter);
+        st.corr.lerp(st.corr.clone().add(err), 0.2);
+        st.corr.clampLength(0, 0.03);
+      } else {
+        st.corr.multiplyScalar(0.8);
+      }
+      st.lastCmd = tipPos.clone();
       tipPos.add(st.corr);
+      // never command the pad behind the glass
+      const depth = tipPos.clone().sub(mon.center).dot(mon.normal);
+      if (depth < PAD_RADIUS) tipPos.addScaledVector(mon.normal, PAD_RADIUS - depth);
 
       const orientK = ease.io(clamp((t - 0.78) / 0.70, 0, 1));
       const h = P.L;
@@ -363,7 +373,7 @@ export default {
       h.pos.copy(tipPos);
       h.d1.set(-0.25, -0.05, 1).lerp(reachDir, orientK).normalize();
       h.d2.set(0, -1, 0).lerp(reachPalm, orientK).normalize();
-      h.pole.set(0.46, -0.7, -0.54).lerp(new Vector3(0.62, -0.78, -0.22), orientK);
+      h.pole.set(0.46, -0.7, -0.54).lerp(new Vector3(0.3, -0.93, -0.2), orientK);
       h.grip = 'rest';
       h.grip2 = 'point';
       h.gmix = orientK;
@@ -402,7 +412,7 @@ export default {
       h.pos.y += 0.022 * arc(backK);
       h.d1.set(-0.25, -0.05, 1).lerp(reachDir, 1 - backK).normalize();
       h.d2.set(0, -1, 0).lerp(reachPalm, 1 - backK).normalize();
-      h.pole.set(0.46, -0.7, -0.54).lerp(new Vector3(0.62, -0.78, -0.22), 1 - backK);
+      h.pole.set(0.46, -0.7, -0.54).lerp(new Vector3(0.3, -0.93, -0.2), 1 - backK);
       h.grip = 'rest';
       h.grip2 = backK < 0.98 ? 'point' : null;
       h.gmix = 1 - backK;
