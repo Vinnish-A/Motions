@@ -44,7 +44,7 @@ export function tapDesk(rig,cfg) {
 const beats={
   gesture:['双手抬到胸前，指势未成',1.22],
   book:['指尖搭上书封',1.23], phone:['指尖触到手机',1.23],
-  headphones:['摸到耳罩',1.23], holder:['触到筒壁',1.23], hair:['碰到鬓发',1.23],
+  headphones:['摸到耳罩',1.23], holder:['触到筒壁',1.23],
   stand:['推椅撑桌，刚离座就坐回',2.34], lean:['前倾到半途退回',1.63],
   face:['微抬下巴，表情凝住',.90], voice:['无声张口',.98],
   unknown:['停指冷视',.73], sip:['直接饮水',0],
