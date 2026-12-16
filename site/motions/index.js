@@ -31,6 +31,7 @@ import act5TablemateChin from './act5_tablemate_chin.js';
 import act5TablemateIdle from './act5_tablemate_idle.js';
 import act5TablemateSettle from './act5_tablemate_settle.js';
 import act5TablemateTalk from './act5_tablemate_talk.js';
+import act5TablemateTilt from './act5_tablemate_tilt.js';
 
 const modules = [
   ...slowHorror,
@@ -64,6 +65,7 @@ const modules = [
   act5TablemateIdle,
   act5TablemateSettle,
   act5TablemateTalk,
+  act5TablemateTilt,
 ];
 
 export const moduleActions = modules.map((mod) => {
