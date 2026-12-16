@@ -85,6 +85,7 @@ import twistedPerfunctoryDemo from './twisted_perfunctory_demo.js';
 import uncaughtPenFadeToBlackout from './uncaught_pen_fade_to_blackout.js';
 import visitorStairTurn from './visitor_stair_turn.js';
 import vodDmInterceptErase from './vod_dm_intercept_erase.js';
+import writeBurst from './write_burst.js';
 
 const modules = [
   ...slowHorror,
@@ -172,6 +173,7 @@ const modules = [
   tapPen,
   visitorStairTurn,
   vodDmInterceptErase,
+  writeBurst,
 ];
 
 export const moduleActions = modules.map((mod) => {
