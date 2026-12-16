@@ -462,7 +462,6 @@ function flipPage(c, dir, q = 1) {
   c.emit(T(0.7), 'pagelift', { dir }); c.emit(T(1.22), 'page', { dir }); c.emit(T(1.75), 'pageland', { dir });
 }
 def('page_turn', { pen:'free', dur: () => 2.6, run: (c) => flipPage(c, 1), end(c) { if (c.completed !== false) c.W.newPage(); } });
-def('page_back', { pen:'free', dur: () => 3.4, run(c) { flipPage(c, -1); c.P.lean.x += 0.05 * c.env4(2.0, 2.6, 3.0, 3.4); } });
 // the notebook under the hand cam: quicker turns (the diary goes back page after page), and her pen scratching lines out
 def('page_back_q', { pen:'free', dur: () => 1.55, run(c) { flipPage(c, -1, 1.9); } });
 def('page_turn_q', { pen:'free', dur: () => 1.4, run: (c) => flipPage(c, 1, 1.9), end(c) { if (c.completed !== false) c.W.newPage(); } });
