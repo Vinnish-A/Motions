@@ -781,111 +781,6 @@ export const softCallOutRegular = {
 //   Tier 3: Right index finger reaches forward to `z ≈ 0.60, y = desk.top` and taps downward
 //           firmly to press the player's `[发送]` button (`{ phase: 'forced_composer_send' }`)!
 // =============================================================================
-export const tablemateEvasion3Tier = {
-  name: 'tablemate_evasion_3tier',
-  zh: '同桌装傻三轮步步紧逼：歪头凝视 -> 双手交叠撑桌压近呼吸 -> 伸指替你按下发送键',
-  group: 'story',
-  layer: 'body',
-  hands: 'both',
-  pen: 'free',
-  interruptible: false,
-  dur: (_r, opts) => (opts?.tier ? 2.6 : 4.8),
-  init(c) {
-    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
-  },
-  run(c) {
-    const { P, rig, cfg, t, dur, opts } = c;
-    const deskTop = cfg.desk.top;
-    const singleTier = opts?.tier ? Number(opts.tier) : 0;
-    c.perf.writeActive = false;
-    c.perf.writePause = true;
-    P.penHeld = 0;
-
-    const fromL = c.saved('fromL', () => rig.wristFor('L', P.L));
-    const fromLD1 = c.saved('fromLD1', () => P.L.d1.clone());
-    const fromLD2 = c.saved('fromLD2', () => P.L.d2.clone());
-    const fromR = c.saved('fromR', () => rig.wristFor('R', P.R));
-    const fromRD1 = c.saved('fromRD1', () => P.R.d1.clone());
-    const fromRD2 = c.saved('fromRD2', () => P.R.d2.clone());
-
-    const crossL = new V3(0.055, deskTop + 0.030, Math.min(0.285, cfg.desk.front - 0.10));
-    const crossR = new V3(-0.042, deskTop + 0.056, Math.min(0.313, cfg.desk.front - 0.08));
-    const sendHoverR = new V3(-0.025, deskTop + 0.056, Math.min(0.475, cfg.desk.front - 0.03));
-
-    let w1 = 0, w2 = 0, w3 = 0, tapPress = 0;
-    if (singleTier === 1) {
-      w1 = c.env4(0.0, 0.55, dur - 0.55, dur, quintic, quintic);
-      c.emit(0.45, 'motionCue', { phase: 'tablemate_evasion_tier1', tier: 1 });
-    } else if (singleTier === 2) {
-      w2 = c.env4(0.0, 0.65, dur - 0.55, dur, quintic, quintic);
-      c.emit(0.55, 'motionCue', { phase: 'tablemate_evasion_tier2', tier: 2 });
-      c.emit(0.18, 'foley', { sfx: 'leak_near_mic_breath' });
-    } else if (singleTier === 3) {
-      w2 = c.env4(0.0, 0.45, dur - 0.45, dur, quintic, quintic);
-      w3 = c.env4(0.35, 0.85, dur - 0.45, dur, quintic, quintic);
-      tapPress = (t > 1.05 && t < 1.55) ? bell((t - 1.05) / 0.50) : 0;
-      c.emit(1.25, 'motionCue', { phase: 'forced_composer_send', tier: 3 });
-      c.emit(0.15, 'foley', { sfx: 'leak_near_mic_breath' });
-      c.emit(1.25, 'foley', { sfx: 'finger_desk_tap' });
-      c.emit(1.25, 'tablemate_forced_send', { tier: 3 });
-    } else {
-      // Full 3-tier progression (0..1.45s Tier 1 -> 1.45..3.10s Tier 2 -> 3.10..4.80s Tier 3)
-      w1 = c.env4(0.0, 0.50, 1.35, 1.85, quintic, quintic);
-      w2 = c.env4(1.35, 2.05, dur - 0.45, dur, quintic, quintic);
-      w3 = c.env4(3.05, 3.55, 4.25, dur - 0.25, quintic, quintic);
-      tapPress = (t > 3.68 && t < 4.12) ? bell((t - 3.68) / 0.44) : 0;
-      c.emit(0.45, 'motionCue', { phase: 'tablemate_evasion_tier1', tier: 1 });
-      c.emit(1.95, 'motionCue', { phase: 'tablemate_evasion_tier2', tier: 2 });
-      c.emit(3.85, 'motionCue', { phase: 'forced_composer_send', tier: 3 });
-    }
-
-    const totalW = Math.max(w1, w2, w3);
-    applyDeadpanAnomalyEyes(rig, P, totalW, { highlightHide: 0.48 + 0.16 * w2 });
-    rig.setMorph('Momo_MTH_DetachedSmile_L', (0.24 * w1 + 0.18 * w2) * (1 - 0.5 * w3));
-    rig.setMorph('Momo_MTH_DetachedSmile_R', (0.24 * w1 + 0.18 * w2) * (1 - 0.5 * w3));
-
-    P.gaze.copy(c.look('camera'));
-    P.headFollow = 0.88;
-    P.head.z += 0.16 * w1 + 0.06 * w2;
-    const brace = singleTier===1 ? 0 : c.env4(singleTier ? 0 : 1.22,
-      singleTier ? 0.38 : 1.83, dur-0.32,dur,quintic,quintic);
-    P.lean.x += 0.08 * w1 + 0.44 * w2 + 0.08 * w3;
-    P.hip.z += 0.035 * w2;
-    P.lean.z -= 0.045*w3;
-    P.gaze.lerp(sendHoverR,0.6*w3*(1-tapPress));
-
-    // Left forearm/hand rests forward across desk in Tier 2 & Tier 3
-    P.L.pos.lerpVectors(fromL, crossL, brace);
-    P.L.eff = 'wrist';
-    P.L.a1 = 'f';
-    P.L.d1.copy(fromLD1).lerp(new V3(-0.78, -0.06, 0.62).normalize(), w2).normalize();
-    P.L.a2 = 'p';
-    P.L.d2.copy(fromLD2).lerp(new V3(0, -1, 0), w2).normalize();
-    P.L.pole.set(0.42, -0.74, -0.52);
-    P.L.grip = brace > 0.35 ? 'relaxed' : 'rest';
-    P.L.hl = 0.06;
-
-    // Right hand cross-rests in Tier 2, then extends index forward to tap `[发送]` in Tier 3!
-    const rTier2 = fromR.clone().lerp(crossR, w2);
-    rTier2.y += 0.035*Math.sin(Math.PI*w2);
-    const sendTarget = sendHoverR.clone();
-    sendTarget.y += 0.045*Math.sin(Math.PI*w3) - 0.012*tapPress;
-    P.R.pos.copy(guardCrawlWristTarget(rig, P, cfg, 'R', rTier2.lerp(sendTarget, w3), { minChordRatio: 0.52 }));
-    P.R.eff = 'wrist';
-    P.R.a1 = 'f';
-    const rD1Tier2 = new V3(0.76, -0.08, 0.64).normalize();
-    const rD1Tier3 = new V3(0.04, -0.22 - 0.14 * tapPress, 0.97).normalize();
-    P.R.d1.copy(fromRD1).lerp(rD1Tier2, w2).lerp(rD1Tier3, w3).normalize();
-    P.R.a2 = 'p';
-    P.R.d2.copy(fromRD2).lerp(new V3(0, -1, 0), Math.max(w2, w3)).normalize();
-    P.R.pole.set(-0.42, -0.74, -0.52);
-    P.R.grip = w3 > 0.45 ? 'point' : (w2 > 0.35 ? 'open_palm' : 'relaxed');
-    P.R.hl = w3 > 0.3 ? 0.042 : 0.06;
-  },
-  end(c) {
-    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
-  },
-};
 
 // =============================================================================
 // Shared Wave 6 Natural Biomechanics + 4-Stage Psychological Horror Definitions
@@ -1765,7 +1660,6 @@ export const BRANCH_AND_IB_SUITE_CLIPS = [
   qboxBoundaryLeanBite,
   vodDmInterceptErase,
   softCallOutRegular,
-  tablemateEvasion3Tier,
   ibBlackoutCrawlDemandPen,
   ibCrawlLungeSnatchBlackout,
   ibSpotEscapeBraceFrameExit,
