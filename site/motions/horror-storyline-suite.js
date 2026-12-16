@@ -739,70 +739,6 @@ export const tablemateCloseupPushCup2 = {
 // C09: `day1031_hard_freeze_12s_stare`
 // Instant mid-stroke pen freeze + slow 1.8s head raise + 12s zero-blink deadpan stare!
 // -----------------------------------------------------------------------------
-export const day1031HardFreeze12sStare = {
-  name: 'day1031_hard_freeze_12s_stare',
-  zh: '第1031天终局定格：笔尖骤然死死定在纸面半笔处，头颅极其缓慢地抬起，零眨眼死盯屏幕整整12秒',
-  group: 'director',
-  layer: 'body',
-  hands: 'both',
-  pen: 'need',
-  interruptible: false,
-  dur: (_r, opts) => (typeof opts?.duration === 'number' ? opts.duration : 14.5),
-  init(c) {
-    clearHorrorSuiteState(c.rig);
-  },
-  run(c) {
-    const { P, rig, t } = c;
-    const freezeAt = 0.42;
-
-    if (t < freezeAt) {
-      c.perf.writeActive = true;
-      c.perf.writePause = false;
-      return;
-    }
-
-    // Instant pen & body freeze at `t = 0.42s`!
-    c.perf.writeActive = false;
-    c.perf.writePause = true;
-    rig.setPenMute(true);
-    const frozenPenPt = c.saved('frozenPenPt', () => c.perf.writer.toWorld({ ...c.perf.writer.cur, h: 0.0002 }));
-    handPen(P.R, frozenPenPt);
-    P.R.hl = 0.02;
-
-    handFlat(P.L, c.nbPt(0.105, -0.085, 0.018), 'L');
-    P.L.grip = 'rest';
-    P.L.hl = 0.02;
-
-    P.still = 1.0;
-    P.noise = 0.0;
-    P.blink = false;
-    P.fixate = 'lock';
-    rig.unc.noBreath = true;
-
-    // Glacially slow 1.8s head raise (`0.60 .. 2.40s`) onto camera center, holding 12+ seconds!
-    const raiseU = quintic(clamp((t - 0.60) / 1.80, 0, 1));
-    const cam = c.look('camera');
-    const pagePt = frozenPenPt.clone();
-    P.gaze.lerpVectors(pagePt, cam, clamp((t - 0.52) / 1.25, 0, 1)); // Eyes arrive ahead of slow rising head!
-    P.headFollow = mix(0.68, 0.90, raiseU);
-    P.hl.head = 0.28;
-    P.hl.gazeHead = 0.26;
-
-    rig.setMorph('Momo_EYELID_Aloof_L', 0.34 * raiseU);
-    rig.setMorph('Momo_EYELID_Aloof_R', 0.34 * raiseU);
-    rig.setMorph('Momo_LOWERLID_Tight_L', 0.28 * raiseU);
-    rig.setMorph('Momo_LOWERLID_Tight_R', 0.28 * raiseU);
-    rig.setMorph('Fcl_EYE_HighlightHide', 0.62 * raiseU);
-    rig.setMorph('Momo_BRW_CalmFlat', 0.40 * raiseU);
-
-    c.emit(freezeAt, 'motionCue', { phase: 'pen_hard_freeze' });
-    c.emit(2.40, 'motionCue', { phase: 'stare_12s_lock' });
-  },
-  end(c) {
-    clearHorrorSuiteState(c.rig);
-    c.perf.penInHand = true;
-  },
-};
 
 // -----------------------------------------------------------------------------
 // C10: `curtain_glance_double_take`
@@ -1019,7 +955,6 @@ export const HORROR_STORYLINE_SUITE_CLIPS = [
   stanceAlienCuriosityTilt,
   stanceShellRejectionGlitch,
   tablemateCloseupPushCup2,
-  day1031HardFreeze12sStare,
   curtainGlanceDoubleTake,
   penHoverPhantomTrace,
   asymmetricEyeLagStare,

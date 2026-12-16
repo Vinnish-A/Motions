@@ -37,6 +37,7 @@ import bixianHoldPen from './bixian_hold_pen.js';
 import cup2Give from './cup2_give.js';
 import danceBackToDoor from './dance_back_to_door.js';
 import danceGlance from './dance_glance.js';
+import day1031HardFreeze12sStare from './day1031_hard_freeze_12s_stare.js';
 
 const modules = [
   ...slowHorror,
@@ -76,6 +77,7 @@ const modules = [
   cup2Give,
   danceBackToDoor,
   danceGlance,
+  day1031HardFreeze12sStare,
 ];
 
 export const moduleActions = modules.map((mod) => {
