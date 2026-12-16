@@ -405,15 +405,6 @@ def('underline', { pen: 'need', dur: () => 2.1, run(c) {
   else { const k = c.w(1.25, 2.1, ease.io); p = W.linePoint(s1, line, 0.001 + 0.006 * Math.sin(Math.PI * k)); }
   handPen(c.P.R, p); c.P.R.hl = 0.025; c.P.gaze.copy(p);
 } });
-def('tap_pen', { pen: 'need', dur: (r) => r.range(2, 3.6), run(c) {
-  const W = c.W; const base = W.toWorld({ s: W.cur.s, t: W.cur.t + 0.01, h: 0 });
-  const taps = c.saved('taps', () => { const a = []; let t = c.perf.rng.range(0.35, 0.6); while (t < c.dur - 0.4) { a.push(t); t += c.perf.rng.range(0.16, 0.5); } return a; });
-  let h = 0.031;
-  for (const tt of taps) { const d = c.t - tt; if (d > -0.07 && d < 0.09) h = Math.min(h, d < 0 ? 0.031 * (-d / 0.07) : d < 0.03 ? -0.0008 : 0.012 * ((d - 0.03) / 0.06)); }
-  base.y += h; handPen(c.P.R, base); c.P.R.hl = 0.012;
-  const look = c.ch('mon', 0.5) ? c.env.points.monitor : c.nbPt(-0.05, 0.02);
-  c.P.gaze.lerp(look, c.env4(0.2, 0.6, c.dur - 0.5, c.dur)); c.P.headFollow = 0.55;
-} });
 def('click_pen', { pen: 'need', dur: () => 1.1, run(c) {
   const k = c.env4(0, 0.3, 0.8, 1.1, ease.reach, ease.io);
   const from = c.saved('from', () => c.P.R.pos.clone());
