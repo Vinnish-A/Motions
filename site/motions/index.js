@@ -70,6 +70,7 @@ import reconnectColdSnatchInsert from './reconnect_cold_snatch_insert.js';
 import roosterJoltLockedIris from './rooster_jolt_locked_iris.js';
 import seatButtonGaze from './seat_button_gaze.js';
 import settleIn from './settle_in.js';
+import shoulderRoll from './shoulder_roll.js';
 
 const modules = [
   ...slowHorror,
@@ -142,6 +143,7 @@ const modules = [
   reconnectColdSnatchInsert,
   seatButtonGaze,
   settleIn,
+  shoulderRoll,
 ];
 
 export const moduleActions = modules.map((mod) => {

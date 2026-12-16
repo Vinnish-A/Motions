@@ -780,16 +780,6 @@ def('yawn_cover', { dur: (r) => r.range(3.2, 4), run(c) {
   P.mouth = 0.6 * y; P.lid = 0.7 * y; P.head.x -= 0.18 * y; P.shL.x += 0.06 * y; P.shR.x += 0.06 * y; P.breath = 1.8; P.headFollow = 0.4;
   c.at(d - 0.5, () => c.rig.blinkNow(true));
 } });
-def('shoulder_roll', { dur: (r) => r.range(2.6, 3.4), run(c) {
-  const P = c.P, d = c.dur; const env = c.env4(0.1, 0.4, d - 0.5, d - 0.1);
-  const ph = c.t/d*TAU*2;
-  P.hl.sh=.042;P.hl.body=.061;
-  P.hip.y+=.022*env*Math.sin(ph);
-  P.lean.x+=.095*env*Math.cos(ph);
-  P.shL.x += env * (0.06 + 0.06 * Math.sin(ph)); P.shR.x += env * (0.06 + 0.06 * Math.sin(ph + 0.3));
-  P.shL.y += env * 0.21 * Math.cos(ph); P.shR.y += env * 0.21 * Math.cos(ph + 0.3);
-  P.head.x -= 0.05 * env; P.lid = 0.25 * env;
-} });
 def('sit_back', { dur: (r) => r.range(4.5, 7), run(c) {
   const d = c.dur, P = c.P; const k = c.env4(0.2, 1.1, d - 1.2, d - 0.2, ease.io, ease.io);
   P.lean.x-=.34*k; P.hip.z-=.088*k; P.hip.y -= 0.01 * k;
