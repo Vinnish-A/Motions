@@ -417,43 +417,6 @@ export const stanceContractStillness = {
 // -----------------------------------------------------------------------------
 // C06: `stance_alien_curiosity_tilt` (`22°` eerie head tilt)
 // -----------------------------------------------------------------------------
-export const stanceAlienCuriosityTilt = {
-  name: 'stance_alien_curiosity_tilt',
-  zh: '非人好奇歪头：头颈缓慢匀速偏斜22°不眨眼审视屏幕外的你，如同观察玻璃罐中的标本',
-  group: 'director',
-  layer: 'head',
-  interruptible: false,
-  dur: () => 3.4,
-  init(c) {
-    clearHorrorSuiteState(c.rig);
-  },
-  run(c) {
-    const { P, rig, t, dur } = c;
-    const w = c.env4(0.0, 0.85, dur - 0.70, dur, quintic, quintic);
-    const tilt22Rad = (22 * Math.PI) / 180; // Exact 22.0° = 0.3840 rad!
-
-    P.blink = false;
-    P.fixate = 'lock';
-    P.still = 0.82 * w;
-    P.gaze.copy(c.look('camera'));
-    P.headFollow = 0.86;
-    P.head.z = 0.52 * w;
-    P.lean.z += 0.09 * w;
-    P.head.x = -0.05 * w;
-
-    rig.setMorph('Momo_EYE_Wide_L', 0.20 * w);
-    rig.setMorph('Momo_EYE_Wide_R', 0.20 * w);
-    rig.setMorph('Momo_LOWERLID_Tight_L', 0.24 * w);
-    rig.setMorph('Momo_LOWERLID_Tight_R', 0.24 * w);
-    rig.setMorph('Momo_MTH_DetachedSmile_L', 0.16 * w);
-    rig.setMorph('Momo_MTH_DetachedSmile_R', 0.16 * w);
-
-    c.emit(0.88, 'motionCue', { phase: 'alien_tilt_22deg', tiltDeg: 22 });
-  },
-  end(c) {
-    clearHorrorSuiteState(c.rig);
-  },
-};
 
 // -----------------------------------------------------------------------------
 // C07: `stance_shell_rejection_glitch`
@@ -828,7 +791,6 @@ export const HORROR_STORYLINE_SUITE_CLIPS = [
   tapFingersDesk2Tier,
   twistedPerfunctoryDemo,
   stanceContractStillness,
-  stanceAlienCuriosityTilt,
   stanceShellRejectionGlitch,
   tablemateCloseupPushCup2,
   curtainGlanceDoubleTake,

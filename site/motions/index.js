@@ -74,6 +74,7 @@ import shoulderRoll from './shoulder_roll.js';
 import sitBack from './sit_back.js';
 import sleepySway from './sleepy_sway.js';
 import smirkFreezeIrisLock from './smirk_freeze_iris_lock.js';
+import stanceAlienCuriosityTilt from './stance_alien_curiosity_tilt.js';
 
 const modules = [
   ...slowHorror,
@@ -150,6 +151,7 @@ const modules = [
   sitBack,
   sleepySway,
   smirkFreezeIrisLock,
+  stanceAlienCuriosityTilt,
 ];
 
 export const moduleActions = modules.map((mod) => {
