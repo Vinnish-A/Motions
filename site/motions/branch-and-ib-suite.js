@@ -635,76 +635,6 @@ export const qboxBoundaryLeanBite = {
 // Sharp stop from writing -> neck snaps toward camera (`headFollow = 0.92`, `anomaly` iris lock) ->
 // left index/middle fingers press desk front edge and swipe sharply 14cm horizontally erasing DM!
 // =============================================================================
-export const vodDmInterceptErase = {
-  name: 'vod_dm_intercept_erase',
-  zh: '回放私聊死人暗渠抓包抹除：偷聊满4.5秒瞬间停笔猛偏头盯镜头，左手在桌沿干脆横抹删消息',
-  group: 'director',
-  layer: 'body',
-  hands: 'L',
-  pen: 'any',
-  interruptible: false,
-  dur: () => 2.9,
-  init(c) {
-    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
-  },
-  run(c) {
-    const { P, rig, cfg, t, dur } = c;
-    const deskTop = cfg.desk.top;
-    const edgeZ = Math.min(.313,cfg.desk.front-.08);
-    c.perf.writeActive = false;
-    c.perf.writePause = true;
-
-    const lockW = c.env4(0.0, 0.24, dur - 0.42, dur, ease.out, quintic);
-    applyDeadpanAnomalyEyes(rig, P, lockW, { highlightHide: 0.62 });
-    P.gaze.copy(c.look('camera'));
-    P.headFollow = mix(0.72, 0.92, lockW);
-    P.head.z += 0.13 * lockW;
-    P.lean.x += 0.14 * lockW;
-    P.hl.head = t < 0.35 ? 0.038 : 0.12;
-
-    const fromL = c.saved('fromL', () => rig.wristFor('L', P.L));
-    const fromLD1 = c.saved('fromLD1', () => P.L.d1.clone());
-    const fromLD2 = c.saved('fromLD2', () => P.L.d2.clone());
-    const restL = c.nbPt(0.105, -0.085, 0.030);
-
-    // 14cm horizontal swipe across front desk edge: x = -0.01 -> +0.13
-    const swipeStart = new V3(-.064,deskTop+.035,edgeZ);
-    const swipeEnd = new V3(.182,deskTop+.035,edgeZ);
-    const handW = c.env4(0.24, 0.68, 2.15, dur, quintic, quintic);
-
-    if (t < 0.88) {
-      const u = quintic(clamp((t - 0.24) / 0.64, 0, 1));
-      P.L.pos.lerpVectors(fromL, swipeStart, u);
-      P.L.pos.y += 0.024 * bell(u);
-    } else if (t < 1.36) {
-      // Decisive 14cm horizontal erase swipe!
-      const u = quintic((t - 0.88) / 0.33);
-      P.L.pos.lerpVectors(swipeStart, swipeEnd, u);
-    } else if (t < 2.15) {
-      P.L.pos.copy(swipeEnd);
-    } else {
-      const u = quintic((t - 2.15) / (dur - 2.15));
-      P.L.pos.lerpVectors(swipeEnd, restL, u);
-    }
-
-    P.L.eff = 'wrist';
-    P.L.a1 = 'f';
-    P.L.d1.copy(fromLD1).lerp(new V3(-0.14, -0.18, 0.97).normalize(), handW).normalize();
-    P.L.a2 = 'p';
-    P.L.d2.copy(fromLD2).lerp(new V3(0, -0.98, -0.18).normalize(), handW).normalize();
-    P.L.pole.set(0.42, -0.74, -0.52);
-    P.L.grip = 'flat';
-    P.L.fingers = handW > 0.4 ? [0.42, 0.02, 0.03, 0.98, 1.05] : null;
-    P.L.hl = (t >= 0.85 && t <= 1.45) ? 0.028 : 0.055;
-
-    c.emit(1.05, 'motionCue', { phase: 'vod_dm_erase', sfx: 'dm_tape_snap_erase' });
-    c.emit(1.05, 'foley', { sfx: 'dm_tape_snap_erase' });
-  },
-  end(c) {
-    c.P.L.fingers = null;
-    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
-  },
-};
 
 // =============================================================================
 // D07: `soft_call_out_regular`
@@ -1763,7 +1693,6 @@ export const BRANCH_AND_IB_SUITE_CLIPS = [
   patronizingRetrievePen,
   qboxCasualBrushOff,
   qboxBoundaryLeanBite,
-  vodDmInterceptErase,
   softCallOutRegular,
   tablemateEvasion3Tier,
   ibBlackoutCrawlDemandPen,
