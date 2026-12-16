@@ -15,6 +15,7 @@ import listenBriefly from './listen-briefly.js';
 import { PEN_HOLDER_SUITE_CLIPS } from './pen-holder-suite.js';
 import thunderStartleReact from './thunder-startle-react.js';
 import tipPenHolder from './tip-pen-holder.js';
+import touchSideMonitor from './touch_side_monitor.js';
 import volumeReach from './volume-reach.js';
 
 const modules = [
@@ -25,6 +26,7 @@ const modules = [
   listenBriefly,
   danmakuReadReply,
   thunderStartleReact,
+  touchSideMonitor,
   volumeReach,
   tipPenHolder,
   horrorCurtainGaze,
