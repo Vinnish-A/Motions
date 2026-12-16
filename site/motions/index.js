@@ -60,6 +60,7 @@ import mutoTurnFace from './muto_turn_face.js';
 import mutoTurnToWindow from './muto_turn_to_window.js';
 import neckRollFull from './neck_roll_full.js';
 import neckSnapHandKeepsWriting from './neck_snap_hand_keeps_writing.js';
+import omegaWraithCrumble from './omega_wraith_crumble.js';
 
 const modules = [
   ...slowHorror,
@@ -122,6 +123,7 @@ const modules = [
   mutoTurnToWindow,
   neckRollFull,
   neckSnapHandKeepsWriting,
+  omegaWraithCrumble,
 ];
 
 export const moduleActions = modules.map((mod) => {
