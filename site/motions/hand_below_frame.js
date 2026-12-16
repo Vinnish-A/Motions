@@ -97,10 +97,11 @@ export default {
       c.emit(t, 'hand_return_start');
     }
 
-    // Out-of-frame target pose: hand stretched gently past the bottom border of the
-    // 16:9 stream frame (ndc.y < -1.2), resting cleanly on the front desk surface
-    // without penetrating desk.top, elbow comfortably unlocked (~25 deg).
-    const outTip = new Vector3(-0.018, deskTop + 0.024, 0.645);
+    // Out-of-frame target pose: the stream frame's bottom edge meets the desk top
+    // at z ~ 0.40 (wrist height: z ~ 0.49), so with the forward lean below the whole
+    // hand slides past it toward the lens and only the forearm stays in frame.
+    // The tip target is past her reach on purpose: the arm ends extended, not locked.
+    const outTip = new Vector3(-0.018, deskTop + 0.024, 0.72);
     const outDir = new Vector3(0.05, -0.10, 0.994).normalize();
     const outPalm = new Vector3(0.0, -0.995, -0.10).normalize();
     const outPole = new Vector3(-0.42, -0.76, -0.46);
@@ -111,10 +112,10 @@ export default {
       const leanK = st.returnFromLeanK * (1 - bodyBackK);
       st.curLeanK = leanK;
 
-      P.lean.x += 0.16 + 0.17 * leanK;
+      P.lean.x += 0.16 + 0.30 * leanK;
       P.lean.y += -0.18 * leanK;
       P.hip.y -= 0.024 * leanK;
-      P.hip.z += 0.016 * leanK;
+      P.hip.z += 0.045 * leanK;
       P.shR.y += 0.14 + 0.22 * leanK;
 
       // Eyes return from below-frame back to pen first, then follow writing cursor.
@@ -184,10 +185,10 @@ export default {
     const leanK = ease.io(clamp((t - 0.18) / 1.14, 0, 1));
     st.curLeanK = leanK;
 
-    P.lean.x += 0.16 + 0.17 * leanK;
+    P.lean.x += 0.16 + 0.30 * leanK;
     P.lean.y += -0.18 * leanK;
     P.hip.y -= 0.024 * leanK;
-    P.hip.z += 0.016 * leanK;
+    P.hip.z += 0.045 * leanK;
     P.shR.y += 0.14 + 0.22 * leanK;
 
     const paperGaze = c.W.toWorld({ s: c.W.cur.s, t: c.W.cur.t, h: 0 });
@@ -242,7 +243,7 @@ export default {
 
       if (!st.offframeFired) {
         const ndcY = leadingFingertipNdcY(rig, st.streamCam);
-        if (ndcY <= -1.0 || t >= LOWER_DUR) {
+        if (ndcY <= -1.0) {
           st.offframeFired = true;
           c.emit(t, 'hand_offframe');
           c.opts?.onOffframe?.();
