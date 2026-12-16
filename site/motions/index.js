@@ -83,6 +83,7 @@ import tapPen from './tap_pen.js';
 import thumbCapTwice from './thumb_cap_twice.js';
 import twistedPerfunctoryDemo from './twisted_perfunctory_demo.js';
 import uncaughtPenFadeToBlackout from './uncaught_pen_fade_to_blackout.js';
+import visitorStairTurn from './visitor_stair_turn.js';
 
 const modules = [
   ...slowHorror,
@@ -168,6 +169,7 @@ const modules = [
   stanceShellRejectionGlitch,
   tablemateEvasion3tier,
   tapPen,
+  visitorStairTurn,
 ];
 
 export const moduleActions = modules.map((mod) => {
