@@ -39,6 +39,7 @@ import danceBackToDoor from './dance_back_to_door.js';
 import danceGlance from './dance_glance.js';
 import day1031HardFreeze12sStare from './day1031_hard_freeze_12s_stare.js';
 import focusCorridorBack from './focus_corridor_back.js';
+import focusCorridorPeek from './focus_corridor_peek.js';
 
 const modules = [
   ...slowHorror,
@@ -80,6 +81,7 @@ const modules = [
   danceGlance,
   day1031HardFreeze12sStare,
   focusCorridorBack,
+  focusCorridorPeek,
 ];
 
 export const moduleActions = modules.map((mod) => {
