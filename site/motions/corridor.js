@@ -53,7 +53,7 @@ export function driveWraith(action,monsterRig,state,dt,nowSec,dist3D) {
       const scr = monsterRig.screamBlend;
       ch.setFacialHorrorMorph(whisperTwitch * (1.0 - scr * 0.55), scr);
 
-      const microTremor = Math.sin(nowSec * 119.38) * (id === 'gonjiam_whisper_spasm' ? 0.045 * spasmWindow : 0.003);
+      const microTremor = Math.sin(nowSec * 119.38) * (id === 'gonjiam_whisper_spasm' ? 0.068 * spasmWindow : 0.003);
       ch.setBoneCharEuler('footL', 0,0,0);
       ch.setBoneCharEuler('footR', 0,0,0);
       ch.setBoneCharEuler('shoulderL', 0,0,0);
