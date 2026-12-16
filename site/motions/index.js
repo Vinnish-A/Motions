@@ -51,6 +51,7 @@ import leanBackCeiling from './lean_back_ceiling.js';
 import leaveFrame from './leave_frame.js';
 import leftPalmWait from './left_palm_wait.js';
 import mutoCountBack from './muto_count_back.js';
+import mutoFaceInFront from './muto_face_in_front.js';
 
 const modules = [
   ...slowHorror,
@@ -104,6 +105,7 @@ const modules = [
   ibSpotEscapeBraceFrameExit,
   leanBackCeiling,
   mutoCountBack,
+  mutoFaceInFront,
 ];
 
 export const moduleActions = modules.map((mod) => {
