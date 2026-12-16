@@ -46,7 +46,7 @@ export default {
     c.perf.writeActive = false;
   },
   end(c) {
-    c.rig.hairFront = 0;
+    c.rig.hairFront = 0; c.rig._hairKey = null; // the hair cache key rounds to 3 decimals: force the rest values back
     c.P.eyesWide = false;
     for (const { u, l, a, b } of c.inst.params.legs || []) { u.quaternion.copy(a); l.quaternion.copy(b); }
   },

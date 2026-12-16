@@ -53,6 +53,15 @@ ARGS = {
 # preview). empty_chair_yaw ends with her away; Momo brings her back.
 AFTER = {
     'empty_chair_yaw': "p.rig.releaseEmptyChair?.(); p.rig.vrm.scene.visible = true; p.rig.pen.visible = true; p.perf.recover();",
+    # the rooster-call chain (T21) ends with the phone in hand or on the desk; act1_phone_putdown closes it
+    **{k: "return p.perf.play('act1_phone_putdown', {now: true, force: true});"
+       for k in ('act1_phone_pickup', 'act1_phone_laugh', 'act1_phone_drop_stare')},
+    # the 1030 days stay aged after a full play; the rig keeps clearAge for the host to undo it
+    'act5_age_1030': "p.rig.clearAge?.();",
+    # the thrown cup stays on the floor; the next tap_fingers_desk_2tier puts it back the same way
+    'act3_tap_throw_cup': "p.rig.tapFallenCup = null; p.rig.cocoa.visible = true; if (p.rig.tapCocoaSpill) p.rig.tapCocoaSpill.visible = false;",
+    # the old pen rolls off frame and the page takes it over; the player handing it back ends the chain
+    'tease_tip_pen_holder': "return p.perf.play('reconnect_cold_snatch_insert', {now: true, force: true});",
 }
 
 JS = r"""
@@ -205,7 +214,13 @@ async () => {
        await step(6); frames += 6;
      }
    }
-   if (hostAfter) new Function('p', hostAfter)(p);
+   if (hostAfter) {
+     const r = new Function('p', hostAfter)(p);
+     if (r && r.then) { let ok = false; r.then(() => { ok = true; }); for (let f = 0; !ok && f < 60 * 30; f += 6) await step(6); }
+   }
+   // back to plain writing the way Momo resumes after an action, so the idle picker's next interlude
+   // (sip, shake_hand, pen down...) is not mistaken for something the action left behind
+   p.perf.play('write', {now: true, force: true, ms: 60000});
    if (inject === 'hem') {
      // positive control: the old windmill symptom, a stiff and bulging shirt hem
      const cs = new Set();
@@ -227,7 +242,8 @@ async () => {
 
 # Fields that change with time on their own (clocks, rng, blink, breathing).
 VOLATILE = {
-    'rig': {'time', '_hairT', '_hairKey', 'frozen', 'mouthVoice', '_prevT', 'hairBackK', 'penFlex', 'penTipTarget', '_snapEpoch', 'penOn'},
+    'rig': {'time', '_hairT', '_hairKey', 'frozen', 'mouthVoice', '_prevT', 'hairBackK', 'penFlex', 'penTipTarget', '_snapEpoch', 'penOn',
+            '_wetMC', '_nAmp'},  # _wetMC: wet-hair texture cache built on first use; _nAmp eases back to 1 on its own
     'perf': {'t', 'time', 'clock', 'elapsed', 'ambT', 'nextAmb', 'idleT', 'lastAmb', 'writeT', 'beat', 'penFix', 'penFixT',
              'mouthShape', 'mouthW', 'writeActive', 'writePause', 'softUntil'},
 }
@@ -258,6 +274,9 @@ def chains(fa, fb):
 def decode(b):
     return Image.open(io.BytesIO(base64.b64decode(b))).convert('RGB')
 
+# Flags the runtime reads with a default (`rig.hairAirK ?? 1`, Momo's setTapTier resets to 1): unset equals the default.
+DEFAULTS = {'rig': {'hairAirK': 1}, 'perf': {'tapTier': 1}}
+
 
 def diff_state(a, b):
     out = []
@@ -267,8 +286,13 @@ def diff_state(a, b):
             if key in VOLATILE.get(group, ()):
                 continue
             va, vb = ka.get(key), kb.get(key)
+            if key in DEFAULTS.get(group, {}):
+                d = DEFAULTS[group][key]
+                va, vb = d if va is None else va, d if vb is None else vb
             if isinstance(va, dict) and isinstance(vb, dict):
                 for f in sorted(set(va) | set(vb)):
+                    if group == 'light' and f == 'pos' and not va.get('intensity') and not vb.get('intensity'):
+                        continue  # a switched-off light may be left anywhere
                     if va.get(f) != vb.get(f):
                         out.append(f'{group}.{key}.{f}: {va.get(f)!r} -> {vb.get(f)!r}')
             elif va != vb and not (va is None and not vb):  # a flag first set to False/0 is not a leak

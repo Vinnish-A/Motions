@@ -52,7 +52,7 @@ export default {
   },
   end(c) {
     c.rig.corrTurn = null;
-    c.rig.hairFall = 0;
+    c.rig.hairFall = 0; c.rig._hairKey = null; // the hair cache key rounds to 3 decimals: force the rest values back
     c.rig.eyeOv = null;
     c.rig.setMorph('Fcl_EYE_HighlightHide', 0);
     for (const { u, l, a, b } of c.inst.params.legs || []) { u.quaternion.copy(a); l.quaternion.copy(b); }
