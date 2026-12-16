@@ -19,6 +19,7 @@ import act1PhoneDropStare from './act1_phone_drop_stare.js';
 import act1PhoneLaugh from './act1_phone_laugh.js';
 import act1PhonePickup from './act1_phone_pickup.js';
 import act1PhonePutdown from './act1_phone_putdown.js';
+import act3TapHair from './act3_tap_hair.js';
 
 const modules = [
   ...slowHorror,
@@ -32,6 +33,7 @@ const modules = [
   act1PhoneLaugh,
   act1PhonePickup,
   act1PhonePutdown,
+  act3TapHair,
   tipPenHolder,
   horrorCurtainGaze,
   horrorGonjiamClimax,
