@@ -780,14 +780,8 @@ def('yawn_cover', { dur: (r) => r.range(3.2, 4), run(c) {
   P.mouth = 0.6 * y; P.lid = 0.7 * y; P.head.x -= 0.18 * y; P.shL.x += 0.06 * y; P.shR.x += 0.06 * y; P.breath = 1.8; P.headFollow = 0.4;
   c.at(d - 0.5, () => c.rig.blinkNow(true));
 } });
-def('sit_back', { dur: (r) => r.range(4.5, 7), run(c) {
-  const d = c.dur, P = c.P; const k = c.env4(0.2, 1.1, d - 1.2, d - 0.2, ease.io, ease.io);
-  P.lean.x-=.34*k; P.hip.z-=.088*k; P.hip.y -= 0.01 * k;
-  P.R.pos.add(new V3(0, 0.006 * k, -0.09 * k)); P.L.pos.add(new V3(0, 0, -0.1 * k));
-  const look = c.ch('mon', 0.5) ? c.env.points.monitor : new V3(0.1, 1.75, 1.2);
-  P.gaze.lerp(look, c.env4(0.8, 1.4, d - 1.6, d - 0.8)); P.headFollow = 0.6;
-  if (c.t > 1.2 && c.t < 1.3) P.breath = 1.8;
-  c.emit(0.3, 'chair', { kind: 'lean_back' }); c.emit(d - 1.0, 'chair', { kind: 'lean_in' });
+} });
+} });
 } });
 def('lean_in', { pen: 'need', dur: (r) => r.range(3, 5), run(c) {
   const d = c.dur, P = c.P; const k = c.env4(0, 0.8, d - 0.8, d, ease.io, ease.io);

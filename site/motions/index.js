@@ -71,6 +71,7 @@ import roosterJoltLockedIris from './rooster_jolt_locked_iris.js';
 import seatButtonGaze from './seat_button_gaze.js';
 import settleIn from './settle_in.js';
 import shoulderRoll from './shoulder_roll.js';
+import sitBack from './sit_back.js';
 
 const modules = [
   ...slowHorror,
@@ -144,6 +145,7 @@ const modules = [
   seatButtonGaze,
   settleIn,
   shoulderRoll,
+  sitBack,
 ];
 
 export const moduleActions = modules.map((mod) => {
