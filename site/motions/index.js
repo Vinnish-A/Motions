@@ -64,6 +64,7 @@ import omegaWraithCrumble from './omega_wraith_crumble.js';
 import pageBack from './page_back.js';
 import patronizingRetrievePen from './patronizing_retrieve_pen.js';
 import peekAround from './peek_around.js';
+import qboxBoundaryLeanBite from './qbox_boundary_lean_bite.js';
 
 const modules = [
   ...slowHorror,
@@ -130,6 +131,7 @@ const modules = [
   pageBack,
   patronizingRetrievePen,
   peekAround,
+  qboxBoundaryLeanBite,
 ];
 
 export const moduleActions = modules.map((mod) => {
