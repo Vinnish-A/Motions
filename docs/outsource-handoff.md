@@ -25,6 +25,8 @@
 
 ## 模组、接入和验收
 
+按主仓 docs/tonight.md 第 8 条，试玩、调试和验收统一由 Monet 加载断点。BACKEND-3 上线后，页面用 `?at=节点名`，试玩工具用 `--at 节点名`，修哪个节点就跳到哪个节点验证，禁止从头重玩。
+
 1. 在 `site/motions/` 写独立模块，参考 [tap-rescue.js](../site/motions/tap-rescue.js)。声明唯一 name、zh、group、layer、hands、pen、dur。init 记进场状态，run 按 c.t 驱动 c.P，end 释放占用并处理中断。写清起始姿势、手和道具、事件时点、打断规则。笔筒复用 [PenHolderProp](../site/fixtures/pen-holder-prop.js)。
 2. 在 [index.js](../site/motions/index.js) 导入并加入 modules。跨通道动作放 site/plans，直播间别名看 live-room-suite.js。主仓从 /motions/ 加载。主仓 site/js/director.js 选 ID，积分请求走 WW.action.request，普通演出用 `await WW.action.perform({id})`。WW.bus 发 action:start 和 action:end，按 id 匹配，只有 done 为真才能推进。被打断返回 done 为假。分类归 Mogents，剧情条件归 Monet。
 3. 敲桌停止用 tap_knock_stop。投掷松手发 throw_release，普通物件撞屏发 screen_impact 和一次 thump_low，旧笔只发 pen_cross_screen 穿屏。喝水在同一片段内完成。杯在手中请求取消时先落杯，其他中断由 end 收回未完成的道具状态。
