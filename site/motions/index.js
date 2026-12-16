@@ -2,9 +2,12 @@ import { slowHorror } from './slow-horror.js';
 import { tapRescues } from './tap-rescue.js';
 import { responses } from './story-responses.js';
 import { ALIASES, CLIPS } from '../stage/actions.js';
+import attentionGlance from './attention_glance.js';
 import { BRANCH_AND_IB_SUITE_CLIPS } from './branch-and-ib-suite.js';
 import { CUTE_DAILY_SUITE_CLIPS } from './cute-daily-suite.js';
 import danmakuReadReply from './danmaku-read-reply.js';
+import handBelowFrame from './hand_below_frame.js';
+import emptyChairYaw from './empty_chair_yaw.js';
 import horrorCurtainGaze from './horror-curtain-gaze.js';
 import horrorGonjiamClimax from './horror-gonjiam-climax.js';
 import { HORROR_STORYLINE_SUITE_CLIPS } from './horror-storyline-suite.js';
@@ -14,6 +17,7 @@ import listenBriefly from './listen-briefly.js';
 import { PEN_HOLDER_SUITE_CLIPS } from './pen-holder-suite.js';
 import thunderStartleReact from './thunder-startle-react.js';
 import tipPenHolder from './tip-pen-holder.js';
+import touchSideMonitor from './touch_side_monitor.js';
 import volumeReach from './volume-reach.js';
 import act1PhoneDropStare from './act1_phone_drop_stare.js';
 import act1PhoneLaugh from './act1_phone_laugh.js';
@@ -93,9 +97,13 @@ const modules = [
   ...slowHorror,
   ...responses,
   ...tapRescues,
+  attentionGlance,
   listenBriefly,
   danmakuReadReply,
+  handBelowFrame,
+  emptyChairYaw,
   thunderStartleReact,
+  touchSideMonitor,
   volumeReach,
   act1PhoneDropStare,
   act1PhoneLaugh,

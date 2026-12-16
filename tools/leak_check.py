@@ -46,6 +46,11 @@ ARGS = {
     'hand_below_frame': ({'hold': 25000}, 4.0),
     'empty_chair_yaw': ({'deg': 15, 'ms': 3000}, None),
 }
+# What the host does after an action that ends in a held state (JS, `p` is the
+# preview). empty_chair_yaw ends with her away; Momo brings her back.
+AFTER = {
+    'empty_chair_yaw': "p.rig.releaseEmptyChair?.(); p.rig.vrm.scene.visible = true; p.rig.pen.visible = true; p.perf.recover();",
+}
 
 JS = r"""
 async () => {
@@ -163,7 +168,7 @@ async () => {
    return {img, empty, nodes};
  }
 
- window.leak = async (id, args, releaseAt, inject) => {
+ window.leak = async (id, args, releaseAt, inject, hostAfter) => {
    const events = [];
    // writing idle, springs settled
    p.perf.idle?.(true);
@@ -197,6 +202,7 @@ async () => {
        await step(6); frames += 6;
      }
    }
+   if (hostAfter) new Function('p', hostAfter)(p);
    if (inject === 'hem') {
      // positive control: the old windmill symptom, a stiff and bulging shirt hem
      const cs = new Set();
@@ -218,9 +224,9 @@ async () => {
 
 # Fields that change with time on their own (clocks, rng, blink, breathing).
 VOLATILE = {
-    'rig': {'time', '_hairT', '_hairKey', 'frozen', 'mouthVoice', '_prevT', 'hairBackK', 'penFlex', 'penTipTarget', '_snapEpoch'},
+    'rig': {'time', '_hairT', '_hairKey', 'frozen', 'mouthVoice', '_prevT', 'hairBackK', 'penFlex', 'penTipTarget', '_snapEpoch', 'penOn'},
     'perf': {'t', 'time', 'clock', 'elapsed', 'ambT', 'nextAmb', 'idleT', 'lastAmb', 'writeT', 'beat', 'penFix', 'penFixT',
-             'mouthShape', 'mouthW', 'writeActive', 'writePause'},
+             'mouthShape', 'mouthW', 'writeActive', 'writePause', 'softUntil'},
 }
 
 
@@ -339,7 +345,7 @@ def main():
             page.wait_for_function('!!window.motionLab', timeout=120000)
             page.evaluate(JS)
             args, release = ARGS.get(name, (None, None))
-            data = page.evaluate('a=>leak(...a)', [name, args, release, a.inject])
+            data = page.evaluate('a=>leak(...a)', [name, args, release, a.inject, AFTER.get(name)])
             if report(name, data, Path(a.out), a.tag):
                 bad.append(name)
             page.close()
