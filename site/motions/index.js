@@ -52,6 +52,7 @@ import leaveFrame from './leave_frame.js';
 import leftPalmWait from './left_palm_wait.js';
 import mutoCountBack from './muto_count_back.js';
 import mutoFaceInFront from './muto_face_in_front.js';
+import mutoHeadOver from './muto_head_over.js';
 
 const modules = [
   ...slowHorror,
@@ -106,6 +107,7 @@ const modules = [
   leanBackCeiling,
   mutoCountBack,
   mutoFaceInFront,
+  mutoHeadOver,
 ];
 
 export const moduleActions = modules.map((mod) => {
