@@ -35,6 +35,7 @@ import act5TablemateTilt from './act5_tablemate_tilt.js';
 import adjustCollarFocusSettle from './adjust_collar_focus_settle.js';
 import bixianHoldPen from './bixian_hold_pen.js';
 import cup2Give from './cup2_give.js';
+import danceBackToDoor from './dance_back_to_door.js';
 
 const modules = [
   ...slowHorror,
@@ -72,6 +73,7 @@ const modules = [
   act5TablemateTilt,
   bixianHoldPen,
   cup2Give,
+  danceBackToDoor,
 ];
 
 export const moduleActions = modules.map((mod) => {
