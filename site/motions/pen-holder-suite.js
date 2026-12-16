@@ -1374,58 +1374,6 @@ export const startleKnockHolderScramble = {
 // -----------------------------------------------------------------------------
 // A07: `reconnect_cold_snatch_insert`
 // -----------------------------------------------------------------------------
-export const reconnectColdSnatchInsert = {
-  name: 'reconnect_cold_snatch_insert',
-  zh: '重连后毫无笑意不眨眼死盯镜头，单用右手冷漠一把夺过递回的旧笔，直上直下重重插回笔筒',
-  group: 'director',
-  layer: 'body',
-  hands: 'R',
-  pen: 'none',
-  interruptible: false,
-  dur: () => 2.9,
-  init(c) {
-    clearCustomMorphs(c.rig, SUITE_MORPHS);
-    const prop = ensurePenHolderProp(c.rig, c.cfg);
-    if (prop.state !== 'upright') {
-      prop.resetUpright();
-    }
-    prop.pens[0].mesh.visible = false;
-    prop.pens[0].inHolder = false;
-    prop.heroOffscreen = true;
-  },
-  run(c) {
-    const { P, rig, cfg, t, dur } = c;
-    const deskTop = cfg.desk.top;
-    const frontZ = Math.min(0.62, cfg.desk.front - 0.04);
-    c.perf.writeActive = false;
-    c.perf.writePause = true;
-    P.penHeld = 0;
-
-    const prop = ensurePenHolderProp(rig, cfg);
-    const hero = prop.pens[0];
-    const spec = hero.spec;
-
-    applyAnomalyEyeLock(rig, P, 1.0, 0.0);
-    P.gaze.copy(c.look('camera'));
-    P.headFollow = 0.85;
-    P.still = 0.75;
-
-    P.head.x+=.14;
-    P.eyesWide=true;
-    driveReturnedPen(c,prop,.52,.83,1.52,1.98);
-
-    c.emit(0.52, 'motionCue', { phase: 'cold_snatch' });
-    c.emit(1.98, 'motionCue', { phase: 'pen_inserted', index: 0 });
-    c.emit(1.98, 'foley', { sfx: 'pen_insert_cup' });
-  },
-  end(c) {
-    c.rig._allowCupSupination = false;
-    clearCustomMorphs(c.rig, SUITE_MORPHS);
-    const prop = c.rig._sharedPenHolderProp;
-    if (prop) prop.resetUpright();
-    c.perf.penInHand = true; // the old pen is back in the cup; she goes back to writing with her own
-  },
-};
 
 
 // -----------------------------------------------------------------------------
@@ -1953,7 +1901,6 @@ export const PEN_HOLDER_SUITE_CLIPS = [
   uprightHolderPickOneByOne,
   uncaughtPenFadeToBlackout,
   startleKnockHolderScramble,
-  reconnectColdSnatchInsert,
   afterTidyNoticeMissingAndReceive,
   afterTidyUnreturnedBlackoutStare,
 ];

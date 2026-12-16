@@ -66,6 +66,7 @@ import patronizingRetrievePen from './patronizing_retrieve_pen.js';
 import peekAround from './peek_around.js';
 import qboxBoundaryLeanBite from './qbox_boundary_lean_bite.js';
 import readFinger from './read_finger.js';
+import reconnectColdSnatchInsert from './reconnect_cold_snatch_insert.js';
 
 const modules = [
   ...slowHorror,
@@ -134,6 +135,7 @@ const modules = [
   peekAround,
   qboxBoundaryLeanBite,
   readFinger,
+  reconnectColdSnatchInsert,
 ];
 
 export const moduleActions = modules.map((mod) => {
