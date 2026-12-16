@@ -850,13 +850,6 @@ def('sit_back', { dur: (r) => r.range(4.5, 7), run(c) {
   if (c.t > 1.2 && c.t < 1.3) P.breath = 1.8;
   c.emit(0.3, 'chair', { kind: 'lean_back' }); c.emit(d - 1.0, 'chair', { kind: 'lean_in' });
 } });
-def('settle_in', { dur: (r) => r.range(1.9, 2.5), run(c) {
-  const P = c.P, d = c.dur;
-  const up = c.env4(0.05, 0.4, 0.6, 1.1, ease.out, ease.io), sh = c.env4(0.5, 0.75, 0.9, 1.4, ease.out, ease.io);
-  P.hl.body=.065; P.lean.x-=.22*up; P.lean.z+=.11*sh; P.hip.y+=.045*up; P.hip.z += 0.012 * c.w(0.3, d);
-  P.shL.x += 0.1 * sh; P.shR.x += 0.1 * sh; P.head.x -= 0.04 * up;
-  c.emit(0.15, 'chair', { kind: 'shift' });
-} });
 def('lean_in', { pen: 'need', dur: (r) => r.range(3, 5), run(c) {
   const d = c.dur, P = c.P; const k = c.env4(0, 0.8, d - 0.8, d, ease.io, ease.io);
   P.lean.x += 0.16 * k; P.hip.z += 0.015 * k; P.head.x += 0.1 * k;
