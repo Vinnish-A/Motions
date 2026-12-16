@@ -87,6 +87,7 @@ import visitorStairTurn from './visitor_stair_turn.js';
 import vodDmInterceptErase from './vod_dm_intercept_erase.js';
 import writeBurst from './write_burst.js';
 import writeFast from './write_fast.js';
+import writeThink from './write_think.js';
 
 const modules = [
   ...slowHorror,
@@ -176,6 +177,7 @@ const modules = [
   vodDmInterceptErase,
   writeBurst,
   writeFast,
+  writeThink,
 ];
 
 export const moduleActions = modules.map((mod) => {
