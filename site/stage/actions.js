@@ -1294,14 +1294,6 @@ def('jolt', { dur: (r) => r.range(1.4, 1.8), run(c) {
   P.headFollow = 0.32; c.perf.writeActive = false; c.perf.joltS = s;
   c.emit(0.02, 'chair', { kind: 'jolt' });
 } });
-def('sleepy_sway', { dur: (r) => r.range(5.5, 7.5), run(c) {
-  const P = c.P, t = c.t;
-  const cyc = 2.6, n = Math.floor(t / cyc), u = (t % cyc) / cyc;
-  const drop = n < 2 ? (u < 0.78 ? ease.in2(u / 0.78) : 1 - ease.out((u - 0.78) / 0.22)) : 0;
-  P.hl.head=.048;P.hl.body=.065;P.head.x+=.52*drop;P.lean.x+=.23*drop;P.lean.z-=.11*drop; P.lid = 0.35 + 0.55 * drop; P.headFollow = 0.4;
-  P.expr.relaxed = 0.12; c.perf.writeActive = false; P.R.pos.y += 0.006;
-  c.at(cyc * 0.8, () => c.rig.blinkNow(true)); c.at(cyc * 1.8, () => c.rig.blinkNow(false));
-} });
 
 // ----- study life (motion pass 2): the small things a person does over a long evening at a desk -----
 // Each: eased in and out, a little secondary motion (shoulders, head, breath, lids), and its own random side,
