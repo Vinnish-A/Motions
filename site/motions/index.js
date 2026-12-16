@@ -15,6 +15,7 @@ import { PEN_HOLDER_SUITE_CLIPS } from './pen-holder-suite.js';
 import thunderStartleReact from './thunder-startle-react.js';
 import tipPenHolder from './tip-pen-holder.js';
 import volumeReach from './volume-reach.js';
+import mutoStopMotionStep from './muto_stop_motion_step.js';
 
 const modules = [
   ...slowHorror,
@@ -32,6 +33,7 @@ const modules = [
   ...CUTE_DAILY_SUITE_CLIPS,
   ...HORROR_STORYLINE_SUITE_CLIPS,
   ...BRANCH_AND_IB_SUITE_CLIPS,
+  mutoStopMotionStep,
 ];
 
 export const moduleActions = modules.map((mod) => {
