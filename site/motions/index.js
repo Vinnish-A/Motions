@@ -86,6 +86,7 @@ import uncaughtPenFadeToBlackout from './uncaught_pen_fade_to_blackout.js';
 import visitorStairTurn from './visitor_stair_turn.js';
 import vodDmInterceptErase from './vod_dm_intercept_erase.js';
 import writeBurst from './write_burst.js';
+import writeFast from './write_fast.js';
 
 const modules = [
   ...slowHorror,
@@ -174,6 +175,7 @@ const modules = [
   visitorStairTurn,
   vodDmInterceptErase,
   writeBurst,
+  writeFast,
 ];
 
 export const moduleActions = modules.map((mod) => {

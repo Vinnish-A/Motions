@@ -352,7 +352,6 @@ function writeRun(c, speed = 1) {
   c.P.L.pos.y += sh * 0.01; c.P.L.pos.z += sh * 0.012;
 }
 def('write', { pen: 'need', dur: (r, o) => (o.ms ? o.ms / 1000 : r.range(7, 19)), run: (c) => writeRun(c, 1) });
-def('write_fast', { pen: 'need', dur: (r, o) => (o.ms ? o.ms / 1000 : r.range(5, 10)), run: (c) => writeRun(c, 1.55) });
 def('write_think', { pen: 'need', dur: (r, o) => (o.ms ? o.ms / 1000 : r.range(8, 18)), run(c) {
   // bursts of a few strokes, then the pen stops; sometimes a couple of taps, sometimes the eyes go up
   const plan = c.saved('plan', () => { const a = []; let t = 0; const R = c.perf.rng; while (t < c.dur) { const w = R.range(1.2, 3.2); a.push([t, t + w, 'w']); t += w; const p = R.range(0.8, 2.4); a.push([t, t + p, R.chance(0.35) ? 'tap' : R.chance(0.4) ? 'up' : 'hold']); t += p; } return a; });
