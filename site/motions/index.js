@@ -29,6 +29,7 @@ import act5DiaryFlipBack from './act5_diary_flip_back.js';
 import act5GlassHold from './act5_glass_hold.js';
 import act5TablemateChin from './act5_tablemate_chin.js';
 import act5TablemateIdle from './act5_tablemate_idle.js';
+import act5TablemateSettle from './act5_tablemate_settle.js';
 
 const modules = [
   ...slowHorror,
@@ -60,6 +61,7 @@ const modules = [
   act5GlassHold,
   act5TablemateChin,
   act5TablemateIdle,
+  act5TablemateSettle,
 ];
 
 export const moduleActions = modules.map((mod) => {
