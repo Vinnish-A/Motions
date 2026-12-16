@@ -13,6 +13,8 @@ function oval(g,x,y,w,h,fill){
   g.fillStyle=fill;g.beginPath();g.ellipse(x,y,w,h,0,0,Math.PI*2);g.fill();
 }
 export function chair(c){
+  // A chair canvas still held by empty_chair_yaw is taken over, not left under this one.
+  c.rig.releaseEmptyChair?.();
   const {g,bg,el}=layer(),model=c.rig.vrm.scene;
   const shown=model.visible;
   model.visible=false;
