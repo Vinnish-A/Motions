@@ -68,6 +68,7 @@ import qboxBoundaryLeanBite from './qbox_boundary_lean_bite.js';
 import readFinger from './read_finger.js';
 import reconnectColdSnatchInsert from './reconnect_cold_snatch_insert.js';
 import roosterJoltLockedIris from './rooster_jolt_locked_iris.js';
+import seatButtonGaze from './seat_button_gaze.js';
 
 const modules = [
   ...slowHorror,
@@ -138,6 +139,7 @@ const modules = [
   qboxBoundaryLeanBite,
   readFinger,
   reconnectColdSnatchInsert,
+  seatButtonGaze,
 ];
 
 export const moduleActions = modules.map((mod) => {
