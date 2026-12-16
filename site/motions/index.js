@@ -6,6 +6,7 @@ import attentionGlance from './attention_glance.js';
 import { BRANCH_AND_IB_SUITE_CLIPS } from './branch-and-ib-suite.js';
 import { CUTE_DAILY_SUITE_CLIPS } from './cute-daily-suite.js';
 import danmakuReadReply from './danmaku-read-reply.js';
+import handBelowFrame from './hand_below_frame.js';
 import horrorCurtainGaze from './horror-curtain-gaze.js';
 import horrorGonjiamClimax from './horror-gonjiam-climax.js';
 import { HORROR_STORYLINE_SUITE_CLIPS } from './horror-storyline-suite.js';
@@ -25,6 +26,7 @@ const modules = [
   attentionGlance,
   listenBriefly,
   danmakuReadReply,
+  handBelowFrame,
   thunderStartleReact,
   touchSideMonitor,
   volumeReach,
