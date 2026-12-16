@@ -104,7 +104,7 @@ export function driveWraith(action,monsterRig,state,dt,nowSec,dist3D) {
         const load=ramp(0,0.15)-ramp(0.16,0.43);
         const reach=ramp(0.14,0.42)-0.24*ramp(0.52,0.95)-0.26*ramp(0.91,1.35);
         const sinkY = isCloseClutch ? 0.935-0.085*load-0.04*reach : (isChase ? 0.93 : 0.975);
-        const limpDrop = lurchStep * (isChase ? 0.074 : 0.064);
+        const limpDrop = lurchStep * (isChase ? 0.092 : 0.082);
         ch.bones[hi].position.set(
           ch.restPos[hi].x - 0.022 + lurchStep * 0.063,
           ch.restPos[hi].y * sinkY - limpDrop,
