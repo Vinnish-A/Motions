@@ -1159,99 +1159,6 @@ export const uprightHolderPickOneByOne = {
 };
 
 // -----------------------------------------------------------------------------
-// A04: `uncaught_pen_fade_to_blackout`
-// -----------------------------------------------------------------------------
-export const uncaughtPenFadeToBlackout = {
-  name: 'uncaught_pen_fade_to_blackout',
-  zh: '迟迟没等到递回的笔，弯眼笑意先散去，嘴角微笑在2.2秒内线性归零转为凝视，双手缓缓撤回桌下并重置笔筒',
-  group: 'story',
-  layer: 'body',
-  hands: 'both',
-  pen: 'none',
-  interruptible: false,
-  dur: () => 3.5,
-  init(c) {
-    ensurePenHolderProp(c.rig, c.cfg);
-    clearCustomMorphs(c.rig, SUITE_MORPHS);
-  },
-  run(c) {
-    const { P, rig, cfg, t, dur } = c;
-    const deskTop = cfg.desk.top;
-    const frontZ = Math.min(0.365, cfg.desk.front - 0.025);
-    const rearZ = cfg.desk.front - cfg.desk.depth;
-    c.perf.writeActive = false;
-    c.perf.writePause = true;
-    P.penHeld = 0;
-
-    const eyeCrescent = 0.28 * (1 - clamp(t / 0.65, 0, 1));
-    rig.setMorph('Fcl_EYE_Joy', eyeCrescent);
-
-    const smileFactor = 1 - clamp((t - 0.20) / 2.20, 0, 1);
-    P.expr.happy = 0.42*smileFactor;
-    rig.setMorph('Fcl_MTH_Joy',.42*smileFactor);
-    P.head.x+=.19*quintic((t-.9)/1.2);
-
-    const gazeShift = quintic(clamp((t - 0.75) / 1.45, 0, 1));
-    if (gazeShift > 0.25) {
-      P.blink = false;
-      P.fixate = 'lock';
-    }
-    rig.setMorph('Momo_EYELID_Aloof_L', 0.24 * gazeShift);
-    rig.setMorph('Momo_EYELID_Aloof_R', 0.24 * gazeShift);
-    rig.setMorph('Momo_LOWERLID_Tight_L', 0.16 * gazeShift);
-    rig.setMorph('Momo_LOWERLID_Tight_R', 0.16 * gazeShift);
-
-    const withdrawU = quintic(clamp((t - 1.45) / 1.75, 0, 1));
-    P.lean.x += 0.11 * (1 - withdrawU);
-
-    const cupL = new V3(0.046, deskTop + 0.117, frontZ);
-    const cupR = new V3(-0.046, deskTop + 0.110, frontZ - 0.004);
-    const rearClearL = new V3(0.11, deskTop + 0.042, rearZ - 0.035);
-    const rearClearR = new V3(-0.11, deskTop + 0.042, rearZ - 0.035);
-    const lapL = new V3(0.115, deskTop - 0.055, rearZ - 0.065);
-    const lapR = new V3(-0.115, deskTop - 0.055, rearZ - 0.065);
-
-    for (const [side, sgn, cPt, rPt, lPt] of [
-      ['L', 1, cupL, rearClearL, lapL],
-      ['R', -1, cupR, rearClearR, lapR],
-    ]) {
-      const h = P[side];
-      if (withdrawU < 0.68) {
-        const u1 = withdrawU / 0.68;
-        h.pos.lerpVectors(cPt, rPt, u1);
-      } else {
-        const u2 = (withdrawU - 0.68) / 0.32;
-        h.pos.lerpVectors(rPt, lPt, u2);
-      }
-      h.eff = 'palm';
-      h.a1 = 'f'; h.d1.set(-0.12 * sgn, mix(0.08, -0.25, withdrawU), 0.96).normalize();
-      h.a2 = 'p'; h.d2.set(-0.22 * sgn, mix(0.91, -0.85, withdrawU), 0.25).normalize();
-      h.pole.set(0.38 * sgn, -0.76, -0.52);
-      h.grip = 'relaxed';
-      h.hl = 0.075;
-    }
-
-    P.gaze.copy(c.look('camera'));
-    P.headFollow = 0.72;
-
-    c.at(dur - 0.48, () => {rig._ibBlackoutCut=1;c.env.setBlackout?.(true);});
-    c.at(dur - 0.22, () => {
-      const prop = ensurePenHolderProp(rig, cfg);
-      prop.resetUpright();
-      c.perf.emit('motionCue', { phase: 'blackout_reset_pen' });
-    });
-  },
-  end(c) {
-    c.rig._allowCupSupination = false;
-    clearCustomMorphs(c.rig, SUITE_MORPHS);
-    const prop = c.rig._sharedPenHolderProp;
-    c.rig.setMorph('Fcl_MTH_Joy',0);
-    c.rig._ibBlackoutCut=0;
-    c.env.setBlackout?.(false);
-  },
-};
-
-// -----------------------------------------------------------------------------
 // A05: `startle_knock_holder_scramble`
 // -----------------------------------------------------------------------------
 export const startleKnockHolderScramble = {
@@ -1951,7 +1858,6 @@ export const PEN_HOLDER_SUITE_CLIPS = [
   act1ReturnKnockHolderSpill,
   holdHandsOutWaitAndCatch,
   uprightHolderPickOneByOne,
-  uncaughtPenFadeToBlackout,
   startleKnockHolderScramble,
   reconnectColdSnatchInsert,
   afterTidyNoticeMissingAndReceive,
