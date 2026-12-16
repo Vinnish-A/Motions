@@ -45,6 +45,7 @@ import hankyBlankSeated from './hanky_blank_seated.js';
 import hankyWraithCircle from './hanky_wraith_circle.js';
 import hankyWraithCrouchBehind from './hanky_wraith_crouch_behind.js';
 import hankyWraithDrop from './hanky_wraith_drop.js';
+import ibBlackoutCrawlDemandPen from './ib_blackout_crawl_demand_pen.js';
 
 const modules = [
   ...slowHorror,
@@ -92,6 +93,7 @@ const modules = [
   hankyWraithCircle,
   hankyWraithCrouchBehind,
   hankyWraithDrop,
+  ibBlackoutCrawlDemandPen,
 ];
 
 export const moduleActions = modules.map((mod) => {
