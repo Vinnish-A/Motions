@@ -21,6 +21,7 @@ import act1PhonePickup from './act1_phone_pickup.js';
 import act1PhonePutdown from './act1_phone_putdown.js';
 import act3TapHair from './act3_tap_hair.js';
 import act3TapThrowCup from './act3_tap_throw_cup.js';
+import act4UnderdeskReturn from './act4_underdesk_return.js';
 
 const modules = [
   ...slowHorror,
@@ -44,6 +45,7 @@ const modules = [
   ...CUTE_DAILY_SUITE_CLIPS,
   ...HORROR_STORYLINE_SUITE_CLIPS,
   ...BRANCH_AND_IB_SUITE_CLIPS,
+  act4UnderdeskReturn,
 ];
 
 export const moduleActions = modules.map((mod) => {
