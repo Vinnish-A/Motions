@@ -377,67 +377,6 @@ export const twistedPerfunctoryDemo = {
 // C07: `stance_shell_rejection_glitch`
 // Exact 3-frame tracking jitter + tense splayed fingers, returning immediately to calm!
 // -----------------------------------------------------------------------------
-export const stanceShellRejectionGlitch = {
-  name: 'stance_shell_rejection_glitch',
-  zh: '躯壳排异闪烁：平静写字途中突现3帧骨骼追踪错位抖动与十指绷紧，第4帧瞬间恢复平静如常',
-  group: 'director',
-  layer: 'body',
-  hands: 'both',
-  pen: 'any',
-  interruptible: false,
-  dur: () => 2.2,
-  init(c) {
-    clearHorrorSuiteState(c.rig);
-    c.inst.params._glitchFrames = 0;
-  },
-  run(c) {
-    const { P, rig, t } = c;
-    // Trigger exact 3-frame tracking glitch window starting at t = 0.92s (`3 / 60 = 0.050s`)
-    const inWindow = t >= 0.92 && c.inst.params._glitchFrames < 3;
-    if (inWindow) {
-      c.inst.params._glitchFrames++;
-      const fIdx = c.inst.params._glitchFrames; // 1, 2, 3
-      const sgn = fIdx === 2 ? -1 : 1;
-      rig._allowGlitchSnap = true;
-      c.perf.writeActive = false;
-      c.perf.writePause = true;
-
-      P.head.z += 0.24 * sgn;
-      P.head.y -= 0.19 * sgn;
-      P.lean.z -= 0.09 * sgn;
-      P.hl.head = 0.002;
-      P.hl.body = 0.004;
-
-      P.L.pos.y += 0.028;
-      P.L.pos.x += 0.018 * sgn;
-      P.L.grip = 'splay';
-      P.L.hl = 0.003;
-      P.R.hl = 0.003;
-      P.blink = false;
-      rig.setMorph('Momo_EYE_Wide_L', 0.35);
-      rig.setMorph('Momo_EYE_Wide_R', 0.35);
-
-      if (fIdx === 1) {
-        c.perf.emit('motionCue', { phase: 'shell_rejection_3frame', frames: 3 });
-      }
-    } else {
-      // Frame 4+: immediate return to serene calm!
-      if (c.inst.params._glitchFrames === 3) {
-        c.inst.params._glitchFrames = 4;
-        rig._allowGlitchSnap = true; // Allow instant snap back to calm on frame 4!
-      } else {
-        rig._allowGlitchSnap = false;
-      }
-      rig.setMorph('Momo_EYE_Wide_L', 0);
-      rig.setMorph('Momo_EYE_Wide_R', 0);
-      P.hl.head = 0.04;
-      P.hl.body = 0.05;
-    }
-  },
-  end(c) {
-    clearHorrorSuiteState(c.rig);
-  },
-};
 
 // -----------------------------------------------------------------------------
 // C08: `tablemate_closeup_push_cup2`
@@ -745,7 +684,6 @@ export const fourthWallLeanCloseWhisper = {
 export const HORROR_STORYLINE_SUITE_CLIPS = [
   tapFingersDesk2Tier,
   twistedPerfunctoryDemo,
-  stanceShellRejectionGlitch,
   tablemateCloseupPushCup2,
   curtainGlanceDoubleTake,
   penHoverPhantomTrace,
