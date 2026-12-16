@@ -33,6 +33,7 @@ import act5TablemateSettle from './act5_tablemate_settle.js';
 import act5TablemateTalk from './act5_tablemate_talk.js';
 import act5TablemateTilt from './act5_tablemate_tilt.js';
 import adjustCollarFocusSettle from './adjust_collar_focus_settle.js';
+import bixianHoldPen from './bixian_hold_pen.js';
 
 const modules = [
   ...slowHorror,
@@ -68,6 +69,7 @@ const modules = [
   act5TablemateSettle,
   act5TablemateTalk,
   act5TablemateTilt,
+  bixianHoldPen,
 ];
 
 export const moduleActions = modules.map((mod) => {
