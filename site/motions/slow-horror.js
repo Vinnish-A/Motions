@@ -80,10 +80,6 @@ export const slowHorror=[
     c.at(19.6,()=>c.inst.params.visitor.resume());
     take(c,20);if(c.t>=20.8)CLIPS.write.run(c);
   },c=>c.inst.params.visitor?.close()),
-  clip('act5_glass_hold','隔着玻璃按住十秒',21.5,glass,c=>{
-    WW.stage.renderer.domElement.style.transform='';
-    if(!c.completed)c.perf.emit('glass_release');
-  }),
   clip('act5_age_1030','一千零三十天',17,c=>{
     c.saved('decay',()=>ageing(c))(c);
     c.emit(1.5,'lamp_out',{index:0});c.emit(3.6,'lamp_out',{index:1});
