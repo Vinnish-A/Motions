@@ -45,6 +45,9 @@ ARGS = {
     'touch_side_monitor': ({'hold': 1500}, None),
     'hand_below_frame': ({'hold': 25000}, 4.0),
     'empty_chair_yaw': ({'deg': 15, 'ms': 3000}, None),
+    'act5_chin_reach_wait': ({}, 4.0),
+    'left_palm_wait': ({}, 3.0),
+    'visitor_stair_turn': ({}, 4.0),
 }
 # What the host does after an action that ends in a held state (JS, `p` is the
 # preview). empty_chair_yaw ends with her away; Momo brings her back.
