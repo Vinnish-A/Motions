@@ -78,6 +78,7 @@ import stanceAlienCuriosityTilt from './stance_alien_curiosity_tilt.js';
 import stanceContractStillness from './stance_contract_stillness.js';
 import stanceShellRejectionGlitch from './stance_shell_rejection_glitch.js';
 import tablemateEvasion3tier from './tablemate_evasion_3tier.js';
+import tapFingersDesk2Tier from './tap_fingers_desk_2tier.js';
 
 const modules = [
   ...slowHorror,
@@ -97,6 +98,7 @@ const modules = [
   leaveFrame,
   leftPalmWait,
   roosterJoltLockedIris,
+  tapFingersDesk2Tier,
   tipPenHolder,
   horrorCurtainGaze,
   horrorGonjiamClimax,
