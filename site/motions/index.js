@@ -54,6 +54,7 @@ import mutoCountBack from './muto_count_back.js';
 import mutoFaceInFront from './muto_face_in_front.js';
 import mutoHeadOver from './muto_head_over.js';
 import mutoRulesStand from './muto_rules_stand.js';
+import mutoSitWrite from './muto_sit_write.js';
 
 const modules = [
   ...slowHorror,
@@ -110,6 +111,7 @@ const modules = [
   mutoFaceInFront,
   mutoHeadOver,
   mutoRulesStand,
+  mutoSitWrite,
 ];
 
 export const moduleActions = modules.map((mod) => {
