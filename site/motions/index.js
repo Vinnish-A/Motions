@@ -58,6 +58,7 @@ import mutoSitWrite from './muto_sit_write.js';
 import mutoStopMotionStep from './muto_stop_motion_step.js';
 import mutoTurnFace from './muto_turn_face.js';
 import mutoTurnToWindow from './muto_turn_to_window.js';
+import neckRollFull from './neck_roll_full.js';
 
 const modules = [
   ...slowHorror,
@@ -118,6 +119,7 @@ const modules = [
   mutoStopMotionStep,
   mutoTurnFace,
   mutoTurnToWindow,
+  neckRollFull,
 ];
 
 export const moduleActions = modules.map((mod) => {
