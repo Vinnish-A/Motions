@@ -36,7 +36,12 @@ export function chair(c){
     g.translate(0,219+7*dent);g.scale(51,13);oval(g,0,0,1,1,crease);
     g.restore();
   };
-  frame.close=done=>{el.remove();model.visible=done?false:shown;};
+  frame.close=done=>{
+    model.visible=done?false:shown;
+    if(done && c.opts.holdChair){
+      c.rig.releaseEmptyChair=()=>{el.remove();delete c.rig.releaseEmptyChair;};
+    }else el.remove();
+  };
   return frame;
 }
 function wet(root){

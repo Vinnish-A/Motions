@@ -877,7 +877,33 @@ function chinRest(c, k, look) {
   P.lean.x += 0.08 * k; P.lean.z -= 0.06 * k; P.head.z -= 0.12 * k; P.head.x += 0.05 * k;
   if (look) { P.gaze.copy(look); }
 }
-def('chin_rest', { dur: (r) => r.range(5, 9), run(c) {
+def('chin_rest', { dur: (r,o) => o.askPen ? 10.8 : r.range(5, 9), run(c) {
+  if (c.opts.askPen) {
+    const {P,cfg}=c;
+    const rest=c.env4(.08,1.16,7.62,8.72);
+    const ask=c.env4(.6,1.88,8.33,9.27);
+    const slide=c.w(8.74,9.30), press=c.w(9.29,9.95), rise=c.w(10.04,10.8);
+    chinRest(c,rest,c.look('camera'));
+    P.blink=false; P.fixate='lock'; P.hl.body=.075;
+    P.penHeld=0;
+    P.R.pos.lerp(new V3(-.102,cfg.desk.top+.176,.474),ask);
+    P.R.pos.y+=.058*Math.sin(Math.PI*ask);
+    P.R.d1.lerp(new V3(.23,.07,.97),ask);
+    P.R.d2.set(-Math.sin(Math.PI*ask),-Math.cos(Math.PI*ask),0);
+    P.R.pole.set(-.63,-.77,-.29); P.R.grip='relaxed';
+    P.R.fingers=[.28,.16,.21,.26,.39].map(x=>x*ask);
+    P.hip.z-=.077*slide;P.lean.x+=.26*press-.13*rise;
+    P.hip.y+=.176*rise;P.hip.z+=.054*rise;
+    c.emit(8.75,'chair',{kind:'shift'});
+    for(const [h,s] of [[P.L,1],[P.R,-1]]){
+      if(!press)continue;
+      h.pos.lerp(new V3(.175*s,cfg.desk.top+.017,cfg.desk.front-cfg.desk.depth+.057),press);
+      h.eff='palm';h.grip='desk_brace';h.fingers=null;
+      h.d1.lerp(new V3(0,-.06,1),press);
+      h.d2.lerp(new V3(0,-1,0),press);
+    }
+    return;
+  }
   const d = c.dur; const k = c.env4(0.2, 1.1, d - 1.1, d - 0.2, ease.reach, ease.io);
   chinRest(c, k);
   const look = c.ch('win', 0.5) ? c.env.points.window : c.env.points.monitor;
