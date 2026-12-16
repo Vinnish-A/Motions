@@ -396,90 +396,6 @@ export const smirkFreezeIrisLock = {
 // patronizing 2cm "good pet (乖)" tap toward camera with cold faint smile -> smoothly lifts pen
 // >= 5.5cm above holder rim and drops into upright `PenHolderProp`.
 // =============================================================================
-export const patronizingRetrievePen = {
-  name: 'patronizing_retrieve_pen',
-  zh: '反悔还笔轻蔑安抚：活人灭灯后玩家反悔递回旧笔，从容拈笔朝镜头虚点安抚（乖）再插回笔筒',
-  group: 'story',
-  layer: 'body',
-  hands: 'both',
-  pen: 'free',
-  interruptible: false,
-  dur: () => 3.8,
-  init(c) {
-    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
-    const prop = ensurePenHolderProp(c.rig, c.cfg);
-    if (prop.state !== 'upright') {
-      prop.resetUpright();
-    }
-    prop.pens[0].mesh.visible = false;
-    prop.pens[0].inHolder = false;
-    prop.heroOffscreen = true;
-  },
-  run(c) {
-    const { P, rig, cfg, t, dur } = c;
-    const deskTop = cfg.desk.top;
-    const frontZ = Math.min(0.62, cfg.desk.front - 0.05);
-    c.perf.writeActive = false;
-    c.perf.writePause = true;
-    P.penHeld = 0;
-
-    const prop = ensurePenHolderProp(rig, cfg);
-    const hero = prop.pens[0];
-    const spec = hero.spec;
-
-    const envW = c.env4(0.0, 0.45, dur - 0.45, dur, quintic, quintic);
-    P.blink = false;
-    P.fixate = 'lock';
-    P.gaze.copy(c.look('camera'));
-    P.headFollow = 0.84;
-    P.head.z += 0.08 * c.env4(0.85, 1.25, 1.85, 2.25, quintic, quintic);
-    rig._clipDetachedSmileL = 0.28 * envW;
-    rig._clipDetachedSmileR = 0.22 * envW;
-    rig.setMorph('Momo_MTH_DetachedSmile_L', 0.28 * envW);
-    rig.setMorph('Momo_MTH_DetachedSmile_R', 0.22 * envW);
-    rig.setMorph('Momo_EYELID_Aloof_L', 0.28 * envW);
-    rig.setMorph('Momo_EYELID_Aloof_R', 0.28 * envW);
-    rig.setMorph('Momo_LOWERLID_Tight_L', 0.20 * envW);
-    rig.setMorph('Momo_LOWERLID_Tight_R', 0.20 * envW);
-
-    const fromR = c.saved('fromR', () => rig.wristFor('R', P.R));
-    const fromRD1 = c.saved('fromRD1', () => P.R.d1.clone());
-    const fromRD2 = c.saved('fromRD2', () => P.R.d2.clone());
-    const fromL = c.saved('fromL', () => rig.wristFor('L', P.L));
-    const fromLD1 = c.saved('fromLD1', () => P.L.d1.clone());
-    const fromLD2 = c.saved('fromLD2', () => P.L.d2.clone());
-
-    const restL=c.nbPt(.115,-.11,.03);
-    driveReturnedPen(c,prop,0.86,1.95,2.75,3.15);
-
-    // Left index finger extends in a tiny patronizing 2cm "good pet (乖)" air-tap toward camera during 0.85..2.10s!
-    const patEnv = c.env4(0.82, 1.18, 1.82, 2.22, quintic, quintic);
-    const patTap = (t > 1.22 && t < 1.80) ? Math.abs(Math.sin((t - 1.22) * Math.PI * 3.4)) * 0.020 : 0;
-    const patPt = new V3(0.085, deskTop + 0.215 - patTap, 0.32 + patTap * 0.5);
-
-    P.L.pos.lerpVectors(t < 2.22 ? fromL : restL, patPt, patEnv);
-    P.L.eff = 'wrist';
-    P.L.a1 = 'f';
-    P.L.d1.copy(fromLD1).lerp(new V3(-0.08, 0.52, 0.85).normalize(), patEnv).normalize();
-    P.L.a2 = 'p';
-    P.L.d2.copy(fromLD2).lerp(new V3(-0.22, -0.84, 0.50).normalize(), patEnv).normalize();
-    P.L.pole.set(0.38, -0.76, -0.50);
-    P.L.grip = patEnv > 0.4 ? 'point' : 'relaxed';
-    P.L.hl = 0.048;
-
-    c.emit(0.86, 'motionCue', { phase: 'patronizing_pinch_retrieve' });
-    c.emit(1.36, 'motionCue', { phase: 'patronizing_good_pet_tap' });
-    c.emit(1.36, 'foley', { sfx: 'pat' });
-    c.emit(3.15, 'motionCue', { phase: 'pen_inserted', index: 0, patronizing: true });
-    c.emit(3.15, 'foley', { sfx: 'pen_insert_cup' });
-  },
-  end(c) {
-    const prop = c.rig._sharedPenHolderProp;
-    if (prop) prop.resetUpright();
-    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
-    c.perf.penInHand = true;
-  },
-};
 
 // =============================================================================
 // D04: `qbox_casual_brush_off`
@@ -1760,7 +1676,6 @@ export const ibCrawlLungeSnatchBlackout = {
 export const BRANCH_AND_IB_SUITE_CLIPS = [
   tauntLonelyChuckle,
   smirkFreezeIrisLock,
-  patronizingRetrievePen,
   qboxCasualBrushOff,
   qboxBoundaryLeanBite,
   vodDmInterceptErase,
