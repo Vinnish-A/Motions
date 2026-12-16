@@ -47,6 +47,7 @@ import hankyWraithCrouchBehind from './hanky_wraith_crouch_behind.js';
 import hankyWraithDrop from './hanky_wraith_drop.js';
 import ibBlackoutCrawlDemandPen from './ib_blackout_crawl_demand_pen.js';
 import ibSpotEscapeBraceFrameExit from './ib_spot_escape_brace_frame_exit.js';
+import leanBackCeiling from './lean_back_ceiling.js';
 
 const modules = [
   ...slowHorror,
@@ -96,6 +97,7 @@ const modules = [
   hankyWraithDrop,
   ibBlackoutCrawlDemandPen,
   ibSpotEscapeBraceFrameExit,
+  leanBackCeiling,
 ];
 
 export const moduleActions = modules.map((mod) => {
