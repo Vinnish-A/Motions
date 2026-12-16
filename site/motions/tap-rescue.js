@@ -49,7 +49,7 @@ const beats={
   face:['微抬下巴，表情凝住',.90], voice:['无声张口',.98],
   unknown:['停指冷视',.73], sip:['直接饮水',0],
   throw_holder:['掷筒撞屏，旧笔停在桌沿',3.72],
-  throw_book:['掷书撞屏',3.04], throw_cup:['掷杯撞屏，空手悬停',null],
+  throw_book:['掷书撞屏',3.04],
   throw_pen:['抽出旧笔掷穿屏幕',null],
 };
 
