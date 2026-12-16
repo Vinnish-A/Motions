@@ -2,6 +2,7 @@ import { slowHorror } from './slow-horror.js';
 import { tapRescues } from './tap-rescue.js';
 import { responses } from './story-responses.js';
 import { ALIASES, CLIPS } from '../stage/actions.js';
+import attentionGlance from './attention_glance.js';
 import { BRANCH_AND_IB_SUITE_CLIPS } from './branch-and-ib-suite.js';
 import { CUTE_DAILY_SUITE_CLIPS } from './cute-daily-suite.js';
 import danmakuReadReply from './danmaku-read-reply.js';
@@ -20,6 +21,7 @@ const modules = [
   ...slowHorror,
   ...responses,
   ...tapRescues,
+  attentionGlance,
   listenBriefly,
   danmakuReadReply,
   thunderStartleReact,
