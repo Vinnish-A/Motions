@@ -33,9 +33,22 @@
 4. 在 Motions 根目录运行 `python3 tools/review.py act3_tap_stand act3_tap_throw_holder act3_double_throw_pen`。追逐和 314 用 `python3 tools/review_vr.py butoh_limp_drag`。每条独立重置、预热、固定机位，按时序截 8–12 帧到 review/ID.png。看图人和视觉子代理分别记录 ID、秒数、问题。检查准备、承重、接触、视线、节奏、收势和中断。起身先退椅，再压近沿，前移蹬起，站稳才松手。穿模、锁肘、道具自行移动均退回。网页合成、撞击声和屏底落笔在真实页面复验。
 5. 模型在 site/models，预览场景在 site/fixtures 和 site/room.js，小游戏素材在 assets/momo-games。项目不商用。现有素材，包括梗音频、梗视频、投屏、主仓 site/img 和 site/audio，均保持原文件和引用。需要动时先列清单交 Claude，由用户决定。新增音效可用网上公开素材。
 
+## HORROR-4 交接
+
+以下四项视觉初审未通过。momo3 已调整动作，链接仍为**调整前的条带图**。新版尚未复验，请从对应的 Monet 节点复拍。
+
+| ID 与调整前截图 | 出处 | 演出要求 | 现状与复验重点 |
+|---|---|---|---|
+| [act3_wet_merge](../review/act3_wet_merge.png) | 第三幕 · 芝士出事 | 真身湿发滴水，进门后俯身与分身重合 | 看走路时手臂与步态是否协调、水滴方向是否自然、分身是否始终静止 |
+| [act4_underdesk_return](../review/act4_underdesk_return.png) | 第四幕 §3 · 她悄悄回来 | 四指扣住桌沿，露半张脸翻眼，再归座 | 看目光变化、指腹扣桌和落座时的桌椅接触 |
+| [act5_age_1030](../review/act5_age_1030.png) | 第五幕 3.1 | 灯逐盏熄灭，最后只剩黄笔 | 现用台灯和屏幕表现明暗变化。复核湿衣、枯叶和暗处黄笔的轮廓 |
+| [act5_floor3_doors](../review/act5_floor3_doors.png) | 第五幕 3.2 | 死者站在门口转头 | 目前为剪影占位。在真实走廊复核转头是否可见、人物是否能辨认 |
+
+[act4_empty_turn](../review/act4_empty_turn.png) 和 [act5_glass_hold](../review/act5_glass_hold.png) 已通过条带图验收。
+
 ## 上轮待复验索引
 
-以下引用四批旧图的退回或存疑记录。MOTION-6 已重拍，旧问题用于定位复验重点，不能直接当成新版结论。跨幕待机、点播按入口标注。完整步骤见[动作清单](momo-action-inventory.md)。HORROR-4 尚未收到独立交接结果。
+以下引用四批旧图的退回或存疑记录。MOTION-6 已重拍，旧问题用于定位复验重点，不能直接当成新版结论。跨幕待机、点播按入口标注。完整步骤见[动作清单](momo-action-inventory.md)。
 
 | ID 与新图 | 出处 | 要求 | 旧图状态及复看重点 |
 |---|---|---|---|
