@@ -36,6 +36,7 @@ import adjustCollarFocusSettle from './adjust_collar_focus_settle.js';
 import bixianHoldPen from './bixian_hold_pen.js';
 import cup2Give from './cup2_give.js';
 import danceBackToDoor from './dance_back_to_door.js';
+import danceGlance from './dance_glance.js';
 
 const modules = [
   ...slowHorror,
@@ -74,6 +75,7 @@ const modules = [
   bixianHoldPen,
   cup2Give,
   danceBackToDoor,
+  danceGlance,
 ];
 
 export const moduleActions = modules.map((mod) => {
