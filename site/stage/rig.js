@@ -523,8 +523,8 @@ export class Rig {
       if (botVerts?.size) {
         for (const i of botVerts) {
           const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-          if (y <= 0.825) continue;
-          const t = clamp((y - 0.825) / 0.034, 0, 1);
+          if (y <= 0.880) continue;
+          const t = clamp((y - 0.880) / 0.034, 0, 1);
           const smooth = t * t * (3 - 2 * t);
           const hipCx = x >= 0 ? Math.min(x, 0.072) : Math.max(x, -0.072);
           const nx = x + (hipCx - x) * (0.52 * smooth);
@@ -563,72 +563,10 @@ export class Rig {
           }
         }
 
-        for (const i of topVerts) {
-          let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-          if (y < 1.025 && Math.abs(x) < 0.215) {
-            const th = clamp((1.025 - y) / 0.195, 0, 1);
-            const sh = th * (0.45 + 0.55 * th); // Monotonic cone flare from waist (1.025m) to hem (0.830m)
-            const r = Math.hypot(x, z) || 1;
-            // Extra boost in the mid-skirt wall (y in [0.845, 0.955]) so it stays strictly outside the rolled bottom rim!
-            const wallBoost = Math.sin(clamp((y - 0.832) / 0.145, 0, 1) * Math.PI) * 0.014;
-            const flare = 0.038 * sh + wallBoost;
-            x += (x / r) * flare;
-            z += (z / r) * (flare * 1.22);
-            changed = true;
-
-            // Harmonize lower T-shirt skirt skin weights with UpperLeg flexion so high kicks/squats lift the hem!
-            if (si && sw && aimL >= 0 && aimR >= 0 && y < 0.995) {
-              const kt = clamp((0.995 - y) / 0.165, 0, 1);
-              const targetLegTotal = 0.72 * (kt * kt * (3 - 2 * kt));
-              const sideW = clamp(0.5 + x / 0.095, 0, 1); // 1 = left leg, 0 = right leg, smooth across center!
-              const map = new Map();
-              for (let c = 0; c < 4; c++) {
-                const bIdx = si.getComponent(i, c);
-                const wVal = sw.getComponent(i, c);
-                if (wVal > 1e-5) map.set(bIdx, (map.get(bIdx) || 0) + wVal);
-              }
-              const curL = map.get(aimL) || 0;
-              const curR = map.get(aimR) || 0;
-              const curNonLeg = Math.max(0, 1 - curL - curR);
-              if (targetLegTotal > curL + curR && curNonLeg > 1e-4) {
-                const remainNonLeg = Math.max(0, 1 - targetLegTotal);
-                const scaleNonLeg = remainNonLeg / curNonLeg;
-                for (const [bIdx, wVal] of [...map.entries()]) {
-                  if (bIdx !== aimL && bIdx !== aimR) map.set(bIdx, wVal * scaleNonLeg);
-                }
-                map.set(aimL, targetLegTotal * sideW);
-                map.set(aimR, targetLegTotal * (1 - sideW));
-                const sorted = [...map.entries()].filter((e) => e[1] > 1e-5).sort((a, b) => b[1] - a[1]).slice(0, 4);
-                const wSum = sorted.reduce((acc, e) => acc + e[1], 0) || 1;
-                for (let c = 0; c < 4; c++) {
-                  if (c < sorted.length) {
-                    si.setComponent(i, c, sorted[c][0]);
-                    sw.setComponent(i, c, sorted[c][1] / wSum);
-                  } else {
-                    si.setComponent(i, c, 0);
-                    sw.setComponent(i, c, 0);
-                  }
-                }
-                si.needsUpdate = true;
-                sw.needsUpdate = true;
-              }
-            }
-          }
-          // Gentle lower underarm sleeve taper (0.16 instead of 0.38 so sleeve triangles NEVER self-fold!)
-          if (Math.abs(x) > 0.192 && y < 1.258) {
-            const tx = clamp((Math.abs(x) - 0.192) / 0.090, 0, 1);
-            const ty = clamp((1.258 - y) / 0.072, 0, 1);
-            const ts = tx * ty;
-            y += (1.262 - y) * (0.16 * ts);
-            z *= (1 - 0.10 * ts);
-            changed = true;
-          }
-          pos.setXYZ(i, x, y, z);
-        }
+        // Preserve native straight VRoid T-shirt silhouette, pelvis/spine weights, and authored MToon normals
       }
       if (changed) {
         pos.needsUpdate = true;
-        o.geometry.computeVertexNormals();
       }
     });
   }
@@ -663,15 +601,6 @@ export class Rig {
       if (a) cols.push(a); if (b) cols.push(b);
     }
     const group = { name: 'shirt', colliders: cols };
-    const legHemCols = [];
-    for (const sd of ['left', 'right']) {
-      const uL = wp(sd + 'UpperLeg'), lL = wp(sd + 'LowerLeg');
-      if (!uL || !lL) continue;
-      const ulVec = lL.clone().sub(uL);
-      const cLeg = mk(sd + 'UpperLeg', [0, 0.022, 0.022], [ulVec.x * 0.80, ulVec.y * 0.80, ulVec.z * 0.80 + 0.024], 0.128);
-      if (cLeg) legHemCols.push(cLeg);
-    }
-    const legHemGroup = legHemCols.length ? { name: 'legHem', colliders: legHemCols } : null;
     for (const j of sm.joints) {
       if (/Hair/i.test(j.bone.name)) {
         if (!j.colliderGroups.includes(group)) j.colliderGroups.push(group);
@@ -679,21 +608,8 @@ export class Rig {
         j.settings.dragForce = Math.max(j.settings.dragForce, 0.94);
       }
       if (/TopsUpperArm/i.test(j.bone.name)) {
-        // Delete inertial sleeve-lip spring joints so fast arm whips (M80/M82/M83/M98) NEVER lag & fold dark inner-cuff triangles through the outer white sleeve!
         sm.joints.delete(j);
         continue;
-      }
-      if (/TopsUpperLeg/i.test(j.bone.name)) {
-        j.settings.stiffness = 0.85;
-        j.settings.dragForce = 0.92;
-        if (legHemGroup && !j.colliderGroups.includes(legHemGroup)) j.colliderGroups.push(legHemGroup);
-        for (const cg of j.colliderGroups) {
-          for (const col of cg.colliders || []) {
-            if (col.shape && typeof col.shape.radius === 'number' && col.shape.radius < 0.112) {
-              col.shape.radius = 0.112;
-            }
-          }
-        }
       }
     }
     sm._isSortedJointsDirty = true;
