@@ -328,67 +328,6 @@ export const tauntLonelyChuckle = {
 // straightens head pitch downward (+0.06 rad Kubrick stare), freezes breathing (P.still = 0.96),
 // and locks pupils dead-center on camera!
 // =============================================================================
-export const smirkFreezeIrisLock = {
-  name: 'smirk_freeze_iris_lock',
-  zh: '冷笑骤敛锁死：挑逗碰笔后见公屏跳出真暗号，笑意3帧归零双瞳死锁镜头',
-  group: 'director',
-  layer: 'body',
-  hands: 'none',
-  pen: 'any',
-  interruptible: false,
-  dur: () => 2.8,
-  init(c) {
-    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
-  },
-  run(c) {
-    const { P, rig, t, dur } = c;
-    c.perf.writeActive = false;
-    c.perf.writePause = true;
-
-    const cam = c.look('camera');
-    P.gaze.copy(cam);
-    P.blink = false;
-    P.fixate = 'lock';
-    rig.eyeOv = cam.clone();
-
-    // Smirk weight: ramps in fast 0..0.14s, holds at 1.0 until 0.45s, then drops 1 -> 0 in EXACT 3 frames (0.05s)!
-    let smirkW = 0;
-    if (t < 0.14) smirkW = ease.out(t / 0.14);
-    else if (t < 0.45) smirkW = 1.0;
-    else if (t < 0.50) smirkW = 1.0 - (t - 0.45) / 0.05;
-    else smirkW = 0.0;
-
-    const lockW = t < 0.45 ? 0 : t < 0.62 ? quintic((t - 0.45) / 0.17) : (1 - quintic(clamp((t - (dur - 0.35)) / 0.35, 0, 1)));
-
-    P.expr.happy = 0;
-    rig._clipDetachedSmileL = 0.38 * smirkW;
-    rig._clipDetachedSmileR = 0.34 * smirkW;
-    rig.setMorph('Momo_MTH_DetachedSmile_L', 0.38 * smirkW);
-    rig.setMorph('Momo_MTH_DetachedSmile_R', 0.34 * smirkW);
-    rig.setMorph('Fcl_EYE_Joy', 0.18 * smirkW);
-
-    // Tilted playful head -> snaps upright & pitches downward +0.06 rad into dead-still Kubrick stare
-    P.head.z += 0.13 * smirkW;
-    P.head.x += -0.04 * smirkW + 0.06 * lockW;
-    P.headFollow = mix(0.76, 0.94, lockW);
-    P.hl.head = (t >= 0.45 && t < 0.68) ? 0.035 : 0.12;
-
-    if (t >= 0.45) {
-      P.still = 0.96 * lockW;
-      rig.unc.noBreath = lockW > 0.25;
-      rig.setMorph('Momo_EYELID_Aloof_L', 0.26 * lockW);
-      rig.setMorph('Momo_EYELID_Aloof_R', 0.26 * lockW);
-      rig.setMorph('Momo_LOWERLID_Tight_L', 0.30 * lockW);
-      rig.setMorph('Momo_LOWERLID_Tight_R', 0.30 * lockW);
-      rig.setMorph('Fcl_EYE_HighlightHide', 0.58 * lockW);
-    }
-
-    c.emit(0.46, 'motionCue', { phase: 'smirk_zeroed_3frame', irisLocked: true });
-  },
-  end(c) {
-    clearBranchAndIbState(c.rig, (c.env || c.perf?.env));
-  },
-};
 
 // =============================================================================
 // D03: `patronizing_retrieve_pen`
@@ -1264,7 +1203,6 @@ export const ibCrawlLungeSnatchBlackout = {
 
 export const BRANCH_AND_IB_SUITE_CLIPS = [
   tauntLonelyChuckle,
-  smirkFreezeIrisLock,
   qboxCasualBrushOff,
   vodDmInterceptErase,
   softCallOutRegular,

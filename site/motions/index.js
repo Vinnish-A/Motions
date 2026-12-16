@@ -73,6 +73,7 @@ import settleIn from './settle_in.js';
 import shoulderRoll from './shoulder_roll.js';
 import sitBack from './sit_back.js';
 import sleepySway from './sleepy_sway.js';
+import smirkFreezeIrisLock from './smirk_freeze_iris_lock.js';
 
 const modules = [
   ...slowHorror,
@@ -148,6 +149,7 @@ const modules = [
   shoulderRoll,
   sitBack,
   sleepySway,
+  smirkFreezeIrisLock,
 ];
 
 export const moduleActions = modules.map((mod) => {
