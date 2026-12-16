@@ -376,16 +376,6 @@ def('read_book', { pen: 'any', dur: (r, o) => (o.ms ? o.ms / 1000 : r.range(9, 1
   c.P.L.pos.add(new V3(0.0, 0, -0.01));
   if (n > 0 && u < 0.05 && c.ch('pg' + n, 0.0)) c.perf.wantPage = true;
 } });
-def('read_finger', { pen: 'any', dur: (r, o) => (o.ms ? o.ms / 1000 : r.range(8, 16)), run(c) {
-  // left index finger under the lines of her left page, lips murmuring
-  const lineDur = c.r('ld', 1.8, 2.8), n = Math.floor(c.t / lineDur), u = (c.t % lineDur) / lineDur;
-  const k = c.env4(0,.6,c.dur-.62,c.dur);
-  c.P.R.pos.x-=.095*k;c.P.R.pos.z-=.085*k;c.P.R.pos.y+=.038*k;
-  const p = c.nbPt(-.044-ease.sine(u)*.097, -0.04 - (n % 9) * 0.0085, 0.003);
-  blendHand(c.P.L, k, p, new V3(0.35, -0.45, 0.82), new V3(0.1, -0.95, -0.2), 'point', 'tip', new V3(0.75, -0.3, -0.55));
-  c.P.gaze.copy(p); c.P.headFollow = 0.6; c.P.lean.x += 0.05;
-  c.perf.mouthW = Math.max(0, Math.sin(c.t * 9.3) * Math.sin(c.t * 3.1)) * 0.12; c.perf.mouthShape = 'aa';
-} });
 def('think_pen_chin', { pen: 'need', dur: (r) => r.range(2.6, 4.2), run(c) {
   // not a photo pose: a tired student propping her head. The free hand comes up, the knuckles take the jaw just
   // off-centre, the elbow stays down on the desk and the head sinks a little into it; the pen hand stays on the page,
