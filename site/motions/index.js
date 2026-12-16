@@ -77,6 +77,7 @@ import smirkFreezeIrisLock from './smirk_freeze_iris_lock.js';
 import stanceAlienCuriosityTilt from './stance_alien_curiosity_tilt.js';
 import stanceContractStillness from './stance_contract_stillness.js';
 import stanceShellRejectionGlitch from './stance_shell_rejection_glitch.js';
+import tablemateEvasion3tier from './tablemate_evasion_3tier.js';
 
 const modules = [
   ...slowHorror,
@@ -156,6 +157,7 @@ const modules = [
   stanceAlienCuriosityTilt,
   stanceContractStillness,
   stanceShellRejectionGlitch,
+  tablemateEvasion3tier,
 ];
 
 export const moduleActions = modules.map((mod) => {
