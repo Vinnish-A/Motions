@@ -16,6 +16,7 @@ import thunderStartleReact from './thunder-startle-react.js';
 import tipPenHolder from './tip-pen-holder.js';
 import volumeReach from './volume-reach.js';
 import act1PhoneDropStare from './act1_phone_drop_stare.js';
+import act1PhoneLaugh from './act1_phone_laugh.js';
 
 const modules = [
   ...slowHorror,
@@ -26,6 +27,7 @@ const modules = [
   thunderStartleReact,
   volumeReach,
   act1PhoneDropStare,
+  act1PhoneLaugh,
   tipPenHolder,
   horrorCurtainGaze,
   horrorGonjiamClimax,
