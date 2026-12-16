@@ -12,6 +12,7 @@
 //         `eyeState = 'anomaly'` zero-blink deadpan camera lock on ANY `variant === 'anomaly'` M01–M108 action!
 //   - C05 `stance_contract_stillness`, C06 `stance_alien_curiosity_tilt` (22°), C07 `stance_shell_rejection_glitch` (3-frame),
 //     C08 `tablemate_closeup_push_cup2` (+[0.12, 0.04]), C09 `day1031_hard_freeze_12s_stare`, plus C10–C14!
+import { tapDesk, seatLegs, restoreLegs } from './tap-rescue.js';
 import * as THREE from 'three';
 import { bodyDirToWorld, bodyLocalToWorld, getBodyLandmarks } from '../skills/gesture-rhythm-lib.js';
 import { handFlat, handPen } from '../stage/actions.js';
@@ -320,6 +321,10 @@ export const tapFingersDesk2Tier = {
   dur: (_r, opts) => (typeof opts?.duration === 'number' ? opts.duration : 5.6),
   init(c) {
     clearHorrorSuiteState(c.rig);
+    c.rig.tapFallenCup=null;
+    c.rig.cocoa.visible=true;
+    tapDesk(c.rig,c.cfg);
+    seatLegs(c);
     c.inst.params._tapPhase = 0;
     c.inst.params._wasDown = false;
     c.inst.params._tapCount = 0;
@@ -421,6 +426,7 @@ export const tapFingersDesk2Tier = {
     c.P.L.fingers = null;
     c.P.L.hl = 0.04; // Snappy <= 0.12s handoff to any interrupting hand action!
     clearHorrorSuiteState(c.rig);
+    restoreLegs(c);
     c.perf.tapTier = 1;
     c.perf.emit('tap_knock_stop', {});
   },

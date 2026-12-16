@@ -12,44 +12,33 @@ const response = (name, zh, seconds, run, hands = 'L') => ({
 function yellowPen(c, mode, start = 0) {
   const {rig, cfg, P, t} = c;
   const prop = ensurePenHolderProp(rig,cfg);
-  const hero = prop.pens[0];
   const slot = prop.slotInsideTransform(0);
   const up = new V3(0,1,0).applyQuaternion(slot.quat);
   const grasp = slot.pos.clone().addScaledVector(up,0.044);
   const clear = grasp.clone().addScaledVector(up,0.145);
   const hand = P.L;
   const rest = hand.pos.clone();
-  const reclaim = mode === 'reclaim', toss = mode === 'throw';
+  const reclaim = mode === 'reclaim';
   const at = (a,b) => c.w(start+a,start+b,ease.io);
   const hold = new V3(.145,cfg.desk.top+.169,.282);
   const tap = new V3(.13,cfg.desk.top+PEN_L/2+.044,.291);
   const gripAt = reclaim ? 0 : 0.95;
-  const release = toss ? 2.24 : reclaim ? 5.48 : 3.96;
+  const release = reclaim ? 5.48 : 3.96;
   const held = t >= start+gripAt && t < start+release;
   const point = reclaim ? hold.clone() : rest.clone().lerp(grasp,at(0.16,0.95));
   if (!reclaim) {
     point.y += 0.072*Math.sin(Math.PI*at(0.16,0.95));
     point.lerp(clear,at(0.98,1.46)).lerp(hold,at(1.46,1.89));
+    point.lerp(tap,at(1.9,2.18)).lerp(hold,at(2.18,2.39)).lerp(tap,at(2.44,2.66));
+    c.emit(2.18,'foley',{sfx:'pen_tap_1'});
+    c.emit(2.66,'foley',{sfx:'pen_tap_1'});
   }
-  if (toss) {
-    const cast = at(1.89,2.30);
-    point.lerp(new V3(0.055,cfg.desk.top+0.225,0.54),cast);
-    point.y += 0.068*Math.sin(Math.PI*cast);
-    point.lerp(rest,at(2.46,3.38));
-    P.lean.x += 0.18*c.env4(1.81,2.28,2.36,3.4);
-  } else {
-    if (!reclaim) {
-      point.lerp(tap,at(1.9,2.18)).lerp(hold,at(2.18,2.39)).lerp(tap,at(2.44,2.66));
-      c.emit(2.18,'foley',{sfx:'pen_tap_1'});
-      c.emit(2.66,'foley',{sfx:'pen_tap_1'});
-    }
-    point.lerp(clear,at(release-1.24,release-0.61)).lerp(grasp,at(release-0.61,release));
-    point.lerp(rest,at(release+0.08,release+0.82));
-    point.y += 0.06*Math.sin(Math.PI*at(release+0.08,release+0.82));
-  }
+  point.lerp(clear,at(release-1.24,release-0.61)).lerp(grasp,at(release-0.61,release));
+  point.lerp(rest,at(release+0.08,release+0.82));
+  point.y += 0.06*Math.sin(Math.PI*at(release+0.08,release+0.82));
   P.gaze.copy(c.look('camera'));
   const reach = (reclaim ? 0 : c.env4(0,0.19,1.23,1.75)) +
-    (toss ? 0 : c.env4(start+release-1.45,start+release-1,start+release,start+release+0.6));
+    (c.env4(start+release-1.45,start+release-1,start+release,start+release+0.6));
   P.gaze.lerp(grasp,reach);
   P.lean.x += 0.135*reach;
   P.lean.z -= 0.065*reach;
@@ -67,16 +56,9 @@ function yellowPen(c, mode, start = 0) {
     prop.setPenHeldByHand(0,palm,up.clone().negate(),0.044);
   } else if (t>=start+release) {
     prop.heroCaughtInHand=false;
-    if (toss) {
-      const launch=c.saved('release',()=>hero.mesh.position.clone());
-      const flight=(t-start-release)/0.34;
-      if (flight<1) {
-        hero.mesh.position.copy(launch).add(new V3(-0.1*flight,0.20*flight-0.34*flight*flight,0.88*flight));
-        hero.mesh.rotation.x=flight*4;
-      } else prop.setHeroOffscreen(true);
-    } else prop.placePenInSlot(0);
+    prop.placePenInSlot(0);
   }
-  c.emit(start+release,'motionCue',{phase:toss?'throw_release':'pen_inserted'});
+  c.emit(start+release,'motionCue',{phase:'pen_inserted'});
 }
 
 export function reclaim(c,start=0) {
@@ -137,7 +119,6 @@ export const responses = [
       c.perf.writePause=true;
     },'none');
   }),
-  penResponse('act3_double_throw_pen','分身停叩，抽出黄笔向镜头掷出',3.65,'throw'),
   penResponse('act1_pen_unreturned_reclaim','黑幕后攥笔盯住玩家，再将笔插回筒里',6.55,'reclaim'),
   penResponse('twisted_pen_tap_return','抽出旧笔敲两下桌面，再插回去',5,'tap'),
   response('twisted_dead_stare','停笔抬眼，无声拒绝',6.4,c=>{

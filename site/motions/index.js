@@ -1,3 +1,5 @@
+import { slowHorror } from './slow-horror.js';
+import { tapRescues } from './tap-rescue.js';
 import { responses } from './story-responses.js';
 import { ALIASES, CLIPS } from '../stage/actions.js';
 import { BRANCH_AND_IB_SUITE_CLIPS } from './branch-and-ib-suite.js';
@@ -15,7 +17,9 @@ import tipPenHolder from './tip-pen-holder.js';
 import volumeReach from './volume-reach.js';
 
 const modules = [
+  ...slowHorror,
   ...responses,
+  ...tapRescues,
   listenBriefly,
   danmakuReadReply,
   thunderStartleReact,
@@ -37,6 +41,7 @@ export const moduleActions = modules.map((mod) => {
     group,
     layer,
     hands,
+    mug = false,
     pen = 'any',
     interruptible = true,
     alwaysInterruptible = false,
@@ -58,7 +63,7 @@ export const moduleActions = modules.map((mod) => {
         return run(c);
       }
     : run;
-  CLIPS[name] = { meta, pen, alwaysInterruptible, dur, init, run: wrappedRun, end };
+  CLIPS[name] = { meta, pen, mug, alwaysInterruptible, dur, init, run: wrappedRun, end };
   return meta;
 });
 
