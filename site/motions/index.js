@@ -44,6 +44,7 @@ import hairFiddle from './hair_fiddle.js';
 import hankyBlankSeated from './hanky_blank_seated.js';
 import hankyWraithCircle from './hanky_wraith_circle.js';
 import hankyWraithCrouchBehind from './hanky_wraith_crouch_behind.js';
+import hankyWraithDrop from './hanky_wraith_drop.js';
 
 const modules = [
   ...slowHorror,
@@ -90,6 +91,7 @@ const modules = [
   hankyBlankSeated,
   hankyWraithCircle,
   hankyWraithCrouchBehind,
+  hankyWraithDrop,
 ];
 
 export const moduleActions = modules.map((mod) => {
