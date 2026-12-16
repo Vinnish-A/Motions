@@ -178,61 +178,6 @@ export function clearTwistedPerfunctoryModifier(world) {
 // -----------------------------------------------------------------------------
 
 // -----------------------------------------------------------------------------
-// C04: `twisted_perfunctory_demo`
-// Standalone inspectable clip previewing `twisted_perfunctory_modifier` (48% attenuated
-// half-hearted idol wave/cheer + `Momo_MTH_DetachedSmile` 0.28 + deadpan `anomaly` camera lock).
-// -----------------------------------------------------------------------------
-export const twistedPerfunctoryDemo = {
-  name: 'twisted_perfunctory_demo',
-  zh: '敷衍异变态示范：双臂幅度收缩48%机械应付挥手比心，嘴角挂着0.28假笑，死寂双瞳零眨眼直视镜头',
-  group: 'director',
-  layer: 'body',
-  hands: 'both',
-  pen: 'free',
-  dur: () => 3.2,
-  init(c) {
-    clearHorrorSuiteState(c.rig);
-  },
-  run(c) {
-    const { P, rig, cfg, t, dur } = c;
-    const deskTop = cfg.desk.top;
-    c.perf.writeActive = false;
-    c.perf.writePause = true;
-
-    const envW = c.env4(0.0, 0.45, dur - 0.45, dur, quintic, quintic);
-    const sw = Math.sin(t * Math.PI * 2.8) * 0.08 * envW;
-
-    // Unattenuated energetic double cheer target:
-    const fullL = new V3(0.28 + sw, deskTop + 0.34, 0.36);
-    const neutralL = new V3(.135,deskTop+.035,.272);
-    P.L.pos.lerpVectors(neutralL,fullL,envW*.46);
-    P.L.eff='wrist';
-    P.L.a1='f';P.L.d1.set(sw*.46,.48*envW,.93).normalize();
-    P.L.a2='p';P.L.d2.set(-.26,-1+.91*envW,.78*envW).normalize();
-    P.L.grip='relaxed'; P.L.hl=.047;
-    handFlat(P.R,c.nbPt(-.128,-.116,.022),'R');
-    P.blink = false;
-    P.fixate = 'lock';
-    P.gaze.copy(c.look('camera'));
-    P.headFollow = 0.82;
-    P.expr.happy = 0;
-
-    rig.setMorph('Momo_EYELID_Aloof_L', 0.34 * envW);
-    rig.setMorph('Momo_EYELID_Aloof_R', 0.34 * envW);
-    rig.setMorph('Momo_LOWERLID_Tight_L', 0.28 * envW);
-    rig.setMorph('Momo_LOWERLID_Tight_R', 0.28 * envW);
-    rig.setMorph('Fcl_EYE_HighlightHide', 0.52 * envW);
-    rig.setMorph('Momo_MTH_DetachedSmile_L', 0.28 * envW);
-    rig.setMorph('Momo_MTH_DetachedSmile_R', 0.28 * envW);
-
-    c.emit(0.45, 'motionCue', { phase: 'twisted_perfunctory_active', attenuation: 0.48, detachedSmile: 0.28 });
-  },
-  end(c) {
-    clearHorrorSuiteState(c.rig);
-  },
-};
-
-// -----------------------------------------------------------------------------
 // C05: `stance_contract_stillness`
 // -----------------------------------------------------------------------------
 
@@ -549,7 +494,6 @@ export const fourthWallLeanCloseWhisper = {
 };
 
 export const HORROR_STORYLINE_SUITE_CLIPS = [
-  twistedPerfunctoryDemo,
   tablemateCloseupPushCup2,
   curtainGlanceDoubleTake,
   penHoverPhantomTrace,
