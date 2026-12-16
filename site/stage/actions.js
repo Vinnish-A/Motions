@@ -841,15 +841,6 @@ def('shoulder_roll', { dur: (r) => r.range(2.6, 3.4), run(c) {
   P.shL.y += env * 0.21 * Math.cos(ph); P.shR.y += env * 0.21 * Math.cos(ph + 0.3);
   P.head.x -= 0.05 * env; P.lid = 0.25 * env;
 } });
-def('sit_back', { dur: (r) => r.range(4.5, 7), run(c) {
-  const d = c.dur, P = c.P; const k = c.env4(0.2, 1.1, d - 1.2, d - 0.2, ease.io, ease.io);
-  P.lean.x-=.34*k; P.hip.z-=.088*k; P.hip.y -= 0.01 * k;
-  P.R.pos.add(new V3(0, 0.006 * k, -0.09 * k)); P.L.pos.add(new V3(0, 0, -0.1 * k));
-  const look = c.ch('mon', 0.5) ? c.env.points.monitor : new V3(0.1, 1.75, 1.2);
-  P.gaze.lerp(look, c.env4(0.8, 1.4, d - 1.6, d - 0.8)); P.headFollow = 0.6;
-  if (c.t > 1.2 && c.t < 1.3) P.breath = 1.8;
-  c.emit(0.3, 'chair', { kind: 'lean_back' }); c.emit(d - 1.0, 'chair', { kind: 'lean_in' });
-} });
 def('settle_in', { dur: (r) => r.range(1.9, 2.5), run(c) {
   const P = c.P, d = c.dur;
   const up = c.env4(0.05, 0.4, 0.6, 1.1, ease.out, ease.io), sh = c.env4(0.5, 0.75, 0.9, 1.4, ease.out, ease.io);
