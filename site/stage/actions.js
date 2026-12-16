@@ -935,26 +935,6 @@ def('hair_tuck', { dur: (r) => r.range(2.3, 2.9), run(c) {
   P.head.z -= 0.1 * e; P.head.y -= 0.08 * e; P.lean.z -= 0.03 * e;
   c.perf.hairPush = t > 0.6 && t < 1.5 ? 1 : 0;
 } });
-def('hair_fiddle', { dur: (r) => r.range(4, 6), run(c) {
-  const d = c.dur, P = c.P;
-  c.rig._allowNearFaceFlex = true;
-  const k = c.env4(0.12, 0.95, d - 0.95, d - 0.08, ease.io, ease.io);
-  const ph = c.t * TAU * c.r('hz', 1.1, 1.6);
-  const lock = c.rig.headWorld(new V3(0.108+Math.cos(ph)*.012,-.166+Math.sin(ph)*.012,.154));
-  const from = c.saved('l', () => c.rig.wristFor('L', P.L));
-  const fromD1 = c.saved('ld1', () => P.L.d1.clone());
-  const fromD2 = c.saved('ld2', () => P.L.d2.clone());
-  P.L.pos.lerpVectors(from, lock, k);
-  P.L.eff = 'wrist';
-  P.L.a1 = 'f'; P.L.d1.copy(fromD1).lerp(new V3(-0.22, 0.88, 0.42), k).normalize();
-  P.L.a2 = 'p'; P.L.d2.copy(fromD2).lerp(new V3(-0.90, -0.22, -0.36), k).normalize();
-  P.L.grip = k > 0.35 ? 'pinch' : 'relaxed';
-  P.L.pole.set(0.36, -0.78, -0.50);
-  P.L.hl = 0.065;
-  P.gaze.lerp(c.env.points.monitor, c.env4(0.4, 1.1, d - 1, d - 0.3));
-  P.headFollow = 0.4;
-  P.head.z -= 0.05 * k;
-}, end(c) { c.rig._allowNearFaceFlex = false; } });
 def('rub_hands', { pen: 'free', dur: (r) => r.range(2.6, 3.4), run(c) {
   const d = c.dur, P = c.P; const k = c.env4(0.1, 0.7, d - 0.7, d - 0.05, ease.reach, ease.io);
   const fr = c.saved('r', () => P.R.pos.clone()), fl = c.saved('l', () => P.L.pos.clone());
