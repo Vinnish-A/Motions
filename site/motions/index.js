@@ -49,6 +49,7 @@ import ibBlackoutCrawlDemandPen from './ib_blackout_crawl_demand_pen.js';
 import ibSpotEscapeBraceFrameExit from './ib_spot_escape_brace_frame_exit.js';
 import leanBackCeiling from './lean_back_ceiling.js';
 import leaveFrame from './leave_frame.js';
+import leftPalmWait from './left_palm_wait.js';
 
 const modules = [
   ...slowHorror,
@@ -66,6 +67,7 @@ const modules = [
   act3TapThrowCup,
   adjustCollarFocusSettle,
   leaveFrame,
+  leftPalmWait,
   tipPenHolder,
   horrorCurtainGaze,
   horrorGonjiamClimax,
