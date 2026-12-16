@@ -69,7 +69,6 @@ function glass(c){
   c.emit(16,'glass_release');
 }
 export const slowHorror=[
-  clip('act4_underdesk_return','扣住桌沿，升回座位',10.4,returnUp,c=>{c.rig.vrm.scene.visible=true;}),
   clip('act4_empty_turn','空椅转正下陷',30,c=>{
     c.saved('turn',()=>chair(c))(c);
     c.emit(20,'chair_scratch');
