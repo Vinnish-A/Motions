@@ -245,59 +245,6 @@ export const roosterJoltLockedIris = {
 // Right hand continues smooth uninterrupted math writing WHILE neck snaps 32°
 // (`0.558 rad`) toward camera and holds dead-still for 1.2s!
 // -----------------------------------------------------------------------------
-export const neckSnapHandKeepsWriting = {
-  name: 'neck_snap_hand_keeps_writing',
-  zh: '右手在习题册上丝毫不停地流畅演算，头颈却陡然偏转32°直勾勾死盯镜头定格1.2秒',
-  group: 'director',
-  layer: 'head',
-  interruptible: false,
-  dur: () => 2.9,
-  init(c) {
-    clearHorrorSuiteState(c.rig);
-  },
-  run(c) {
-    const { P, rig, t, dur } = c;
-    // Force right hand to KEEP writing smoothly and continuously without pausing!
-    c.perf.writeActive = true;
-    c.perf.writePause = false;
-    c.perf.forceWrite = true;
-
-    const cam = c.look('camera');
-    // Fast 0.16s snap at t = 0.45s -> 1.25s dead-still hold (0.61..1.86s) -> smooth glide back to page
-    let snapW = 0;
-    if (t >= 0.45 && t < 0.61) {
-      snapW = ease.out((t - 0.45) / 0.16);
-    } else if (t >= 0.61 && t < 1.86) {
-      snapW = 1.0;
-    } else if (t >= 1.86) {
-      snapW = 1 - quintic(clamp((t - 1.86) / (dur - 1.86), 0, 1));
-    }
-
-    P.gaze.lerp(cam, snapW);
-    P.headFollow = mix(0.72, 0.92, snapW);
-    // Exact 32° (`0.5585 rad`) eerie axial neck yaw turn + slight tilt while right hand keeps writing!
-    P.head.y += 0.62 * snapW;
-    P.head.z += 0.18 * snapW;
-    P.head.x -= 0.12 * snapW;
-    P.hl.head = (t >= 0.45 && t < 0.65) ? 0.032 : 0.14;
-    P.hl.gazeHead = (t >= 0.45 && t < 0.65) ? 0.025 : 0.14;
-
-    if (snapW > 0.2) {
-      P.blink = false;
-      P.fixate = 'lock';
-      rig.setMorph('Momo_EYELID_Aloof_L', 0.32 * snapW);
-      rig.setMorph('Momo_EYELID_Aloof_R', 0.32 * snapW);
-      rig.setMorph('Momo_LOWERLID_Tight_L', 0.26 * snapW);
-      rig.setMorph('Momo_LOWERLID_Tight_R', 0.26 * snapW);
-    }
-
-    c.emit(0.48, 'motionCue', { phase: 'neck_snap_camera', angleDeg: 32, handWriting: true });
-  },
-  end(c) {
-    c.perf.forceWrite = false;
-    clearHorrorSuiteState(c.rig);
-  },
-};
 
 // -----------------------------------------------------------------------------
 // C03: `tap_fingers_desk_2tier` (CRITICAL Act 3 Beat 3!)
@@ -948,7 +895,6 @@ export const fourthWallLeanCloseWhisper = {
 
 export const HORROR_STORYLINE_SUITE_CLIPS = [
   roosterJoltLockedIris,
-  neckSnapHandKeepsWriting,
   tapFingersDesk2Tier,
   twistedPerfunctoryDemo,
   stanceContractStillness,
