@@ -63,6 +63,7 @@ import neckSnapHandKeepsWriting from './neck_snap_hand_keeps_writing.js';
 import omegaWraithCrumble from './omega_wraith_crumble.js';
 import pageBack from './page_back.js';
 import patronizingRetrievePen from './patronizing_retrieve_pen.js';
+import peekAround from './peek_around.js';
 
 const modules = [
   ...slowHorror,
@@ -128,6 +129,7 @@ const modules = [
   omegaWraithCrumble,
   pageBack,
   patronizingRetrievePen,
+  peekAround,
 ];
 
 export const moduleActions = modules.map((mod) => {
