@@ -51,6 +51,7 @@
 - **分支名**：`motion/<动作ID>`，例如 `motion/act5_chin_ask_pen`。一个分支、一个 PR 只做一个动作。
 - **开分支之前**先从最新的 `main` 拉出来。`main` 后来有更新的，用 rebase 跟上，不要做合并提交。`index.js` 冲突时两边的注册行都保留。
 - **改动范围**：只能有这几样：`site/motions/` 下这个动作自己的文件，`site/motions/index.js` 里的导入和注册各一行，`review/` 下这个动作的条带图和打断截图。PR 里出现别的文件，直接退回。
+- **重做已有的动作**：已有动作很多写在合集文件里（如 `live-room-suite.js`、`horror-storyline-suite.js`、`site/stage/actions.js`），而动作 ID 不许重复。重做时把它搬进自己的新文件 `site/motions/<动作ID>.js`，同时在原文件里**只删掉这一个动作的定义**，别的行一个字不动。这是唯一允许碰合集文件和 `site/stage/actions.js` 的情况。`/200` 点播在 `site/plans/requested-actions-catalog.js` 里，重做时只改这个动作自己那几行。
 - **提交**：提交说明写成"动作 <ID>：<做了什么>"。不要在提交或 PR 里加 AI 署名。
 - **PR 标题**：`动作 <ID>：<中文名>`。
 - **PR 说明**：按仓库里的 PR 模板（`.github/pull_request_template.md`）填写：第四节那四件事、自评表、任务包编号，以及没做到的地方。
