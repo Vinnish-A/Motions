@@ -172,75 +172,6 @@ export function clearTwistedPerfunctoryModifier(world) {
 }
 
 // -----------------------------------------------------------------------------
-// C01: `rooster_jolt_locked_iris`
-// Shoulders/torso/hand jolt sharply on night rooster crow omen WHILE pupils stay
-// 100% locked dead-center on the camera!
-// -----------------------------------------------------------------------------
-export const roosterJoltLockedIris = {
-  name: 'rooster_jolt_locked_iris',
-  zh: '深夜窗外诡异鸡鸣骤响，肩膀与握笔的右手猛地惊颤弹起，双瞳却纹丝不动死死锁在镜头中央',
-  group: 'director',
-  layer: 'body',
-  hands: 'R',
-  pen: 'any',
-  interruptible: false,
-  dur: () => 2.6,
-  init(c) {
-    clearHorrorSuiteState(c.rig);
-  },
-  run(c) {
-    const { P, rig, t } = c;
-    const cam = c.look('camera');
-
-    // 100% zero-blink iris lock on camera center before, during, and after the body jolt!
-    P.blink = false;
-    P.fixate = 'lock';
-    P.gaze.copy(cam);
-    rig.eyeOv = cam.clone();
-    rig.setMorph('Momo_EYELID_Aloof_L', 0.30);
-    rig.setMorph('Momo_EYELID_Aloof_R', 0.30);
-    rig.setMorph('Momo_LOWERLID_Tight_L', 0.26);
-    rig.setMorph('Momo_LOWERLID_Tight_R', 0.26);
-    rig.setMorph('Fcl_EYE_HighlightHide', 0.48);
-
-    // Sharp acoustic startle jolt in shoulders, spine & right writing hand at t = 0.52s
-    const joltT = t - 0.50;
-    const spike = joltT > 0
-      ? (joltT < 0.09 ? ease.out(joltT / 0.09) : Math.exp(-(joltT - 0.09) * 5.2) * Math.cos((joltT - 0.09) * 14.0))
-      : 0;
-    const posSpike = Math.max(0, spike);
-
-    P.eyesWide=true;
-    P.head.x+=.18*c.w(.72,1.26);
-    P.hl.head=.04;
-    P.hip.y += 0.049 * posSpike;
-    P.hip.z -= 0.065 * posSpike;
-    P.L.pos.y+=.052*posSpike;
-    P.L.hl=.02;
-    P.lean.x -= 0.245 * spike;
-    P.shL.x += 0.16 * posSpike; // <= 7.6° clavicle gate
-    P.shR.x += 0.16 * posSpike;
-    P.hl.sh = 0.03;
-    P.hl.body = 0.05;
-
-    // Right hand skips off the page & trembles briefly while eyes never flinch
-    if (joltT > 0 && joltT < 0.85) {
-      c.perf.writeActive = false;
-      c.perf.writePause = true;
-      const tremor = Math.sin(joltT * 52.0) * Math.exp(-joltT * 4.5) * 0.004;
-      P.R.pos.y += 0.071 * posSpike + Math.abs(tremor);
-      P.R.pos.x -= 0.012 * posSpike + tremor;
-      P.R.hl = 0.024;
-    }
-
-    c.emit(0.52, 'motionCue', { phase: 'rooster_jolt', irisLocked: true });
-  },
-  end(c) {
-    clearHorrorSuiteState(c.rig);
-  },
-};
-
-// -----------------------------------------------------------------------------
 // C02: `neck_snap_hand_keeps_writing`
 // Right hand continues smooth uninterrupted math writing WHILE neck snaps 32°
 // (`0.558 rad`) toward camera and holds dead-still for 1.2s!
@@ -894,7 +825,6 @@ export const fourthWallLeanCloseWhisper = {
 };
 
 export const HORROR_STORYLINE_SUITE_CLIPS = [
-  roosterJoltLockedIris,
   tapFingersDesk2Tier,
   twistedPerfunctoryDemo,
   stanceContractStillness,
