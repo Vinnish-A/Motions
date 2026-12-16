@@ -43,6 +43,7 @@ import focusCorridorPeek from './focus_corridor_peek.js';
 import hairFiddle from './hair_fiddle.js';
 import hankyBlankSeated from './hanky_blank_seated.js';
 import hankyWraithCircle from './hanky_wraith_circle.js';
+import hankyWraithCrouchBehind from './hanky_wraith_crouch_behind.js';
 
 const modules = [
   ...slowHorror,
@@ -88,6 +89,7 @@ const modules = [
   hairFiddle,
   hankyBlankSeated,
   hankyWraithCircle,
+  hankyWraithCrouchBehind,
 ];
 
 export const moduleActions = modules.map((mod) => {
