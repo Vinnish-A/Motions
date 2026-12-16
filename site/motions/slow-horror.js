@@ -83,9 +83,4 @@ export const slowHorror=[
     WW.stage.renderer.domElement.style.transform='';
     if(!c.completed)c.perf.emit('glass_release');
   }),
-  clip('act5_age_1030','一千零三十天',17,c=>{
-    c.saved('decay',()=>ageing(c))(c);
-    c.emit(1.5,'lamp_out',{index:0});c.emit(3.6,'lamp_out',{index:1});
-    c.emit(16.5,'pen_only');
-  },c=>{if(!c.completed)c.inst.params.decay?.close();}),
 ];

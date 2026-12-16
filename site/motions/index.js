@@ -22,6 +22,7 @@ import act1PhonePutdown from './act1_phone_putdown.js';
 import act3TapHair from './act3_tap_hair.js';
 import act3TapThrowCup from './act3_tap_throw_cup.js';
 import act4UnderdeskReturn from './act4_underdesk_return.js';
+import act5Age1030 from './act5_age_1030.js';
 
 const modules = [
   ...slowHorror,
@@ -46,6 +47,7 @@ const modules = [
   ...HORROR_STORYLINE_SUITE_CLIPS,
   ...BRANCH_AND_IB_SUITE_CLIPS,
   act4UnderdeskReturn,
+  act5Age1030,
 ];
 
 export const moduleActions = modules.map((mod) => {
