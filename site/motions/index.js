@@ -84,6 +84,7 @@ import thumbCapTwice from './thumb_cap_twice.js';
 import twistedPerfunctoryDemo from './twisted_perfunctory_demo.js';
 import uncaughtPenFadeToBlackout from './uncaught_pen_fade_to_blackout.js';
 import visitorStairTurn from './visitor_stair_turn.js';
+import vodDmInterceptErase from './vod_dm_intercept_erase.js';
 
 const modules = [
   ...slowHorror,
@@ -170,6 +171,7 @@ const modules = [
   tablemateEvasion3tier,
   tapPen,
   visitorStairTurn,
+  vodDmInterceptErase,
 ];
 
 export const moduleActions = modules.map((mod) => {
