@@ -12,7 +12,7 @@ function silhouette(name){
   const body=new T.Group(),head=new T.Group();
   body.scale.set(width/.42,height/1.75,1);
   const shape=(parent,x,y,z,w,h,d,color=0x090911)=>{
-    const mesh=new T.Mesh(new T.SphereGeometry(1,16,12),new T.MeshBasicMaterial({color}));
+    const mesh=new T.Mesh(new T.SphereGeometry(1,16,12),new T.MeshLambertMaterial({color,emissive:color,emissiveIntensity:.24}));
     mesh.position.set(x,y,z);mesh.scale.set(w,h,d);parent.add(mesh);return mesh;
   };
   for(const s of [-1,1]){
@@ -24,13 +24,15 @@ function silhouette(name){
   const length={'芝士焗饭':.56,'小满':.78,'夜航':.93,'27':.53}[name];
   const hem={'芝士焗饭':.226,'小满':.276,'夜航':.228,'27':.18}[name];
   const jacket=new T.Mesh(new T.CylinderGeometry(.172,hem,length,20),
-    new T.MeshBasicMaterial({color:coat}));
+    new T.MeshLambertMaterial({color:coat,emissive:coat,emissiveIntensity:.24}));
   jacket.scale.z=.62;jacket.position.y=1.425-length/2;body.add(jacket);
   shape(body,0,1.21,0,.183,.245,.122,coat);
   shape(body,0,1.41,0,.23,.097,.128,coat);
   shape(body,0,1.49,0,.067,.107,.068);
   body.add(head);head.position.y=1.604;
-  shape(head,0,0,0,.109,.143,.112);shape(head,0,-.017,.102,.021,.032,.033);
+  // Keep the face readable against the unlit doorway as the torch passes.
+  shape(head,0,0,0,.109,.143,.112,0x625758);
+  shape(head,0,-.017,.102,.021,.032,.033,0x665959);
   if(name==='小满'){
     shape(head,0,-.112,-.069,.143,.254,.092);
     shape(head,0,.055,-.151,.068,.079,.071);
