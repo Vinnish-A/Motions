@@ -41,6 +41,7 @@ import day1031HardFreeze12sStare from './day1031_hard_freeze_12s_stare.js';
 import focusCorridorBack from './focus_corridor_back.js';
 import focusCorridorPeek from './focus_corridor_peek.js';
 import hairFiddle from './hair_fiddle.js';
+import hankyBlankSeated from './hanky_blank_seated.js';
 
 const modules = [
   ...slowHorror,
@@ -84,6 +85,7 @@ const modules = [
   focusCorridorBack,
   focusCorridorPeek,
   hairFiddle,
+  hankyBlankSeated,
 ];
 
 export const moduleActions = modules.map((mod) => {
