@@ -1434,16 +1434,6 @@ def('rub_neck', { dur: (r) => r.range(3.4, 4.4), run(c) {
   P.headFollow = mix(P.headFollow, 0.18, k); P.breath = 1.3; c.perf.hairPush = k > 0.6 ? 1 : 0;
   c.perf.writeActive = false;
 }, end(c) { c.rig._allowNearFaceFlex = false; } });
-def('neck_roll_full', { dur: (r) => r.range(4.2, 5.4), run(c) {
-  const d = c.dur, P = c.P, s = c.ch('dir', 0.5) ? 1 : -1;
-  const env = c.env4(0.1, 0.7, d - 0.9, d - 0.1, ease.io, ease.io);
-  const a = ease.sine(clamp((c.t - 0.3) / (d - 1.0), 0, 1)) * TAU * c.r('turns', 0.8, 0.95);
-  const A = c.r('amp', 0.24, 0.32);
-  P.head.z += s * Math.sin(a) * A * env; P.head.x += Math.cos(a) * 0.33 * env + 0.03 * env;
-  P.shL.x += 0.04 * env * Math.max(0, -s * Math.sin(a)); P.shR.x += 0.04 * env * Math.max(0, s * Math.sin(a));
-  P.lid = env > 0.3 ? 1 : P.lid; P.headFollow = mix(P.headFollow, 0.1, env); P.breath = 1.3;
-  c.perf.writeActive = false;
-} });
 function armsUp(c, up, topR, topL) {
   const P = c.P, fromR = c.saved('r', () => P.R.pos.clone()), fromL = c.saved('l', () => P.L.pos.clone());
   P.R.pos.lerpVectors(fromR, topR, up); P.L.pos.lerpVectors(fromL, topL, up);
