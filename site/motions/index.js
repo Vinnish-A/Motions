@@ -15,6 +15,7 @@ import { PEN_HOLDER_SUITE_CLIPS } from './pen-holder-suite.js';
 import thunderStartleReact from './thunder-startle-react.js';
 import tipPenHolder from './tip-pen-holder.js';
 import volumeReach from './volume-reach.js';
+import act3TapThrowCup from './act3_tap_throw_cup.js';
 
 const modules = [
   ...slowHorror,
@@ -24,6 +25,7 @@ const modules = [
   danmakuReadReply,
   thunderStartleReact,
   volumeReach,
+  act3TapThrowCup,
   tipPenHolder,
   horrorCurtainGaze,
   horrorGonjiamClimax,
