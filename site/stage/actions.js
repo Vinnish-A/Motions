@@ -758,9 +758,6 @@ def('yawn_cover', { dur: (r) => r.range(3.2, 4), run(c) {
   P.mouth = 0.6 * y; P.lid = 0.7 * y; P.head.x -= 0.18 * y; P.shL.x += 0.06 * y; P.shR.x += 0.06 * y; P.breath = 1.8; P.headFollow = 0.4;
   c.at(d - 0.5, () => c.rig.blinkNow(true));
 } });
-} });
-} });
-} });
 def('lean_in', { pen: 'need', dur: (r) => r.range(3, 5), run(c) {
   const d = c.dur, P = c.P; const k = c.env4(0, 0.8, d - 0.8, d, ease.io, ease.io);
   P.lean.x += 0.16 * k; P.hip.z += 0.015 * k; P.head.x += 0.1 * k;
