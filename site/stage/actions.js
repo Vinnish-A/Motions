@@ -1501,23 +1501,6 @@ def('yawn_stifle', { dur: (r) => r.range(2.4, 3.2), run(c) {
   P.headFollow = mix(P.headFollow, 0.45, y); c.perf.writeActive = false;
   c.at(d - 0.5, () => c.rig.blinkNow(true));
 } });
-def('lean_back_ceiling', { pen: 'free', dur: (r) => r.range(6, 8.5), run(c) {
-  const d = c.dur, P = c.P, top = c.cfg.desk.top;
-  const k = c.env4(0.2, 1.4, d - 1.4, d - 0.2, ease.io, ease.io), hd = c.env4(1.1, 2.1, d - 2.0, d - 1.0, ease.io, ease.io);
-  const fr = c.saved('r', () => P.R.pos.clone()), fl = c.saved('l', () => P.L.pos.clone());
-  // the hands slide back off the desk and drop into her lap (under the desk top: out of the picture)
-  const edgeR = new V3(-0.12, top+.044,.008), edgeL = new V3(0.12, top+.044,.008);
-  const lapR = new V3(-0.1, top-.145,-.051), lapL = new V3(0.1, top-.145,-.051);
-  const k1 = clamp(k * 2, 0, 1), k2 = clamp(k * 2 - 1, 0, 1);
-  P.R.pos.copy(fr).lerp(edgeR, ease.sine(k1)).lerp(lapR, ease.sine(k2)); P.L.pos.copy(fl).lerp(edgeL, ease.sine(k1)).lerp(lapL, ease.sine(k2));
-  for (const [h, s] of [[P.R, -1], [P.L, 1]]) { h.eff = 'palm'; h.a1 = 'f'; h.d1.lerp(new V3(-s * 0.3, -0.3, 0.9), k).normalize(); h.a2 = 'p'; h.d2.lerp(new V3(0, -1, 0), k).normalize(); h.grip = 'relaxed'; h.pole.lerp(new V3(s * 0.4, -0.9, -0.2), k); }
-  P.lean.x -= 0.3 * k; P.hip.z -= 0.06 * k; P.hip.y -= 0.012 * k; P.head.x -= c.r('hx', 0.22, 0.3) * hd;
-  P.gaze.lerp(new V3(c.r('gx', -0.3, 0.3), 2.5, 0.5), hd); P.headFollow = mix(P.headFollow, 0.55, hd);
-  P.lid = Math.max(P.lid, 0.25 * hd); P.breath = 0.85;
-  c.perf.mouthShape = 'ou'; c.perf.mouthW = 0.18 * c.env4(d * 0.5, d * 0.5 + 0.3, d * 0.5 + 0.8, d * 0.5 + 1.3);
-  c.perf.writeActive = false;
-  c.emit(0.3, 'chair', { kind: 'lean_back' }); c.emit(d - 1.3, 'chair', { kind: 'lean_in' });
-} });
 def('bangs_push', { dur: (r) => r.range(2.0, 2.7), run(c) {
   const d = c.dur, P = c.P, L = P.L, t = c.t; const from = c.saved('l', () => L.pos.clone());
   const a = c.head(.019,.115,.112), b=c.head(.098,.101,.046);
