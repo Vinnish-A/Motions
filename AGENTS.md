@@ -10,3 +10,4 @@
 - 重构旧动作之前，先看 [Momo 游戏里的现行代码](https://github.com/Vinnish-A/Momo/tree/main/site/js/stage)和[动作差距](docs/momo-motion-gaps.md)。做黑脸、脸部故障和高潮动作时，参考[演出编排](docs/momo-scare-orchestration.md)。
 - 用 `python tools/build.py` 生成 `dist/`。浏览器验证可以运行 `python tools/smoke.py`，它需要 Playwright 和 Chromium。要检查单个姿态，可以用预览页的 `motionLab` API 一步一步推进。
 - 提交模组时写清楚四件事：它从哪个基础动作进入，占用哪只手或哪件道具，哪些事件对时序有要求，以及被打断时怎么处理。
+- 新动作外包给网页端的 Gemini，规范见 [docs/outsourcing.md](docs/outsourcing.md)：一次只交一个动作，只改 `site/motions/` 里的单个文件和 `index.js`，不碰 Momo 主仓和共享运行时；每个动作都要在 Motions 里独立渲染并验收后才收。

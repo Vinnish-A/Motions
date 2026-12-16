@@ -1,5 +1,7 @@
 # Momo 动作外包交接单
 
+> 新动作按[动作外包规范](outsourcing.md)交给网页端的 Gemini 编写，由我们渲染、验收、接回游戏。
+
 ## 本轮优先复核
 
 第三幕[敲桌救芝士与 Ω 入口](../../docs/storyline/act-3-scare-and-tapping.md)的 16 段均从 `tap_fingers_desk_2tier` 接入。下表点击 ID 看条带图。动作和投掷事件已接入，首轮视觉复核后改了扶杯、散笔、椅子和手势。新版尚未获玩家验收。
