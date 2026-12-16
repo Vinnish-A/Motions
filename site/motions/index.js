@@ -24,6 +24,7 @@ import act3TapThrowCup from './act3_tap_throw_cup.js';
 import act4UnderdeskReturn from './act4_underdesk_return.js';
 import act5Age1030 from './act5_age_1030.js';
 import act5ChinDropStand from './act5_chin_drop_stand.js';
+import act5ChinReachWait from './act5_chin_reach_wait.js';
 
 const modules = [
   ...slowHorror,
@@ -50,6 +51,7 @@ const modules = [
   act4UnderdeskReturn,
   act5Age1030,
   act5ChinDropStand,
+  act5ChinReachWait,
 ];
 
 export const moduleActions = modules.map((mod) => {
