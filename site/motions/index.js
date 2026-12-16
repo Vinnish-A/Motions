@@ -17,6 +17,7 @@ import tipPenHolder from './tip-pen-holder.js';
 import volumeReach from './volume-reach.js';
 import act1PhoneDropStare from './act1_phone_drop_stare.js';
 import act1PhoneLaugh from './act1_phone_laugh.js';
+import act1PhonePickup from './act1_phone_pickup.js';
 
 const modules = [
   ...slowHorror,
@@ -28,6 +29,7 @@ const modules = [
   volumeReach,
   act1PhoneDropStare,
   act1PhoneLaugh,
+  act1PhonePickup,
   tipPenHolder,
   horrorCurtainGaze,
   horrorGonjiamClimax,
