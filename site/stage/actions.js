@@ -353,18 +353,6 @@ function writeRun(c, speed = 1) {
 }
 def('write', { pen: 'need', dur: (r, o) => (o.ms ? o.ms / 1000 : r.range(7, 19)), run: (c) => writeRun(c, 1) });
 def('write_fast', { pen: 'need', dur: (r, o) => (o.ms ? o.ms / 1000 : r.range(5, 10)), run: (c) => writeRun(c, 1.55) });
-def('write_think', { pen: 'need', dur: (r, o) => (o.ms ? o.ms / 1000 : r.range(8, 18)), run(c) {
-  // bursts of a few strokes, then the pen stops; sometimes a couple of taps, sometimes the eyes go up
-  const plan = c.saved('plan', () => { const a = []; let t = 0; const R = c.perf.rng; while (t < c.dur) { const w = R.range(1.2, 3.2); a.push([t, t + w, 'w']); t += w; const p = R.range(0.8, 2.4); a.push([t, t + p, R.chance(0.35) ? 'tap' : R.chance(0.4) ? 'up' : 'hold']); t += p; } return a; });
-  const seg = plan.find(([a, b]) => c.t >= a && c.t < b) || plan[plan.length - 1];
-  if (seg[2] === 'w') writeRun(c, 0.9);
-  else {
-    const base = c.W.toWorld({ s: c.W.cur.s, t: c.W.cur.t + 0.002, h: 0.008 });
-    if (seg[2] === 'tap') { const u = c.t - seg[0]; const tap = Math.max(0, Math.sin(u * TAU * 2.6)); base.y -= tap > 0.92 ? 0.0088 : tap * 0.006; }
-    handPen(c.P.R, base); c.P.R.hl = 0.02;
-    c.P.gaze.copy(seg[2] === 'up' ? new V3(-0.25, 1.62, 0.9) : c.perf.penFix); c.P.headFollow = seg[2] === 'up' ? 0.35 : 0.72;
-  }
-} });
 def('read_book', { pen: 'any', dur: (r, o) => (o.ms ? o.ms / 1000 : r.range(9, 18)), run(c) {
   // eyes run along the lines in small jumps; the head drifts slowly with them
   const W = c.W, lineDur = c.r('ld', 1.6, 2.4), n = Math.floor(c.t / lineDur), u = (c.t % lineDur) / lineDur;
