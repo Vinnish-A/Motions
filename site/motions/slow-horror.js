@@ -79,8 +79,4 @@ export const slowHorror=[
     c.at(19.6,()=>c.inst.params.visitor.resume());
     take(c,20);if(c.t>=20.8)CLIPS.write.run(c);
   },c=>c.inst.params.visitor?.close()),
-  clip('act5_glass_hold','隔着玻璃按住十秒',21.5,glass,c=>{
-    WW.stage.renderer.domElement.style.transform='';
-    if(!c.completed)c.perf.emit('glass_release');
-  }),
 ];

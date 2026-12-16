@@ -26,6 +26,7 @@ import act5Age1030 from './act5_age_1030.js';
 import act5ChinDropStand from './act5_chin_drop_stand.js';
 import act5ChinReachWait from './act5_chin_reach_wait.js';
 import act5DiaryFlipBack from './act5_diary_flip_back.js';
+import act5GlassHold from './act5_glass_hold.js';
 
 const modules = [
   ...slowHorror,
@@ -54,6 +55,7 @@ const modules = [
   act5ChinDropStand,
   act5ChinReachWait,
   act5DiaryFlipBack,
+  act5GlassHold,
 ];
 
 export const moduleActions = modules.map((mod) => {
