@@ -281,7 +281,7 @@ export default {
       if (c.opts?.control) {
         c.inst.dur = t + TAIL_DUR + 60;
       }
-      if (c.opts?.control?.release || t >= st.autoReleaseAt) {
+      if (c.inst.cancelAfterLanding || c.opts?.control?.release || t >= st.autoReleaseAt) {
         const handL = rig.nb('leftHand');
         const handR = rig.nb('rightHand');
         const qL = handL ? handL.getWorldQuaternion(new Quaternion()) : new Quaternion();

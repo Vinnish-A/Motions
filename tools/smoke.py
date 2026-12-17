@@ -56,6 +56,26 @@ with ThreadingHTTPServer(
                 if clip == "sip":
                     names = page.evaluate("motionLab.state().events.map(event => event.name)")
                     assert "cupup" in names and "cupdown" in names, names
+            # A held mug makes cancelClip defer cancellation until the mug lands.
+            # This must also finish if the host never releases the invitation.
+            cancelled = page.evaluate(
+                """async () => {
+                    const perf = motionLab._preview.perf;
+                    const id = 'qbox_invite_t3';
+                    let ready = 0, pushed = 0, result;
+                    const off = perf.on('invite_ready', () => ready++);
+                    perf.play(id, {now:true, force:true, control:{release:false},
+                        onCupForward:()=>pushed++}).then(r=>{result=r;});
+                    motionLab.step(240, {render:false});
+                    off();
+                    const held = perf.layers.body?.name === id && perf.P.mugHeld > 0;
+                    perf.cancelClip(id);
+                    motionLab.step(210, {render:false});
+                    await Promise.resolve();
+                    return [ready, pushed, held, result?.done, perf.penInHand, perf.P.mugHeld];
+                }"""
+            )
+            assert cancelled == [1, 1, True, False, True, 0], cancelled
             volume_control = page.get_by_role("slider", name="音量")
             mute = page.get_by_role("button", name="静音", exact=True)
             mute.click()
