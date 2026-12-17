@@ -73,6 +73,7 @@ import qboxInviteT1 from './qbox_invite_t1.js';
 import qboxInviteT2 from './qbox_invite_t2.js';
 import qboxInviteT3 from './qbox_invite_t3.js';
 import qboxInviteT4 from './qbox_invite_t4.js';
+import qboxInviteT5 from './qbox_invite_t5.js';
 import readFinger from './read_finger.js';
 import reconnectColdSnatchInsert from './reconnect_cold_snatch_insert.js';
 import roosterJoltLockedIris from './rooster_jolt_locked_iris.js';
@@ -176,6 +177,7 @@ const modules = [
   qboxInviteT2,
   qboxInviteT3,
   qboxInviteT4,
+  qboxInviteT5,
   readFinger,
   reconnectColdSnatchInsert,
   seatButtonGaze,
