@@ -70,6 +70,7 @@ import patronizingRetrievePen from './patronizing_retrieve_pen.js';
 import peekAround from './peek_around.js';
 import qboxBoundaryLeanBite from './qbox_boundary_lean_bite.js';
 import qboxInviteT1 from './qbox_invite_t1.js';
+import qboxInviteT2 from './qbox_invite_t2.js';
 import readFinger from './read_finger.js';
 import reconnectColdSnatchInsert from './reconnect_cold_snatch_insert.js';
 import roosterJoltLockedIris from './rooster_jolt_locked_iris.js';
@@ -170,6 +171,7 @@ const modules = [
   peekAround,
   qboxBoundaryLeanBite,
   qboxInviteT1,
+  qboxInviteT2,
   readFinger,
   reconnectColdSnatchInsert,
   seatButtonGaze,
