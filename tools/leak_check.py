@@ -52,7 +52,9 @@ ARGS = {
 # What the host does after an action that ends in a held state (JS, `p` is the
 # preview). empty_chair_yaw ends with her away; Momo brings her back.
 AFTER = {
-    'empty_chair_yaw': "p.rig.releaseEmptyChair?.(); p.rig.vrm.scene.visible = true; p.rig.pen.visible = true; p.perf.recover();",
+    # (the preview page has no 2D chair overlay, so no releaseEmptyChair: do what it does in Momo)
+    'empty_chair_yaw': "if (p.rig.releaseEmptyChair) p.rig.releaseEmptyChair(); else { p.rig._emptyChairYaw = 0; p.perf.env.resetChairAndDesk?.(); }"
+                       " p.rig.vrm.scene.visible = true; p.rig.pen.visible = true; p.perf.recover();",
     # the rooster-call chain (T21) ends with the phone in hand or on the desk; act1_phone_putdown closes it
     **{k: "return p.perf.play('act1_phone_putdown', {now: true, force: true});"
        for k in ('act1_phone_pickup', 'act1_phone_laugh', 'act1_phone_drop_stare')},
@@ -245,7 +247,8 @@ VOLATILE = {
     'rig': {'time', '_hairT', '_hairKey', 'frozen', 'mouthVoice', '_prevT', 'hairBackK', 'penFlex', 'penTipTarget', '_snapEpoch', 'penOn',
             '_wetMC', '_nAmp'},  # _wetMC: wet-hair texture cache built on first use; _nAmp eases back to 1 on its own
     'perf': {'t', 'time', 'clock', 'elapsed', 'ambT', 'nextAmb', 'idleT', 'lastAmb', 'writeT', 'beat', 'penFix', 'penFixT',
-             'mouthShape', 'mouthW', 'writeActive', 'writePause', 'softUntil'},
+             'mouthShape', 'mouthW', 'writeActive', 'writePause', 'softUntil',
+             'smileScriptedUntil'},  # a perf.time deadline (scripted smile); past it, it does nothing
 }
 
 
@@ -348,7 +351,7 @@ def report(name, data, out, tag):
         print('   ', line)
     if len(leaks) > 80:
         print(f'    ... {len(leaks) - 80} more')
-    print('   ->', path.relative_to(root), flush=True)
+    print('   ->', path, flush=True)
     return bool(leaks) or frac > 0.003 or max(mv.values(), default=0) > 3
 
 

@@ -264,6 +264,9 @@ export default {
       c.P.penHeld = 1;
     } else if (!c.perf.penInHand) {
       const perf = c.perf;
+      // Cut off with the pen lying on the paper: whatever cut in plays first, but the idle picker's next
+      // choice is the base loop (pen_take, write), not one more pen-less interlude (blow_cocoa, stretch...)
+      perf.brain.prev = null;
       Promise.resolve().then(() => {
         if (!perf.penInHand && !perf.layers.body && !perf.queue.length) {
           perf._start('body', { name: 'pen_take', opts: {} }, true);

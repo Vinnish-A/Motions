@@ -631,6 +631,7 @@ export class HorrorController {
 
     this._dvBaseIntensity = 0;
     this.dvLight.intensity = 0;
+    this.dvLight.color.setHex(0xdfe9e4); // the tone it was built with; the flashlight rigs each set their own
     if (this._savedLights) {
       const L = this.lights;
       const S = this._savedLights;

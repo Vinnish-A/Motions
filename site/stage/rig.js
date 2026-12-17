@@ -724,7 +724,9 @@ export class Rig {
   _applyHairBack() {
     const k = clamp(this.hairBack || 0, 0, 1), kf = clamp(this.hairFront || 0, 0, 1);
     if (!this._hairBack?.length) return;
-    const kd = clamp(this.hairFall || 0, 0, 1), fd = this.hairFrontDir, hh = this.hairHang, hl = this.hairLight ? 'L' : '', key = `${hl}${k.toFixed(3)}|${kf.toFixed(3)}|${kd.toFixed(3)}|${fd ? fd.x.toFixed(2) + ',' + fd.z.toFixed(2) : ''}|${hh ? hh.x.toFixed(3) + ',' + hh.z.toFixed(3) : ''}`;
+    const kd = clamp(this.hairFall || 0, 0, 1), fd = this.hairFrontDir, hh = this.hairHang, hl = this.hairLight ? 'L' : '', key = `${hl}${k}|${kf}|${kd}|${fd ? fd.x + ',' + fd.z : ''}|${hh ? hh.x + ',' + hh.z : ''}`;
+    // exact values, no rounding: a rounded key skips the last step of an ease back to rest (0.0004 -> 0 reads as
+    // the same key) and the spring settings keep that last step for good
     if (key === this._hairKey) return;
     this._hairKey = key; this._hairBackK = k;
     for (const h of this._hairAll || []) { h.s.gravityDir.copy(h.g); h.s.gravityPower = h.gp; h.s.stiffness = h.st; h.s.dragForce = h.df; }

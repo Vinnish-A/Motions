@@ -1,4 +1,10 @@
-"""Render the live WW.action contract against the deterministic Motions preview."""
+"""Render the live WW.action contract against the deterministic Motions preview.
+
+    python3 tools/review.py ID [ID ...] [--stream] [--suffix=-before]
+
+Writes review/<ID><suffix>.png. --stream shoots from Momo's live-room camera
+(STAGE_CONFIG.camera, 16:9) instead of the per-action framing and adds -stream.
+"""
 from functools import partial
 from pathlib import Path
 from threading import Thread
@@ -248,8 +254,10 @@ setup = """async () => {
        if(['voice','face','unknown','hair','gesture','lean'].includes(kind)){eye=[0,1.48,1.41];focus=[-.032,1.24,.21];fov=40;}
        if(kind==='stand'){reviewRenderer.localClippingEnabled=false;eye=[-1.55,1.53,-.49];focus=[0,1.157,.065];fov=41;}
      }
+     // --stream: Momo's live-room camera (STAGE_CONFIG.camera), 16:9, no per-action framing
+     if(window.streamCam){eye=[0,1.52,1.55];focus=[0,1.27,0];fov=30;}
      cam.position.set(...eye);cam.lookAt(...focus);cam.fov=fov;
-     cam.aspect=1.15;cam.updateProjectionMatrix();cat.frameCamera(cam,id);
+     cam.aspect=window.streamCam?16/9:1.15;cam.updateProjectionMatrix();if(!window.streamCam)cat.frameCamera(cam,id);
      const fixed=cam.clone();
      // Scripted dollies and horror close-ups run inside render(). Freeze
      // the camera at the final draw call, leaving all lighting and cuts live.
@@ -258,7 +266,8 @@ setup = """async () => {
        if(camera===cam) camera.copy(fixed);
        return render.call(this,scene,camera);
      };
-     reviewRenderer.setSize(detail||wide?552:368,detail||wide?480:320,false);
+     if(window.streamCam)reviewRenderer.setSize(640,360,false);
+     else reviewRenderer.setSize(detail||wide?552:368,detail||wide?480:320,false);
      for(const t of samples){
        await step(t-tick);
        cam.copy(fixed);
@@ -336,14 +345,15 @@ def render(page, name):
     if name=='finger_heart':
         assert max(abs(x['roll']) for x in trace)>.18
         assert max(x['smile'] for x in trace)>.2
-    cols,w,h=(4,552,480) if len(data['frames'])==12 else (5,368,320)
+    w,h=Image.open(io.BytesIO(base64.b64decode(data['frames'][0][1]))).size
+    cols=4 if len(data['frames'])==12 else 5
     sheet=Image.new('RGB',(cols*w,len(data['frames'])//cols*(h+26)),'#111722')
     draw=ImageDraw.Draw(sheet)
     for i,(frame,blob) in enumerate(data['frames']):
         x,y=i%cols*w,i//cols*(h+26)
         sheet.paste(Image.open(io.BytesIO(base64.b64decode(blob))),(x,y))
         draw.text((x+9,y+h+5),f'{name}   {frame/60:.2f}s',fill='white')
-    sheet.save(root/'review'/f'{name}.png')
+    sheet.save(root/'review'/f'{name}{suffix}.png')
     print(name,data['tick'],flush=True)
 
 with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=root/'site')) as server, sync_playwright() as pw:
@@ -358,6 +368,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=root/'site')) a
         page.wait_for_function('!!window.motionLab')
         page.add_script_tag(path=host/'js/world/action.js')
         page.evaluate(setup)
+        if '--stream' in sys.argv: page.evaluate('window.streamCam=true')
         return page
 
     page=None
@@ -366,7 +377,9 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Quiet,directory=root/'site')) a
     model=None
     (root/'review').mkdir(exist_ok=True)
     errors=[]
-    for name in sys.argv[1:]:
+    stream='--stream' in sys.argv
+    suffix=next((a.split('=',1)[1] for a in sys.argv if a.startswith('--suffix=')),'')+('-stream' if stream else '')
+    for name in [a for a in sys.argv[1:] if not a.startswith('--') or a=='--list']:
         target='wraith' if name=='horror_wraith_stalk' else 'momo'
         paired=previous=='stand_up' and name=='sit_down'
         # Bound WebGL resource use while preserving the actual seated transition.

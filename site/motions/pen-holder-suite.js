@@ -118,6 +118,15 @@ export const act1ReturnKnockHolderSpill = {
     prop.resetDeskShake?.({ clearPeak: true });
     env?.resetChairAndDesk?.();
     clearCustomMorphs(c.rig, SUITE_MORPHS);
+    // Still holding the phone (the rooster-call chain act1_phone_pickup/laugh ends with it in her left hand):
+    // both hands go for the chair seat, so she lets it fall onto the desk the way act1_phone_drop_stare does.
+    // Kept, it rode along in the left hand and hung over the keyboard.
+    if (c.P.phoneHeld > 0.5) {
+      c.rig.dropPhone(c.cfg.phone?.land || { x: 0.375, z: 0.335, yaw: 0.38 });
+      c.P.phoneHeld = 0;
+      c.P.phoneMix = 0;
+      c.perf.emit('phoneRelease', {});
+    }
 
     const deskTop = c.cfg.desk.top;
     const chairX0 = -0.035;
@@ -569,9 +578,9 @@ export function drivePenHolderTidyOrPickup({
   //        lifting right wrist only `13.5–15cm` above `desk.top`.
   //      - Guides lower tip `1.8cm` (`>= 1.2cm`) over cup mouth with 0 barrel-wall clipping, opens
   //        `pinch -> relaxed`, and lets the pen slide/drop into the cup under `9.81 m/s²` gravity over `0.115s`!
-  //   3. `u in [0.865, 0.945]`: Left fingertips lightly nudge/slide the filled cup back from
+  //   3. `u in [0.865, 0.950]`: Left fingertips lightly nudge/slide the filled cup back from
   //      `WORK_HOLDER_POS (0.20, 0.39)` to `HOLDER_POS (0.30, 0.49)` while right hand returns to notebook.
-  //   4. `u in [0.945, 1.000]`: Both hands settle cleanly into relaxed study/notebook posture.
+  //   4. `u in [0.950, 1.000]`: Both hands settle cleanly into relaxed study/notebook posture.
   // ---------------------------------------------------------------------------
   const u = clamp(t / Math.max(0.1, dur), 0, 1);
   const restTilt = prop.restTiltAngle();
@@ -702,23 +711,23 @@ export function drivePenHolderTidyOrPickup({
     P.L.pole.set(0.44, -0.72, -0.54);
     P.L.hl = 0.055;
     P.L.fingers = null;
-  } else if (u < 0.935) {
+  } else if (u < 0.95) {
     // Slide cup back from WORK_HOLDER_POS -> HOLDER_POS with forward torso lean so left elbow stays softly bent (never straight!)
+    // The cup goes only as far as her palm has really pushed it: the hand trails its target, and a cup driven by
+    // the plan alone ran up to 6 cm ahead of the fingers (it looked as if it jumped away by itself).
     const endOffX = leaveHeroOffscreen ? -0.035 : 0;
     const endOffZ = leaveHeroOffscreen ? -0.105 : 0;
-    const slideK = quintic((u - 0.886) / 0.049);
-    const curOffX = mix(workOffX, endOffX, slideK);
-    const curOffZ = mix(workOffZ, endOffZ, slideK);
-    prop.placeHolderUpright(curOffX, curOffZ);
+    const slideK = quintic((u - 0.885) / 0.065);
+    const wallPt = (offX, offZ) => new V3(HOLDER_POS.x + offX - 0.014, deskTop + 0.042, HOLDER_POS.z + offZ - HOLDER_R - 0.022);
+    const pushWallPt = wallPt(mix(workOffX, endOffX, slideK), mix(workOffZ, endOffZ, slideK));
+    const a = wallPt(workOffX, workOffZ), b = wallPt(endOffX, endOffZ);
+    const palm = rig.effectorWorld('L', 'palm');
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const palmK = ((palm.x - a.x) * dx + (palm.z - a.z) * dz) / (dx * dx + dz * dz);
+    stateMem.pushK = clamp(Math.max(stateMem.pushK || 0, Math.min(slideK, palmK)), 0, 1);
+    prop.placeHolderUpright(mix(workOffX, endOffX, stateMem.pushK), mix(workOffZ, endOffZ, stateMem.pushK));
 
-    const pushWallPt = new V3(
-      HOLDER_POS.x + curOffX - 0.014,
-      deskTop + 0.042,
-      HOLDER_POS.z + curOffZ - HOLDER_R - 0.022,
-    );
-    const touchEnv = u < 0.882
-      ? quintic((u - 0.865) / 0.017)
-      : 1;
+    const touchEnv = quintic((u - 0.865) / 0.02);
     const pL = leftRelaxedRest.clone().lerp(pushWallPt, touchEnv);
     handFlat(P.L, pL, 'L');
     P.L.grip = 'open_palm';
@@ -729,7 +738,11 @@ export function drivePenHolderTidyOrPickup({
     P.lean.x += 0.11 * touchEnv;
     P.lean.y -= 0.12 * touchEnv;
   } else {
-    prop.placeHolderUpright(leaveHeroOffscreen ? -0.035 : 0, leaveHeroOffscreen ? -0.105 : 0);
+    // whatever of the push the palm had not finished yet, in the first few frames (a millimetre or two)
+    const k0 = stateMem.pushK0 ?? (stateMem.pushK0 = stateMem.pushK ?? 1);
+    const k = mix(k0, 1, quintic((u - 0.95) / 0.012));
+    const endOffX = leaveHeroOffscreen ? -0.035 : 0, endOffZ = leaveHeroOffscreen ? -0.105 : 0;
+    prop.placeHolderUpright(mix(workOffX, endOffX, k), mix(workOffZ, endOffZ, k));
   }
 
   // Keep already-inserted pens seated inside the upright holder (tracks cup position seamlessly as cup slides back!)
@@ -1048,7 +1061,7 @@ export function drivePenHolderTidyOrPickup({
 
     // Draw BOTH hands back to near-body relaxed notebook rest (`z = 0.285m`, elbows softly bent ~98°!) and sit upright (`lean.x -> 0.11`)!
     const retU = clamp((u - 0.865) / 0.135, 0, 1);
-    const settleBackK = u >= 0.935 ? quintic((u - 0.935) / 0.065) : 0;
+    const settleBackK = u >= 0.95 ? quintic((u - 0.95) / 0.05) : 0;
     const fromEndR = stateMem.lastRightTarget || new V3(0.11, deskTop + 0.15, 0.30);
     const nearRestR = new V3(-0.105, nb.top + 0.018, 0.285);
     const nearRestL = new V3(0.115, nb.top + 0.018, 0.285);
@@ -1058,7 +1071,7 @@ export function drivePenHolderTidyOrPickup({
     P.R.grip = 'relaxed';
     P.R.hl = 0.048;
 
-    if (u >= 0.935) {
+    if (u >= 0.95) {
       const eOffX = leaveHeroOffscreen ? -0.035 : 0, eOffZ = leaveHeroOffscreen ? -0.105 : 0;
       const slideEndL = new V3(HOLDER_POS.x + eOffX - 0.014, deskTop + 0.042, HOLDER_POS.z + eOffZ - HOLDER_R - 0.022);
       const pL = slideEndL.lerp(nearRestL, settleBackK);

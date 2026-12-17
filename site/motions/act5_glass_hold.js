@@ -79,7 +79,7 @@ export default {
     c.emit(16.0, 'glass_release');
   },
   end(c) {
-    c.rig.hairFront = 0; c.rig._hairKey = null; // the hair cache key rounds to 3 decimals: force the rest values back
+    c.rig.hairFront = 0;
     const stage = typeof WW !== 'undefined' ? WW.stage : null;
     if (stage?.renderer?.domElement?.style) stage.renderer.domElement.style.transform = '';
     if (!c.completed) c.perf.emit('glass_release');

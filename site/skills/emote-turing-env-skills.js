@@ -40,6 +40,17 @@ export function registerEmoteTuringEnvSkills(registry) {
   // CATEGORY 5: EMOTE / PLAYFUL / REACTION MEMES (M40–M47)
   // ===========================================================================
 
+  // onEntry lifts the clavicle cap through joints.globalOverride; nothing else takes it back, and the rig keeps
+  // reading rig._allowShrug after the plan, so every clip afterwards could shrug to 0.32 rad
+  const releaseShrug = (world, rig) => {
+    const o = world?.joints?.globalOverride;
+    if (o && 'allowShrug' in o) {
+      const { allowShrug, ...rest } = o;
+      world.joints.globalOverride = Object.keys(rest).length ? rest : null;
+    }
+    rig._allowShrug = false;
+  };
+
   // M40: `shrug_spread_hands` (摊手耸肩)
   registry.register({
     id: 'shrug_spread_hands',
@@ -79,8 +90,9 @@ export function registerEmoteTuringEnvSkills(registry) {
           });
           applyPerformanceMood(ctx, u, { variant: state.variant, normalSmile: 0.22 });
         },
-        onExit({ rig, P }) {
+        onExit({ world, rig, P }) {
           clearPerformanceMood(rig, P);
+          releaseShrug(world, rig);
         },
       },
     ],
@@ -92,8 +104,9 @@ export function registerEmoteTuringEnvSkills(registry) {
         emitFact('shrug_spread_completed');
       },
     },
-    cleanup({ rig, P }) {
+    cleanup({ world, rig, P }) {
       clearPerformanceMood(rig, P);
+      releaseShrug(world, rig);
     },
   });
 
