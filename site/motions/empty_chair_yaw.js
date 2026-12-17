@@ -6,6 +6,7 @@
 // bounce-back, and chaining seamlessly with `act4_empty_turn` and subsequent
 // `empty_chair_yaw` calls.
 import { handPen } from '../stage/actions.js';
+import { roomLayer, chairWall } from './slow-room.js';
 
 const DEG2RAD = Math.PI / 180;
 const CHAIR_PIVOT_Z = -0.13; // vertical gas-lift shaft z in room.js study_chair_group
@@ -57,11 +58,6 @@ function oval(g, x, y, w, h, fill) {
 // (`act4_empty_turn` ends at `a = 0, dent = 1`), so `act4_empty_turn` ->
 // `empty_chair_yaw` -> `WW.stage.rig.releaseEmptyChair()` connects with zero seam.
 function ensure2DChairOverlay(c) {
-  const stg = globalThis.WW?.stage;
-  const bg = stg?.host?.querySelector?.('img');
-  const gl = stg?.renderer?.domElement;
-  if (!bg || !gl || !gl.parentNode) return null;
-
   if (c.rig._emptyChair2D && c.rig._emptyChair2D.el.isConnected) {
     return c.rig._emptyChair2D;
   }
@@ -71,19 +67,7 @@ function ensure2DChairOverlay(c) {
     c.rig.releaseEmptyChair();
   }
 
-  const el = document.createElement('canvas');
-  el.width = 1024;
-  el.height = 576;
-  Object.assign(el.style, {
-    position: 'absolute',
-    inset: '0',
-    width: '100%',
-    height: '100%',
-    pointerEvents: 'none',
-  });
-  gl.before(el);
-  const g = el.getContext('2d');
-  g.scale(2, 2);
+  const { el, g, bg } = roomLayer();
 
   const overlay = {
     el,
@@ -95,11 +79,7 @@ function ensure2DChairOverlay(c) {
       const w = 75 * Math.cos(a);
       const dent = overlay.dent;
       g.clearRect(0, 0, 512, 288);
-      const wall = g.createLinearGradient(176, 0, 329, 0);
-      wall.addColorStop(0, '#22222d');
-      wall.addColorStop(1, '#514850');
-      g.fillStyle = wall;
-      g.fillRect(177, 77, 151, 158);
+      chairWall(g, bg);
       g.save();
       g.beginPath();
       g.rect(140, 68, 205, 167);

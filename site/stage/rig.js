@@ -655,12 +655,14 @@ export class Rig {
     ].filter(Boolean);
     const wp = (n) => this.vrm.humanoid.getRawBoneNode(n)?.getWorldPosition(new V3());
     for (const sd of ['left', 'right']) {
-      const s0 = wp(sd + 'Shoulder'), u0 = wp(sd + 'UpperArm'), l0 = wp(sd + 'LowerArm'); if (!s0 || !u0 || !l0) continue;
-      const su = u0.clone().sub(s0), ul = l0.clone().sub(u0);
+      const s0 = wp(sd + 'Shoulder'), u0 = wp(sd + 'UpperArm'), l0 = wp(sd + 'LowerArm'), h0 = wp(sd + 'Hand'); if (!s0 || !u0 || !l0 || !h0) continue;
+      const su = u0.clone().sub(s0), ul = l0.clone().sub(u0), lh = h0.clone().sub(l0);
       const a = mk(sd + 'Shoulder', [su.x * 0.20, su.y * 0.20 + 0.010, su.z * 0.20], [su.x, su.y + 0.010, su.z], 0.074);
       // Outer T-shirt sleeve hair collider (r=0.082m covering full loose short sleeve!) so Hair_1 tips NEVER poke through sleeves!
       const b = mk(sd + 'UpperArm', [0, 0.004, -0.006], [ul.x * 0.90, ul.y * 0.90 + 0.004, ul.z * 0.90 - 0.006], 0.082);
-      if (a) cols.push(a); if (b) cols.push(b);
+      // Elbow and forearm: with her arms on the desk the long side locks used to pass through the bare arm (a jagged pale seam)
+      const e = mk(sd + 'LowerArm', [0, 0, 0], [lh.x * 0.75, lh.y * 0.75, lh.z * 0.75], 0.048);
+      if (a) cols.push(a); if (b) cols.push(b); if (e) cols.push(e);
     }
     const group = { name: 'shirt', colliders: cols };
     const legHemCols = [];

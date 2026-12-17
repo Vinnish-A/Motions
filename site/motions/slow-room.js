@@ -9,22 +9,51 @@ function layer(front=false){
   const g=el.getContext('2d');g.scale(2,2);
   return {el,g,bg:host.querySelector('img'),gl};
 }
+// The empty-chair drawing goes into the room layer, under the lamp-off drawing and the rain: it then gets the same
+// crop, camera homography and light filter as the photo it patches (on top of it, it was a lit rectangle in a dark room).
+export function roomLayer(){
+  const bg=WW.stage.host.querySelector('img'),room=bg.parentNode,el=document.createElement('canvas');
+  el.width=1024;el.height=576;
+  Object.assign(el.style,{position:'absolute',left:'0',top:'0',width:'100%',height:'100%',pointerEvents:'none'});
+  room.insertBefore(el,room.querySelectorAll('img')[1]||null);
+  const g=el.getContext('2d');g.scale(2,2);
+  return {el,g,bg};
+}
+// The wall behind the drawn chair: the strips just left and right of it, stretched across and blended.
+const walls=new WeakMap();
+export function chairWall(g,bg){
+  let right=walls.get(bg);
+  if(!right||right.src!==bg.src){
+    const el=document.createElement('canvas');el.width=302;el.height=316;
+    const t=el.getContext('2d',{willReadFrequently:true}),top=59;
+    // right of the chair: the lamp-lit wall under the shade (x 1250, from y 400); above it, fade up into the dark
+    // wall colour at the chair's top edge instead of stretching the shade across
+    t.drawImage(bg,1250,400,4,481,0,top,302,316-top);
+    t.drawImage(bg,1200,289,1,1,0,0,1,1);
+    const px=(x,y)=>{const d=t.getImageData(x,y,1,1).data;return 'rgb('+d[0]+','+d[1]+','+d[2]+')';};
+    const up=t.createLinearGradient(0,0,0,top);up.addColorStop(0,px(0,0));up.addColorStop(1,px(150,top+1));
+    t.fillStyle=up;t.fillRect(0,0,302,top);
+    const fade=t.createLinearGradient(0,0,302,0);fade.addColorStop(0,'rgba(0,0,0,0)');fade.addColorStop(1,'#000');
+    t.globalCompositeOperation='destination-in';t.fillStyle=fade;t.fillRect(0,0,302,316);
+    right={el,src:bg.src};walls.set(bg,right);
+  }
+  g.drawImage(bg,664,289,4,592,177,77,151,158);
+  g.drawImage(right.el,177,77,151,158);
+}
 function oval(g,x,y,w,h,fill){
   g.fillStyle=fill;g.beginPath();g.ellipse(x,y,w,h,0,0,Math.PI*2);g.fill();
 }
 export function chair(c){
   // A chair canvas still held by empty_chair_yaw is taken over, not left under this one.
   c.rig.releaseEmptyChair?.();
-  const {g,bg,el}=layer(),model=c.rig.vrm.scene;
+  const {g,bg,el}=roomLayer(),model=c.rig.vrm.scene;
   const shown=model.visible;
   model.visible=false;
   const frame=c=>{
     const turn=c.w(0,29),dent=c.w(16,29),a=1.08*(1-turn);
     const x=253-14*Math.sin(a),w=75*Math.cos(a);
     g.clearRect(0,0,512,288);
-    const wall=g.createLinearGradient(176,0,329,0);
-    wall.addColorStop(0,'#22222d');wall.addColorStop(1,'#514850');
-    g.fillStyle=wall;g.fillRect(177,77,151,158);
+    chairWall(g,bg);
     g.save();g.beginPath();g.rect(140,68,205,167);g.clip();
     g.translate(x,0);g.transform(1,.075*Math.sin(a),0,1,0,0);
     g.fillStyle='#101321';g.beginPath();g.roundRect(-w-17*Math.sin(a),78,2*w+17*Math.sin(a),159,12);g.fill();
