@@ -610,8 +610,8 @@ function sipLike(c, kind) {
   // read: the eyes stay on her left page, line by line, while she drinks
   const scan = kind === 'read' ? c.nbPt(0.04 + (Math.floor((t % 1.6) / 1.6 * 5) / 5) * 0.12, -0.05 - Math.floor(t / 1.6) * 0.009, 0) : null;
   P.gaze.copy(scan && t > tGrab * 0.6 ? scan : t < tLift || t > tDown - 0.28 ? rest : (kind === 'sip' || kind === 'never' ? c.env.points.monitor : c.rig.mug.position.clone().add(new V3(0, 0.1, 0))));
-  if (scan) P.headFollow = 0.5;
-  P.headFollow = t < tLift || t > tDown ? 0.6 : 0.35;
+  P.headFollow = scan ? 0.8 : 0.9; P.hl.gazeHead = 0.08; P.hl.head = 0.1;
+  if (P.gaze.equals(rest)) P.head.x -= 0.26;   // 看桌上的杯子：头转过去，低头留一点给眼睛，脸不埋进头发里
 }
 // A single small mouthful. The rim is the contact point, not the centre of
 // the cup. The measured lower lip is 9 mm above the head joint on this VRM.
@@ -665,7 +665,7 @@ export function shortSip(c,never=false) {
   P.hip.x-=0.074*(reach-lift);
   P.hl.body=0.095;
   P.gaze.copy(rest).lerp(c.look('camera'),c.env4(1.02,1.78,2.81,3.26));
-  P.headFollow=0.67;
+  P.headFollow=0.88; P.head.x-=0.26*(1-c.env4(1.02,1.78,2.81,3.26));
   P.head.x-=0.145*tip;
   P.hl.head=0.075;P.hl.gazeHead=0.11;
   P.lid=0.10+0.35*sip;
@@ -696,7 +696,8 @@ def('hold_mug', { pen: 'free', mug: true, dur: (r, o) => (o.ms ? o.ms / 1000 : r
   } else if (t < d - 0.6) { P.mugHeld = 1; P.R.pos.lerpVectors(hold, rest, c.w(d - 1.4, d - 0.6, ease.io)); grabOri(P.R); }
   else { P.mugHeld = 1 - c.w(d - 0.6, d - 0.5); P.R.pos.lerpVectors(rest, rest.clone().add(new V3(-0.04, 0.03, -0.05)), c.w(d - 0.6, d)); grabOri(P.R); P.R.grip = 'relaxed'; }
   P.gaze.copy(t > 2 && t < d - 2 ? c.rig.mug.position.clone().add(new V3(0,.065,0)) : rest);
-  P.headFollow = 0.5; P.expr.relaxed = 0.2 * c.env4(1.5, 2.5, d - 2, d - 1);
+  if (P.gaze.equals(rest)) P.head.x -= 0.26;
+  P.headFollow = 0.9; P.hl.gazeHead = 0.08; P.hl.head = 0.1; P.expr.relaxed = 0.2 * c.env4(1.5, 2.5, d - 2, d - 1);
 } });
 
 // ----- body group -----
@@ -807,8 +808,9 @@ def('chin_rest', { dur: (r,o) => o.askPen ? 10.8 : r.range(5, 9), run(c) {
   }
   const d = c.dur; const k = c.env4(0.2, 1.1, d - 1.1, d - 0.2, ease.reach, ease.io);
   chinRest(c, k);
-  const look = c.ch('win', 0.5) ? c.env.points.window : c.env.points.monitor;
-  c.P.gaze.lerp(look, c.env4(0.6, 1.5, d - 1.5, d - 0.6)); c.P.headFollow = 0.10;
+  // 脸搁在手上转不动：只往窗或屏幕那一侧出神，不去够真正的窗和屏幕
+  const look = new V3(c.ch('win', 0.5) ? -0.24 : 0.24, 1.3, 1.0);
+  c.P.gaze.lerp(look, c.env4(0.6, 1.5, d - 1.5, d - 0.6)); c.P.headFollow = 0.35;
   c.P.R.pos.y += 0.004 * k; c.P.lid = 0.15 * k;
 } });
 def('chin_rest_read', { pen: 'need', dur: (r, o) => (o.ms ? o.ms / 1000 : r.range(10, 18)), run(c) {
@@ -868,7 +870,7 @@ function glance(c, target, follow, hold0, hold1) {
   if (k > 0) c.perf.writePause = true;
   return k;
 }
-def('glance_monitor', { layer: 'head', dur: (r) => r.range(0.8, 1.6), run(c) { glance(c,c.env.points.monitor,.43,0,.05);c.P.blink=false;c.P.eyesWide=true; } });
+def('glance_monitor', { layer: 'head', dur: (r) => r.range(0.8, 1.6), run(c) { glance(c,c.env.points.monitor,.85,0,.05);c.P.blink=false; } });
 def('glance_camera', { layer: 'head', dur: (r) => r.range(1.4, 2.0), run(c) {
   const k = glance(c, c.env.camPos(), 0.3, 0.05, 0.1);
   c.P.expr.happy = Math.max(c.P.expr.happy, 0.12 * k); c.P.head.x -= 0.05 * k;
@@ -895,12 +897,12 @@ def('read_monitor', { dur: (r) => r.range(3.5, 6), run(c) {
   const lineN = Math.floor(c.t / 1.1), u = (c.t % 1.1) / 1.1;
   const scan = mon.clone().add(new V3(Math.round(u * 5) / 5 * 0.12 - 0.06, 0.04 - (lineN % 4) * 0.025, 0).applyAxisAngle(new V3(0, 1, 0), -1.0));
   P.gaze.lerp(scan,k);P.hl.head=.064;P.hl.gazeHead=.056;
-  P.headFollow = 0.78; P.lean.y += 0.12 * k; P.lean.x -= 0.02 * k;
+  P.headFollow = 0.9; P.lean.y += 0.12 * k; P.lean.x -= 0.02 * k;
   c.perf.writeActive = false; P.R.pos.y += 0.006 * k;
 } });
 def('lean_monitor', { dur: (r) => r.range(2.4, 3.2), run(c) {
   const d = c.dur, P = c.P, k = c.env4(0.1, 0.7, d - 0.7, d - 0.05, ease.io, ease.io);
-  P.gaze.lerp(c.env.points.monitor,k);P.headFollow=.56;P.hl.head=.072;
+  P.gaze.lerp(c.env.points.monitor,k);P.headFollow=.85;P.hl.head=.072;
   P.lean.y += 0.22 * k; P.lean.z += 0.08 * k; P.lean.x+=.29*k;P.hip.z+=.045*k;P.hip.x+=.063*k; P.lid = 0.28 * k;
   c.perf.writeActive = false; P.R.pos.y += 0.008 * k;
   // the planted hands come in with her so the arms stay bent while she leans to look
@@ -915,18 +917,20 @@ def('scroll_monitor', { pen: 'free', dur: (r, o) => (o.ms ? o.ms / 1000 : r.rang
   const flick = Math.max(0, Math.sin(c.t * TAU * 1.7)) > 0.9 ? 0.4 : 0; P.R.fingers = [0, flick, 0, 0, 0];
   const lineN = Math.floor(c.t / 1.3), u = (c.t % 1.3) / 1.3;
   if (k > 0.2) P.gaze.copy(c.env.points.monitor.clone().add(new V3(0, 0.03 - (lineN % 3) * 0.03 + u * 0.01, 0)));
-  P.headFollow = 0.8; P.lean.y += 0.14 * k;
+  P.headFollow = 0.9; P.lean.y += 0.14 * k;
 }, end(c) { c.P.R.fingers = null; } });
+// 窗在她侧后方，脖子转不到那么远：看的是窗边同一侧、头能转到的地方，眼睛只补一点
+const WINDOW_LOOK = new V3(-1.1, 1.42, .36);
 function lookWindow(c, long) {
   const d = c.dur, P = c.P, k = c.env4(0.1, 0.8, d - 0.8, d - 0.05, ease.io, ease.io);
   const drift = new V3(Math.sin(c.t * 0.4) * 0.06, Math.sin(c.t * 0.27) * 0.04, 0);
-  P.gaze.lerp(c.env.points.window.clone().add(drift),k);P.hl.head=.078;P.hl.gazeHead=.073;
-  P.headFollow = 0.82; P.lean.y -= 0.14 * k; P.lean.x -= 0.04 * k;
+  P.gaze.lerp(WINDOW_LOOK.clone().add(drift),k);P.hl.head=.078;P.hl.gazeHead=.073;
+  P.headFollow = 0.92; P.lean.y -= 0.14 * k; P.lean.x -= 0.04 * k;
   P.R.pos.y += 0.008 * k; c.perf.writeActive = false;
   if (long) {
     // cheek on her hand, looking out
     const kk = c.env4(0.6, 1.6, d - 1.4, d - 0.4, ease.reach, ease.io);
-    const cheek=c.head(.045,-.018,.097);P.headFollow=mix(P.headFollow,.24,kk);P.lean.x+=.14*kk;
+    const cheek=c.head(.045,-.018,.097);P.lean.x+=.14*kk;
     const from = c.saved('l', () => P.L.pos.clone());
     P.L.pos.lerpVectors(from, cheek, kk); P.L.eff = 'palm'; P.L.a1 = 'f'; P.L.d1.lerp(new V3(-.22,.84,-.47),kk).normalize(); P.L.a2 = 'p'; P.L.d2.lerp(new V3(-0.8, 0.1, -0.4), kk).normalize(); P.L.grip = kk > 0.5 ? 'loose' : 'flat'; P.L.pole.lerp(new V3(0.3, -0.9, 0.3), kk);
     P.lid = 0.12 * k; P.head.z -= 0.08 * kk; if (c.t > d * 0.5 && c.t < d * 0.5 + 0.1) P.breath = 1.8;
@@ -939,7 +943,7 @@ def('look_phone', { dur: (r) => r.range(3, 4.2), run(c) {
   const k = c.env4(0.25, 0.8, d - 0.8, d - 0.1, ease.io, ease.io);
   c.at(0.05, () => c.env.phoneLight());
   if (k > 0.05) P.gaze.copy(ph);
-  P.headFollow = 0.55; P.lean.x += 0.04 * k; P.lean.y += 0.06 * k;
+  P.headFollow = 0.88; P.head.x -= 0.2 * k; P.lean.x += 0.04 * k; P.lean.y += 0.06 * k;
   const reach = c.env4(0.5, 1.1, d - 1.3, d - 0.6, ease.reach, ease.io);
   const tgt = P.L.pos.clone().lerp(ph, 0.45); tgt.y = c.cfg.desk.top + 0.02;
   P.L.pos.lerp(tgt, reach); P.L.grip = reach > 0.6 ? 'point' : 'flat'; P.L.eff = reach > 0.6 ? 'tip' : 'palm';
@@ -962,7 +966,7 @@ function typingPose(c, k, active) {
   const mon = c.env.points.monitor;
   const scan = mon.clone().add(new V3((st.read % 1) * 0.1 - 0.05, -0.03, 0).applyAxisAngle(new V3(0, 1, 0), -1.0));
   P.gaze.lerp(scan,k);
-  P.headFollow = mix(P.headFollow,0.39,k);
+  P.headFollow = mix(P.headFollow,0.85,k);
   c.perf.typer.on = !!(active && k > 0.9);
 }
 function typeClip(name, kind) {
@@ -1413,7 +1417,7 @@ def('sleeve_adjust', { pen: 'free', dur: (r) => r.range(2.4, 3.2), run(c) {
   R.pos.lerpVectors(from, hem, k); R.eff = 'tip'; R.a1 = 'f'; R.d1.lerp(new V3(0.75, -0.35, -0.55), k).normalize(); R.a2 = 'p'; R.d2.lerp(new V3(0.45, 0.1, -0.88), k).normalize();
   R.grip = k > 0.6 ? 'pinch' : 'relaxed'; R.pole.lerp(new V3(-0.4, -0.9, 0.2), k); R.hl = 0.04;
   L.pos.y += 0.02 * k; L.pos.z -= 0.025 * k; L.hl = 0.08;
-  P.gaze.copy(hem); P.headFollow = 0.6; P.lean.y += 0.06 * k; P.shL.x += 0.03 * tug; P.lean.z -= 0.02 * k;
+  P.gaze.copy(hem); P.headFollow = 0.88; P.head.x -= 0.15 * k; P.lean.y += 0.06 * k; P.shL.x += 0.03 * tug; P.lean.z -= 0.02 * k;
   c.perf.writeActive = false;
 } });
 
@@ -1447,7 +1451,7 @@ def('window_linger', { dur: (r) => r.range(4.8, 6.2), run(c) {
   const d = c.dur, P = c.P, t = c.t, linger = c.r('lg', 1.3, 1.9), d0 = d - linger;
   const k = c.env4(0.1, 0.8, d0 - 0.8, d0 - 0.05, ease.io, ease.io);
   const drift = new V3(Math.sin(t * 0.4) * 0.06, Math.sin(t * 0.27) * 0.04, 0);
-  if (t < d0 - 0.6) { P.gaze.lerp(c.env.points.window.clone().add(drift),k);P.hl.head=.078;P.hl.gazeHead=.073; P.headFollow = 0.82; }
+  if (t < d0 - 0.6) { P.gaze.lerp(WINDOW_LOOK.clone().add(drift),k);P.hl.head=.078;P.hl.gazeHead=.073; P.headFollow = 0.92; }
   else if (t < d - 0.12) {
     // with the head back to the front the window itself is behind the eyes' reach (the clamp would fold them the wrong
     // way): fix them on a point the same side, as far round as eyes go, at the window's height
@@ -2176,7 +2180,7 @@ export class Performer {
     h.flickK = f;
     const sway = h.read === 'watch' ? 0.35 : 1;
     const hold = () => this._phoneHoldPose(sway, f);
-    const lookPhone = () => { if (!typing && !jolt) { P.gaze.copy(R.phoneScreenWorld(new V3())); P.headFollow = 0.58; P.head.x += 0.05; P.lean.x += 0.03; } };
+    const lookPhone = () => { if (!typing && !jolt) { P.gaze.copy(R.phoneScreenWorld(new V3())); P.headFollow = 0.85; P.head.x += 0.05; P.lean.x += 0.03; } };
     this.writeActive = false; this.writePause = true;
     P.L.hl = 0.09;
     if (h.mode === 'pick') {
