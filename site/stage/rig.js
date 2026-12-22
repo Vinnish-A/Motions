@@ -1661,8 +1661,12 @@ export class Rig {
     if (penTip) this._penReach(side, h, st, qT, hl, dt, upper, lower, hand);
     else {
       st.pen = null;
-      st.wrist.to(new V3().copy(target).sub(eff), hl, dt);
-      st.q.slerp(qT, 1 - Math.exp(-0.693 * dt / Math.max(0.01, hl * 0.9)));
+      // 换了动作，或者换成掌心、指尖、笔来够东西，手先缓一下再跟紧，不在一帧里跳过去
+      if (st.eff !== h.eff || st.key !== h.key) { st.ease = 0.16; st.eff = h.eff; st.key = h.key; }
+      const soft = this._inSnapAll || this._allowGlitchSnap ? hl : Math.max(hl, 0.05 * Math.max(0, st.ease || 0) / 0.16);
+      st.ease = Math.max(0, (st.ease || 0) - dt);
+      st.wrist.to(new V3().copy(target).sub(eff), soft, dt);
+      st.q.slerp(qT, 1 - Math.exp(-0.693 * dt / Math.max(0.01, soft * 0.9)));
       st.pole.to(h.pole, Math.min(H.pole || 0.08, 0.065), dt);
       this._solveArm(side, upper, lower, hand, st.wrist.x, st.pole.x, st.q, dt);
       if (penHand) this.penShift.multiplyScalar(Math.exp(-dt / 0.06)); // the fingers come back to the middle of their reach
@@ -1720,8 +1724,11 @@ export class Rig {
       st.pen = { off: new S3(off), key: key, last: to.clone(), glide: new S3(to.clone().add(off)), hl: clamp(off.length() * 1.4, 0.05, 0.14) };
       if (!snap) st.pen.off.v.copy(st.wrist.v);
     }
-    const pen = st.pen, step = to.clone().sub(pen.last), most = 1.6 * dt;
-    const jump = key !== pen.key ? step : step.length() > most ? step.clone().setLength(step.length() - most) : null;
+    // 换动作的标记比新目标早到一帧，所以多认一帧；同一个动作里，目标突然比上一帧快出一截也算跳
+    const pen = st.pen, step = to.clone().sub(pen.last), pace = step.length(), most = Math.min(1.6, (pen.pace || 0) + 0.3) * dt;
+    const swap = key !== pen.key || pen.swap;
+    const jump = swap ? step : pace > most ? step.clone().setLength(pace - most) : null;
+    pen.swap = key !== pen.key; pen.pace = jump ? 0 : pace / dt;
     if (jump) { pen.off.x.sub(jump); pen.hl = clamp(pen.off.x.length() * 1.4, 0.05, 0.14); }
     pen.key = key; pen.last.copy(to);
     pen.off.to(new V3(), pen.hl, dt);
@@ -1809,8 +1816,11 @@ export class Rig {
     const D = new V3().copy(W).sub(S); let d = D.length();
     const dir = d > 1e-6 ? D.clone().divideScalar(d) : new V3(0, -1, 0);
     const head=this.nb('head').getWorldPosition(new V3());
-    const nearFace = Boolean(this._allowNearFaceFlex || this._armAllowNearFace?.[side] || W.distanceToSquared(head)<0.0484);
-    const minChord = Math.max(Math.abs(a - b) + 0.01, (a + b) * (nearFace ? 0.402 : 0.468));
+    // 越靠近脸，胳膊越能弯。这个限度要慢慢放开：一下子切换，手腕会在一帧里挪三厘米
+    const nearFace = this._allowNearFaceFlex || this._armAllowNearFace?.[side] ? 1 : clamp((0.30 - W.distanceTo(head)) / 0.08, 0, 1);
+    const flexWas = this._armRateState?.[side]?.near;
+    const near = flexWas == null || this._inSnapAll ? nearFace : flexWas + (nearFace - flexWas) * (1 - Math.exp(-dt / 0.06));
+    const minChord = Math.max(Math.abs(a - b) + 0.01, (a + b) * (0.468 - 0.066 * near));
     d = clamp(d, minChord, (a + b) * (this._seatedDeskGuard ? 0.978 : 0.9968));
     const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
     const n = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));
@@ -1875,22 +1885,21 @@ export class Rig {
       if (uc) {
         const qUcInv = uc.getWorldQuaternion(new Q()).invert();
         const dT = dir.clone().applyQuaternion(qUcInv);
-        const lowDeskZone = dT.y < 0.06 && W.y < S.y + 0.07;
-        const nearFaceOrCupZone = W.y < S.y + 0.34;
-        if (lowDeskZone || nearFaceOrCupZone) {
+        // 低手位和近脸两套限度之间渐变。硬切会让手肘在分界上来回抽
+        const low = clamp((0.10 - dT.y) / 0.08, 0, 1) * clamp((S.y + 0.11 - W.y) / 0.08, 0, 1);
+        const mix = (face, desk) => face + (desk - face) * low;
+        if (W.y < S.y + 0.34) {
           const n1T = n.clone().applyQuaternion(qUcInv);
           const n2T = new V3().crossVectors(dT, n1T).normalize();
-          const latMin = lowDeskZone ? 0.258 : -0.12;
+          const latMin = mix(-0.12, 0.258);
           const tanMax = 0.860;
-          const latSinMax = lowDeskZone ? 0.652 : 0.658; // sin(41.15°) < 43°
+          const latSinMax = mix(0.658, 0.652); // sin(41.15°) < 43°
           const C = sgn * dT.x * cosA;
           const A = sgn * sinA * n1T.x;
           const B = sgn * sinA * n2T.x;
           const uy0 = dT.y * cosA + sinA * n1T.y;
           const lat0 = C + A;
-          const maxAllowed0 = lowDeskZone
-            ? Math.min(latSinMax, Math.max(0.27, -uy0) * tanMax)
-            : latSinMax;
+          const maxAllowed0 = mix(latSinMax, Math.min(latSinMax, Math.max(0.27, -uy0) * tanMax));
           const R = Math.hypot(A, B);
           if (R > 1e-5 && (lat0 < latMin || lat0 > maxAllowed0)) {
             const targetLat = clamp(lat0, latMin, maxAllowed0);
@@ -1911,18 +1920,19 @@ export class Rig {
               const r2 = wrap(phi - delta);
               const uy1 = dT.y * cosA + sinA * (n1T.y * Math.cos(r1) + n2T.y * Math.sin(r1));
               const uy2 = dT.y * cosA + sinA * (n1T.y * Math.cos(r2) + n2T.y * Math.sin(r2));
-              const uyLim = lowDeskZone ? -0.10 : 0.30;
+              const uyLim = mix(0.30, -0.10);
               const ok1 = uy1 < uyLim;
               const ok2 = uy2 < uyLim;
               if (ok1 && ok2) {
-                chosen = lowDeskZone
-                  ? (Math.abs(r1) <= Math.abs(r2) ? r1 : r2)
+                const held = this._armRateState?.[side]?.n, turned = (r) => n.clone().applyAxisAngle(dir, r).dot(held);
+                chosen = held ? (turned(r1) >= turned(r2) ? r1 : r2) // stay on the side the elbow is already on
+                  : low > 0.5 ? (Math.abs(r1) <= Math.abs(r2) ? r1 : r2)
                   : (uy1 <= uy2 ? r1 : r2);
               } else if (ok1) chosen = r1;
               else if (ok2) chosen = r2;
               else chosen = uy1 <= uy2 ? r1 : r2;
             }
-            if (lowDeskZone) chosen = clamp(chosen, -1.78, 1.78);
+            if (low > 0.5) chosen = clamp(chosen, -1.78, 1.78);
             if (Math.abs(chosen) > 1e-5) {
               n.applyAxisAngle(dir, chosen).normalize();
             }
@@ -1935,6 +1945,7 @@ export class Rig {
     // whenever humerus twist would exceed ±0.88 rad (~50.4° standing/dance) or ±0.98 rad (~56.1° seated).
     // Solving this pre-hinge keeps `LowerArm` aimed 100% accurately at `W` (zero post-IK forearm sweep into torso)
     // and prevents `J_Bip_UpperArm` from twisting past `J_Aim_TopsUpperArm` into sleeve cavities (`空腔`)!
+    let way = 0;
     if (!this._ibCrawlClipMode && sinA > 0.03) {
       const parentQPre = upper.parent.getWorldQuaternion(new Q()).invert();
       const measureHumTwist = (nCand) => {
@@ -1953,16 +1964,14 @@ export class Rig {
       if (Math.abs(curTw) > maxHumTw) {
         const uc = this.nb('upperChest') || this.nb('chest');
         const qUcInv = uc ? uc.getWorldQuaternion(new Q()).invert() : null;
-        let bestN = n;
-        let bestCost = Math.abs(curTw);
-        // Coarse-to-fine search around the corrective swivel direction
-        const steps = [-1.45, -1.15, -0.88, -0.64, -0.44, -0.26, -0.12, 0.12, 0.26, 0.44, 0.64, 0.88, 1.15, 1.45];
-        for (const phi of steps) {
+        // 角度要连续地解。只从几个固定角度里挑一个，相邻两帧会挑到不同的，手肘就来回跳，手和手机跟着抖
+        const twist = (phi) => Math.abs(measureHumTwist(n.clone().applyAxisAngle(dir, phi).normalize()));
+        const clear = (phi) => {
           const nCand = n.clone().applyAxisAngle(dir, phi).normalize();
           if (qUcInv) {
             const nT = nCand.clone().applyQuaternion(qUcInv);
             // Never swivel elbow pole across torso midline into chest or flip upside-down above shoulder!
-            if (nT.x * sgn < -0.05 || nT.y > 0.34) continue;
+            if (nT.x * sgn < -0.05 || nT.y > 0.34) return false;
           }
           if (this._seatedDeskGuard && this.cfg?.desk) {
             const dsk = this.cfg.desk;
@@ -1974,16 +1983,29 @@ export class Rig {
               eCand.z > (dsk.front - dsk.depth) + 0.02 &&
               eCand.z < dsk.front &&
               eCand.y < dsk.top + 0.016
-            ) continue;
+            ) return false;
           }
-          const tw = Math.abs(measureHumTwist(nCand));
-          const cost = Math.max(tw, maxHumTw) + Math.abs(phi) * 0.06;
-          if (cost < bestCost) {
-            bestCost = cost;
-            bestN = nCand;
+          return true;
+        };
+        // each way round: walk out until the twist is allowed, or as far as the elbow may go, then close in on that angle
+        const ways = [-1, 1].map((way) => {
+          let phi = 0, tw = Math.abs(curTw);
+          for (let k = 1; k <= 12; k++) {
+            const next = way * k * 0.12;
+            const fits = clear(next), t = twist(next);
+            if (fits && t > maxHumTw && t < tw) { phi = next; tw = t; continue; }
+            if (fits && t >= tw) break;
+            let lo = phi, hi = next;
+            for (let q = 0; q < 8; q++) { const mid = (lo + hi) / 2; if (fits ? twist(mid) > maxHumTw : clear(mid)) lo = mid; else hi = mid; }
+            phi = lo; tw = twist(lo); break;
           }
-        }
-        n.copy(bestN);
+          return { phi, cost: Math.max(tw, maxHumTw) + Math.abs(phi) * 0.06 };
+        });
+        const prevWay = this._armRateState?.[side]?.way || 0;
+        let pick = ways[0].cost < ways[1].cost ? 0 : 1;
+        if (prevWay && ways[prevWay < 0 ? 0 : 1].cost < ways[pick].cost + 0.08) pick = prevWay < 0 ? 0 : 1; // no flipping sides over a hair
+        way = pick ? 1 : -1;
+        n.applyAxisAngle(dir, ways[pick].phi).normalize();
       }
     }
 
@@ -1991,6 +2013,19 @@ export class Rig {
     // VRMC_node_constraint (`J_Roll_LowerArm` weight=0.5, `J_Roll_Hand` weight=1.0) distributes forearm roll
     // automatically from `hand`, so clamping local hand X-twist to [-0.78, +0.78] rad (±44.7°) eliminates
     // sleeve clipping and candy-wrapper deformation completely.
+    // 手肘绕着肩和手腕的连线慢慢转过去。上面几条限制一开一关时它不会跳，手腕也不受影响
+    const elbowWas = this._armRateState?.[side]?.n; let elbowV = 0;
+    if (elbowWas && !this._inSnapAll && !this._allowGlitchSnap && (this._snapEpoch || 0) === this._armRateState.epoch) {
+      const from = elbowWas.clone().addScaledVector(dir, -elbowWas.dot(dir));
+      if (from.lengthSq() > 0.02) {
+        from.normalize();
+        const turn = Math.atan2(dir.dot(from.clone().cross(n)), from.dot(n));
+        // critically damped: starts and stops without a kick
+        const om = 24, v = this._armRateState[side].nv || 0, k = (v - om * turn) * dt, fall = Math.exp(-om * dt);
+        elbowV = (v - om * k) * fall;
+        n.copy(from.applyAxisAngle(dir, turn + (k - turn) * fall)).normalize();
+      }
+    }
     const { E, Qu, Ql } = buildHingeBasis(n);
 
     let qHandLocal = Ql.clone().invert().multiply(qHand).normalize();
@@ -2037,6 +2072,7 @@ export class Rig {
         u: upper.quaternion.clone(),
         l: lower.quaternion.clone(),
         h: hand.quaternion.clone(),
+        n: n.clone(), nv: elbowV, way, near,
       };
     }
 
