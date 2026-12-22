@@ -160,6 +160,19 @@ function outlineOf(mesh, w = 0.0012) {
   return m;
 }
 
+// 睫毛是一条很细的实心带子，低头时撑不住眼形：同一条线往下错开一点再画一遍，等于描粗。网格、骨骼、表情都共用原来那条
+const LASH = 0.0009; // m
+function thickLash(scene) {
+  const lines = []; scene.traverse((o) => { if (o.isSkinnedMesh && /Eyeline/.test([].concat(o.material)[0].name)) lines.push(o); });
+  for (const o of lines) {
+    const m = new THREE.MeshBasicMaterial({ color: 0x1a100e, side: THREE.DoubleSide }); m.name = 'FaceEyeline_thick';
+    m.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <skinning_vertex>', `transformed.y -= ${LASH};\n#include <skinning_vertex>`); };
+    const c = new THREE.SkinnedMesh(o.geometry, m); c.bind(o.skeleton, o.bindMatrix);
+    c.morphTargetInfluences = o.morphTargetInfluences; c.morphTargetDictionary = o.morphTargetDictionary;
+    c.frustumCulled = false; c.renderOrder = o.renderOrder; c.layers.mask = o.layers.mask; o.add(c);
+  }
+}
+
 // ---------- the rig ----------
 export async function loadRig(url, scene, cfg, rng) {
   const loader = new GLTFLoader(); loader.register((p) => new VRMLoaderPlugin(p));
@@ -168,6 +181,7 @@ export async function loadRig(url, scene, cfg, rng) {
   VRMUtils.removeUnnecessaryVertices(gltf.scene);
   VRMUtils.combineSkeletons(gltf.scene);
   vrm.scene.traverse((o) => { if (o.isMesh) o.frustumCulled = false; });
+  thickLash(vrm.scene);
   scene.add(vrm.scene);
   return new Rig(vrm, scene, cfg, rng);
 }
@@ -2117,9 +2131,8 @@ export class Rig {
       for (const k in s.expr) em.setValue(k, s.expr[k].x);
       // the upper lid follows the eyes down (looking at the page the lids drop; otherwise she stares, all white)
       const down = clamp(-s.ep.x / 0.2, 0, 1);
-      // (0.52 shut it to a single line: head down at the page, small in a replay, that read as a broken eye, a dash and a cross
-      // with the fringe over it; at 0.3 a sliver of iris stays under the lid)
-      const lid = clamp(Math.max(s.lid.x, down * 0.3 + s.lid.x * 0.3), 0, 0.75);
+      // (用户 2026-12-22 定合到八成：合得少，低头时上面露一条眼白、瞳孔压成黑扁条。只靠睫毛线撑住眼形，所以睫毛线描粗了，见 thickLash)
+      const lid = clamp(Math.max(s.lid.x, down * 0.8), 0, 0.8);
       const joyGuard = clamp(Math.max(this.morphX.Fcl_EYE_Joy || 0, this.morphX.Fcl_EYE_Joy_L || 0, this.morphX.Fcl_EYE_Joy_R || 0, s.expr.happy.x * 1.05) + (this.morphX.Fcl_EYE_Fun || 0) * 0.45, 0, 0.90);
       const maxBlink = joyGuard > 0.06 ? Math.max(0, 0.94 - joyGuard) : 1.0;
       em.setValue('blinkLeft', clamp(Math.max(this.blink.wL, lid), 0, maxBlink));
