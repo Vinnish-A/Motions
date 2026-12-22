@@ -156,7 +156,7 @@
    1920,
    640
   ],
-  "note": "We see the monitor's back; its screen faces her. The cold glow spills from its top edge onto the wall (y 300-380) and from under it onto the side desk. Pulse a cool blue (#7c8cff-ish, additive) around these edges."
+  "note": "The monitor is turned to her and we see its screen from the side; the stage maps the live page onto the glass (MON.glass in stage.js). The cold glow spills from its top edge onto the wall (y 300-380) and from under it onto the side desk. Pulse a cool blue (#7c8cff-ish, additive) around these edges."
  },
  "lamp_shade": [
   1204,
