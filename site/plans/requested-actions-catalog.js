@@ -116,23 +116,6 @@ export const REQUESTED_ACTION_SPECS = [
     ],
   },
   {
-    code: 'M72',
-    id: 'm72_bboy_windmill_freeze',
-    skillId: 'bboy_windmill_freeze_core',
-    zh: 'M72 街舞大风车接单手撑地 Nike Freeze（看屏拆解中割 → 背肩贴地螺旋风车扫腿 → 右掌实撑地面空中勾腿 Nike Freeze → 弹起）',
-    category: 'street_popular_dance',
-    leaveChair: true,
-    stageTarget: 'stage_flare',
-    stageFacing: 'camera',
-    learnFirst: true,
-    learnTopic: '街舞风车接Nike定格中割',
-    parallelBreakdowns: [
-      { id: 'B1_windmill_sweep', label: '① 旋身下潜背肩贴地螺旋风车扫腿', duration: 2.12, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B1_windmill_helical_sweep' }, head_gaze: 'flare_whip_spot' } },
-      { id: 'B2_nike_freeze', label: '② 单手倒立实撑地板空中勾腿Nike定格', duration: 1.2, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B2_nike_freeze_lock' }, head_gaze: 'flare_whip_spot' } },
-      { id: 'B3_spring_stand', label: '③ 推地弹起收势站稳', duration: 1.65, channels: { power_core: { skillId: 'bboy_windmill_freeze_core', phase: 'B3_spring_stand' }, head_gaze: 'spot_camera' } },
-    ],
-  },
-  {
     code: 'M73',
     id: 'm73_bboy_toprock_6step',
     skillId: 'bboy_toprock_6step_core',
@@ -872,7 +855,7 @@ export function buildRequestedActionPlan(spec, { variant = 'normal', extraArgs =
     // The dance mark is also the walk destination. Floorwork needs room
     // behind the hips for the sweep, outside the front edge of the desk.
     const dance = /^M(?:7[1-9]|[89]\d|10[0-8])$/.test(spec.code);
-    const mark = [0, 0, ['M71','M72','M73'].includes(spec.code) ? 1.16 : 1.06];
+    const mark = [0, 0, ['M71','M73'].includes(spec.code) ? 1.16 : 1.06];
     const plan = compileParallelBreakdownPlan(
       {
         id: planId,

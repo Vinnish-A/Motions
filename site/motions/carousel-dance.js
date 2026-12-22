@@ -367,19 +367,6 @@ export function carouselPose(item, seconds) {
     case 'street_dab_groove':
       dab(smooth((u - 0.17) / 0.33));
       break;
-    case 'street_windmill_freeze': {
-      // The short room version is a turn into a diagonal kick, not M72's inversion.
-      const kick = smooth((u - 0.53) / 0.31);
-      p.spinYaw = tau * smooth((u - 0.07) / 0.55);
-      p.hipDx = -0.104 * kick;
-      p.hipDy = -0.095 - 0.058 * sin(u * Math.PI);
-      p.footL = [0.18 + 0.456 * kick, 0.477 * kick, 0.249 * kick];
-      p.footR = [-0.125, 0, 0];
-      p.chestRz = 0.201 * kick;
-      hand('L', [0.45, 1.077, 0.15], 'flat', [1, 0.13, 0]);
-      hand('R', [-0.32, 1.394, 0.241], 'peace', [-0.25, 0.93, 0]);
-      break;
-    }
     case 'street_thomas_groove': {
       // Both soles land before the hands release. The torso folds far
       // enough for the palms to carry weight below the shoulder sockets.

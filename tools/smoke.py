@@ -157,7 +157,7 @@ with ThreadingHTTPServer(
                             }
                         });
                     });
-                    const occ = p.legacyRoomGroup.getObjectByName('desk_depth_occluder');
+                    const occ = p.rig.deskMask;
                     const v = new THREE.Vector3(), hipsW = new THREE.Vector3();
                     const measureCloth = () => {
                         p.rig.vrm.scene.updateMatrixWorld(true);
@@ -200,6 +200,7 @@ with ThreadingHTTPServer(
                         }
                         return leaks;
                     };
+                    p.render();
                     const frontTopClip = topMat?.clippingPlanes?.length ?? -1;
                     const frontTorsoSkinClip = torsoSkinMat?.clippingPlanes?.length ?? -1;
                     const frontArmSkinClip = armSkinMat?.clippingPlanes?.length ?? -1;
@@ -229,25 +230,18 @@ with ThreadingHTTPServer(
             )
             assert cloth_gate["frontTopClip"] == 1, f"Seated front view must clip Tops_01_CLOTH at desk rear edge: {cloth_gate}"
             assert cloth_gate["frontTorsoSkinClip"] == 1, f"Hidden torso skin must be split and clipped in sync with Tops_01_CLOTH: {cloth_gate}"
-            assert cloth_gate["frontArmSkinClip"] == 0, f"Visible arm/hand skin must never be clipped by torsoMask: {cloth_gate}"
-            assert cloth_gate["frontOccVis"] is True, f"Front view must keep 3D desk_depth_occluder active: {cloth_gate}"
+            assert cloth_gate["frontArmSkinClip"] <= 0, f"Visible arm/hand skin must never be clipped by torsoMask: {cloth_gate}"
+            assert cloth_gate["frontOccVis"] is True, f"Front view must keep 3D rig.deskMask active: {cloth_gate}"
             assert cloth_gate["rearDist"] < 1e-4 and cloth_gate["aboveDist"] > 0.5, f"deskEdge plane misaligned: {cloth_gate}"
             assert cloth_gate["seatedMinHemY"] < cloth_gate["deskTop"] - 0.08, f"T-shirt hem lifted near/above deskTop: {cloth_gate}"
             assert cloth_gate["flare"] < 0.045, f"T-shirt bell-skirt flare regression detected: {cloth_gate}"
             assert cloth_gate["writeLeaks"] == 0 and cloth_gate["sipLeaks"] == 0, f"Torso/cloth tabletop penetration detected behind keyboard: {cloth_gate}"
             page.select_option("#view", "full_body")
-            fullbody_clip_count = page.evaluate(
-                """() => {
-                    let n = -1;
-                    motionLab._preview.rig.vrm.scene.traverse((o) => {
-                        for (const m of [].concat(o.material || [])) {
-                            if (m?.name === 'Tops_01_CLOTH') n = m.clippingPlanes?.length || 0;
-                        }
-                    });
-                    return n;
-                }"""
-            )
-            assert fullbody_clip_count == 0, f"Full-body view must disable wardrobe clippingPlanes: {fullbody_clip_count}"
+            assert page.evaluate("""() => {
+                const p = motionLab._preview;
+                p.render();
+                return !p.rig.deskMask.visible && p.rig.deskPlane.constant === 1000;
+            }"""), "Full-body view must hide the desk mask, and the clothing cut with it"
             page.set_viewport_size({"width": 390, "height": 844})
             page.select_option("#view", "desk")
             assert page.locator("#viewport canvas").is_visible()

@@ -192,7 +192,7 @@ export class Rig {
     this._initMorphs();
     this._initColliders();
     this._weldMidline();
-    this._tuckHiddenShortsWaist();
+    this._buildDesk();
 
     // smoothed state
     const p = makePose();
@@ -260,56 +260,6 @@ export class Rig {
 
   _initMaterials() {
     this.mats = {};
-    // cfg.inkHair (Momo): recolour hair, brows and irises of momo-aloof.vrm to Momo's ink black
-    const seenTex = new Set();
-    const recolorTex = (tex, mode) => {
-      if (!tex || !tex.image || seenTex.has(tex) || typeof document === 'undefined') return;
-      const im = tex.image;
-      const w = im.width || im.naturalWidth, h = im.height || im.naturalHeight;
-      if (!w || !h) return;
-      try {
-        const cv = document.createElement('canvas');
-        cv.width = w; cv.height = h;
-        const ctx = cv.getContext('2d');
-        ctx.drawImage(im, 0, 0);
-        const id = ctx.getImageData(0, 0, w, h);
-        const d = id.data;
-        for (let i = 0; i < d.length; i += 4) {
-          const luma = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
-          if (mode === 'iris') {
-            if (luma > 210) continue;
-            const n = Math.pow(Math.min(1, luma / 145), 1.15);
-            d[i] = Math.round(16 + n * 44);
-            d[i + 1] = Math.round(16 + n * 42);
-            d[i + 2] = Math.round(20 + n * 48);
-          } else {
-            const n = Math.pow(Math.min(1, luma / 138), 1.04);
-            d[i] = Math.round(18 + n * 34);
-            d[i + 1] = Math.round(19 + n * 36);
-            d[i + 2] = Math.round(25 + n * 44);
-          }
-        }
-        ctx.putImageData(id, 0, 0);
-        tex.image = cv;
-        tex.needsUpdate = true;
-        seenTex.add(tex);
-      } catch (e) { /* ignore cross-origin/offscreen */ }
-    };
-    if (this.cfg?.inkHair) this.vrm.scene.traverse((o) => {
-      if (!o.isMesh || !o.material) return;
-      for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-        const nm = m?.name || '';
-        if (/Hair_00_HAIR|HairBack_00_HAIR|FaceBrow_00_FACE/.test(nm)) {
-          if (m.map) recolorTex(m.map, 'hair');
-          if (m.shadeMultiplyTexture) recolorTex(m.shadeMultiplyTexture, 'hair');
-          if (m.uniforms?.shadeColorFactor) m.uniforms.shadeColorFactor.value.setRGB(0.62, 0.64, 0.72);
-          m.needsUpdate = true;
-        } else if (/EyeIris_00_EYE/.test(nm)) {
-          if (m.map) recolorTex(m.map, 'iris');
-          m.needsUpdate = true;
-        }
-      }
-    });
     this.vrm.scene.traverse((o) => {
       if (!o.isMesh) return;
       const ms = Array.isArray(o.material) ? o.material : [o.material];
@@ -324,13 +274,7 @@ export class Rig {
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
         if (m.name === 'Face_00_SKIN' && m.uniforms) { m.uniforms.shadingToonyFactor.value = 0.45; m.uniforms.shadingShiftFactor.value = -0.32; }
         // the paper-white T-shirt outshone the dim room: a washed grey-white instead
-        if (/^Tops/.test(m.name) && m.uniforms && !/Outline/.test(m.name)) { m.uniforms.litFactor.value.multiplyScalar(0.82); m.uniforms.shadeColorFactor.value.multiplyScalar(0.86); if (m.uniforms.shadingShiftFactor) m.uniforms.shadingShiftFactor.value = -0.18; }
-        if (/^Tops.*Outline/.test(m.name)) {
-          if (typeof m.outlineWidthFactor === 'number') m.outlineWidthFactor *= 0.16;
-          if (m.uniforms?.outlineWidthFactor) m.uniforms.outlineWidthFactor.value *= 0.16;
-          if (m.outlineColorFactor?.setRGB) m.outlineColorFactor.setRGB(0.60, 0.58, 0.57);
-          if (m.uniforms?.outlineColorFactor?.value?.setRGB) m.uniforms.outlineColorFactor.value.setRGB(0.60, 0.58, 0.57);
-        }
+        if (/^Tops/.test(m.name) && m.uniforms && !/Outline/.test(m.name)) { m.uniforms.litFactor.value.multiplyScalar(0.8); m.uniforms.shadeColorFactor.value.multiplyScalar(0.72); }
       }
     });
   }
@@ -450,59 +394,143 @@ export class Rig {
     return n;
   }
 
-  // Tuck ONLY hidden inner upper-shorts waistband (Bottoms_01_CLOTH y > 0.828m) and hidden pelvic/upper-hip
-  // skin inside the shorts (Body_00_SKIN y in [0.755, 0.995]) so deep seated forward leans never poke inner
-  // skin/waistband through the 100% unmodified slim white T-shirt.
-  _tuckHiddenShortsWaist() {
-    const seen = new Set();
-    const collect = (mesh, rx) => {
-      const pos = mesh.geometry?.attributes?.position;
-      if (!pos) return null;
-      const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      const mis = new Set();
-      ms.forEach((m, idx) => { if (m && rx.test(m.name || '')) mis.add(idx); });
-      if (!mis.size) return null;
-      const idxAttr = mesh.geometry.index;
-      const groups = mesh.geometry.groups?.length ? mesh.geometry.groups : [{ start: 0, count: idxAttr ? idxAttr.count : pos.count, materialIndex: 0 }];
-      const out = new Set();
-      for (const g of groups) {
-        if (!mis.has(g.materialIndex ?? 0)) continue;
-        for (let k = g.start; k < g.start + g.count; k++) out.add(idxAttr ? idxAttr.getX(k) : k);
-      }
-      return out;
+  // ---------- the desk in front of her ----------
+  // One object, shared by every page that shows her at the desk: deskMask is the depth-only desk (hides what is under
+  // the top), and while it is visible her clothes and torso are also cut along the line of sight over the desk's rear
+  // edge. She sits closer than the rear edge, so without that cut her belly stands in the desk top. Hiding deskMask
+  // (full-body rooms, breakout) turns the cut off with it. Arms, hands and hair are never cut.
+  _buildDesk() {
+    const d = this.cfg.desk;
+    const mask = this.deskMask = new THREE.Mesh(new THREE.BoxGeometry(d.width, 1.2, d.depth), new THREE.MeshBasicMaterial({ colorWrite: false }));
+    mask.name = 'desk_mask'; mask.renderOrder = -10;
+    mask.position.set(d.x, d.top - 0.6, d.front - d.depth / 2);
+    this.scene.add(mask);
+    this._splitTorsoSkin();
+    const plane = this.deskPlane = new THREE.Plane(), cam = new V3(), a = new V3(), b = new V3(), hip = new V3();
+    const aim = (renderer, scene, camera) => {
+      renderer.localClippingEnabled = true;
+      const rear = mask.position.z - d.depth / 2;
+      cam.setFromMatrixPosition(camera.matrixWorld);
+      // climbing over the desk: the line drops to the floor as her hips pass the edge (a chair pulled in is still sitting)
+      const over = clamp((this.nb('hips').getWorldPosition(hip).z - (this.bodyOff?.z || 0) - rear - 0.03) / 0.09, 0, 1);
+      const top = mask.position.y + 0.6 - over;
+      if (!mask.visible || !mask.layers.test(camera.layers) || cam.z <= rear || cam.y <= top) { plane.normal.set(0, 1, 0); plane.constant = 1000; return; }
+      a.set(d.x - 1, top, rear); b.set(d.x + 1, top, rear);
+      plane.setFromCoplanarPoints(cam, a, b);
+      if (plane.normal.y < 0) plane.negate();
     };
     this.vrm.scene.traverse((o) => {
-      if (!o.isSkinnedMesh || !o.geometry || seen.has(o.geometry)) return;
-      const pos = o.geometry.attributes?.position;
+      if (!o.isSkinnedMesh) return;
+      let cutHere = false;
+      for (const m of [].concat(o.material)) {
+        if (!/^(Tops|Bottoms|Gown)_/.test(m.name) && !m.userData.isTorsoSkin) continue;
+        m.clipping = true; m.clippingPlanes = [plane]; cutHere = true;
+      }
+      if (cutHere) o.onBeforeRender = aim;
+    });
+  }
+  _splitTorsoSkin() {
+    this.vrm.scene.traverse((node) => {
+      if (!node.isSkinnedMesh || !node.geometry?.index || node.geometry.userData?._torsoSkinSplit) return;
+      const mats = Array.isArray(node.material) ? [...node.material] : (node.material ? [node.material] : []);
+      if (!mats.length || !mats.some((m) => /^Body_.*_SKIN/.test(m?.name || ''))) return;
+
+      const idx = node.geometry.index;
+      const pos = node.geometry.attributes.position;
+      const si = node.geometry.attributes.skinIndex;
+      const sw = node.geometry.attributes.skinWeight;
       if (!pos) return;
-      const botVerts = collect(o, /^Bottoms_01_CLOTH/);
-      const skinVerts = collect(o, /^Body_00_SKIN/);
-      if (!botVerts?.size && !skinVerts?.size) return;
-      seen.add(o.geometry);
-      let changed = false;
-      if (skinVerts?.size) {
-        for (const i of skinVerts) {
-          const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-          if (y <= 0.755 || y >= 0.995 || Math.abs(x) >= 0.165) continue;
-          const tIn = clamp((y - 0.755) / 0.030, 0, 1) * clamp((0.995 - y) / 0.030, 0, 1);
-          const s = tIn * tIn * (3 - 2 * tIn);
-          const legCx = x >= 0 ? Math.min(x, 0.078) : Math.max(x, -0.078);
-          pos.setXYZ(i, x + (legCx - x) * (0.32 * s), y, z * (1 - 0.34 * s));
-          changed = true;
+
+      const bones = node.skeleton?.bones || [];
+      const nonTorsoBones = new Set();
+      bones.forEach((b, bi) => {
+        if (/Shoulder|Arm|Hand|Finger|Thumb|Index|Middle|Ring|Little|Neck|Head|LowerLeg|Foot|Toe/i.test(b?.name || '')) {
+          nonTorsoBones.add(bi);
+        }
+      });
+
+      const isTorsoVert = (vi) => {
+        const x = pos.getX(vi), y = pos.getY(vi);
+        if (y < 0.72 || y > 1.20 || Math.abs(x) > 0.175) return false;
+        if (si && sw) {
+          for (let c = 0; c < 4; c++) {
+            const w = sw.getComponent(vi, c);
+            if (w > 0.02 && nonTorsoBones.has(si.getComponent(vi, c))) return false;
+          }
+        }
+        return true;
+      };
+
+      const skinMatIndices = [];
+      mats.forEach((m, mi) => {
+        if (/^Body_.*_SKIN/.test(m?.name || '') && !m?.userData?.isTorsoSkin) skinMatIndices.push(mi);
+      });
+      if (!skinMatIndices.length) return;
+
+      const origGroups = node.geometry.groups.length
+        ? node.geometry.groups.map((g) => ({ ...g }))
+        : [{ start: 0, count: idx.count, materialIndex: 0 }];
+
+      const targetRanges = new Map();
+      for (const g of origGroups) {
+        if (!skinMatIndices.includes(g.materialIndex)) continue;
+        const key = `${g.start}:${g.count}`;
+        if (!targetRanges.has(key)) targetRanges.set(key, { start: g.start, count: g.count, groups: [] });
+        targetRanges.get(key).groups.push(g);
+      }
+      if (!targetRanges.size) return;
+
+      const newGroups = [];
+      const handledGroups = new Set();
+      let splitAny = false;
+
+      for (const range of targetRanges.values()) {
+        const kept = [];
+        const torso = [];
+        for (let k = range.start; k < range.start + range.count; k += 3) {
+          const a = idx.getX(k), b = idx.getX(k + 1), c = idx.getX(k + 2);
+          if (isTorsoVert(a) && isTorsoVert(b) && isTorsoVert(c)) {
+            torso.push(a, b, c);
+          } else {
+            kept.push(a, b, c);
+          }
+        }
+        if (!torso.length) continue;
+        splitAny = true;
+
+        let ptr = range.start;
+        for (let i = 0; i < kept.length; i++) idx.setX(ptr++, kept[i]);
+        const torsoStart = ptr;
+        for (let i = 0; i < torso.length; i++) idx.setX(ptr++, torso[i]);
+
+        for (const g of range.groups) {
+          handledGroups.add(g);
+          const baseMat = mats[g.materialIndex];
+          const torsoMat = baseMat.clone();
+          torsoMat.name = baseMat.name;
+          torsoMat.userData = { ...(baseMat.userData || {}), isTorsoSkin: true };
+          if (Array.isArray(this.vrm.materials)) {
+            this.vrm.materials.push(torsoMat);
+          } else if (this.vrm.materials?.add) {
+            this.vrm.materials.add(torsoMat);
+          }
+          const torsoMatIdx = mats.length;
+          mats.push(torsoMat);
+
+          newGroups.push({ start: range.start, count: kept.length, materialIndex: g.materialIndex });
+          newGroups.push({ start: torsoStart, count: torso.length, materialIndex: torsoMatIdx });
         }
       }
-      if (botVerts?.size) {
-        for (const i of botVerts) {
-          const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-          if (y <= 0.828) continue;
-          const t = clamp((y - 0.828) / 0.032, 0, 1);
-          const s = t * t * (3 - 2 * t);
-          const hipCx = x >= 0 ? Math.min(x, 0.072) : Math.max(x, -0.072);
-          pos.setXYZ(i, x + (hipCx - x) * (0.50 * s), y - 0.012 * s, z * (1 - 0.52 * s));
-          changed = true;
-        }
+
+      if (!splitAny) return;
+      for (const g of origGroups) {
+        if (!handledGroups.has(g)) newGroups.push(g);
       }
-      if (changed) { pos.needsUpdate = true; o.geometry.computeVertexNormals(); }
+      idx.needsUpdate = true;
+      node.geometry.clearGroups();
+      for (const g of newGroups) node.geometry.addGroup(g.start, g.count, g.materialIndex);
+      node.material = mats;
+      node.geometry.userData._torsoSkinSplit = true;
     });
   }
 
@@ -534,6 +562,7 @@ export class Rig {
     }
     const group = { name: 'shirt', colliders: cols };
     for (const j of sm.joints) if (/Hair/i.test(j.bone.name) && !j.colliderGroups.includes(group)) j.colliderGroups.push(group);
+    sm._isSortedJointsDirty = true; // three-vrm must re-read the groups, or the new colliders never follow her and the hair goes through
     const hair = [...sm.joints].filter((j) => /Hair/i.test(j.bone.name)), inSet = new Set(hair.map((j) => j.bone));
     const head = this.nb('head').getWorldPosition(new V3()), chains = new Map();
     for (const j of hair) { let r = j.bone; while (r.parent && inSet.has(r.parent)) r = r.parent; if (!chains.has(r)) chains.set(r, []); chains.get(r).push(j); }

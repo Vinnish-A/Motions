@@ -55,7 +55,7 @@ NEAR_FACE_CODES = {
 }
 
 FLOOR_OR_EXTREME_WRIST_CODES = {
-    "M28", "M46", "M47", "M54", "M62", "M63", "M71", "M72", "M73",
+    "M28", "M46", "M47", "M54", "M62", "M63", "M71", "M73",
     "D08", "D09", "D09b", "D10",
 }
 
@@ -754,7 +754,7 @@ def main():
         page, init_meta = open_fresh_page(None)
         print(f"Initialized strict 60Hz harness on `{init_meta['model']}`: {init_meta}")
         assert init_meta["model"] == "momo"
-        assert init_meta["mCount"] == 109
+        assert init_meta["mCount"] == 108
         assert init_meta["aCount"] == 8
         assert init_meta["bCount"] == 12
         assert init_meta["cCount"] == 14
@@ -1913,7 +1913,7 @@ def main():
                     max_elb_gate = 134.0 if code in NEAR_FACE_CODES else 125.0
                     max_wr_gate = (
                         80.0
-                        if code in ("M71", "M72", "M73")
+                        if code in ("M71", "M73")
                         else (
                             50.0
                             if (code in FLOOR_OR_EXTREME_WRIST_CODES or spec.get("leaveChair"))

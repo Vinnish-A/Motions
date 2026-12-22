@@ -124,7 +124,7 @@ export const FIXTURE_PRESETS = {
 };
 
 export class WorldState {
-  constructor({ scene, rig, perf, player, bodyProfile, legacyRoomGroup, legacyPaperGroup, setWardrobeClip }) {
+  constructor({ scene, rig, perf, player, bodyProfile, legacyRoomGroup, legacyPaperGroup }) {
     this.scene = scene;
     this.rig = rig;
     this.perf = perf;
@@ -132,7 +132,6 @@ export class WorldState {
     this.bodyProfile = bodyProfile;
     this.legacyRoomGroup = legacyRoomGroup;
     this.legacyPaperGroup = legacyPaperGroup;
-    this.setWardrobeClip = setWardrobeClip;
 
     // Save original STAGE_CONFIG values so returning to `desk_stream` is 100% bit-exact
     this.origCfg = JSON.parse(JSON.stringify(perf.env.cfg));
@@ -314,8 +313,8 @@ export class WorldState {
       this.legIk.resetToLegacy();
       this.roomGroup.visible = false;
       this.legacyRoomGroup.visible = true;
+      this.rig.deskMask.visible = true;
       this.legacyPaperGroup.visible = true;
-      this.setWardrobeClip?.(true);
 
       Object.assign(this.perf.env.cfg.desk, this.origCfg.desk);
       Object.assign(this.perf.env.cfg.notebook, this.origCfg.notebook);
@@ -356,9 +355,9 @@ export class WorldState {
     this.orchestrationActive = true;
     this.legacyRoomGroup.visible = false;
     this.legacyPaperGroup.visible = false;
+    this.rig.deskMask.visible = false;
     if (this._deskSlider) this._deskSlider.group.visible = false;
     this.roomGroup.visible = true;
-    this.setWardrobeClip?.(false); // Never hide legs/feet with clipping planes in full-body room!
 
     const mat = (color, rough = 0.9) => new THREE.MeshStandardMaterial({ color, roughness: rough });
     const addBox = (w, h, d, x, y, z, color) => {

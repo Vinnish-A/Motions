@@ -83,7 +83,6 @@
 | [M66](../review/M66.png) | 第一幕起 积分点播 | 奶龙高频Pose：「我是奶龙！我才是奶龙！」挺肚叉腰得意竖拇指 | 退回 · 没叉腰；竖拇指贴在嘴边，像咬手指 |
 | [M68](../review/M68.png) | 第一幕起 积分点播 | 奶龙高频Pose：委屈巴巴缩肩鼓腮对手指 | 退回 · 两根食指没对上；手臂突然甩开 |
 | [M71](../review/M71.png) | 第一幕起 积分点播 | 街舞托马斯大回旋 | 退回 · 人横悬在桌面高度；腿扫到桌子 |
-| [M72](../review/M72.png) | 第一幕起 积分点播 | 街舞大风车接单手撑地 Nike Freeze | 退回 · 人被画面边缘切掉一部分 |
 | [M78](../review/M78.png) | 第一幕起 积分点播 | 芭蕾天鹅臂踮脚转圈与四小天鹅舞步 | 退回 · 手压在头顶；双臂成 T 字 |
 | [act1_return_knock_holder_spill](../review/act1_return_knock_holder_spill.png) | 第一幕 起哄与旧笔 | 大笑后拉椅坐回桌前，膝盖不小心磕震书桌震倒笔筒，黄圆珠笔滚落屏幕下缘 | 退回 · 碰倒笔筒没有反应；手压在笔上三秒；看不到磕膝 |
 | [adjust_collar_focus_settle](../review/adjust_collar_focus_settle.png) | 跨幕 日常回应 | 左手轻捏领口微调坐姿，深吸一口气收敛心神重新投入演算 | 退回 · 手没碰到领口 |
@@ -206,7 +205,6 @@
 | [stifle_yawn_pat_cheeks](../review/stifle_yawn_pat_cheeks.png) | 跨幕 日常回应 | 困意袭来左手掩口憋住一个小哈欠，眼角微眯后双手张开轻轻拍了拍两边脸颊给自己提神 | 退回 · 双手悬在头两侧，像投降 |
 | [street_dab_groove](../review/street_dab_groove.png) | 第五幕 314 安全屋轮播 | M76 街舞律动接经典 Dab 定格 | 退回 · 读不出 Dab；从弓步一下回到直立 |
 | [street_thomas_groove](../review/street_thomas_groove.png) | 第五幕 314 安全屋轮播 | M71 街舞摇滚下潜回旋步 | 退回 · 人悬空坐着，没有手撑地 |
-| [street_windmill_freeze](../review/street_windmill_freeze.png) | 第五幕 314 安全屋轮播 | M72 街舞旋身接斜踢比耶定格 | 退回 · 0.36 秒内从直立变成倒立；和清单写的不一样 |
 | [stretch](../review/stretch.png) | 跨幕 起坐、点播和接笔 | /150 放松久坐的肩背 | 退回 · 收势时手腕下垂，像提线木偶 |
 | [stretch_far](../review/stretch_far.png) | 跨幕 惊跳、疲劳与偶发动作 | 伸懒腰，胳膊伸得太高了，脖子往后仰得太过，停在那儿 | 退回 · 同上 |
 | [stretch_forward](../review/stretch_forward.png) | 跨幕 惊跳、疲劳与偶发动作 | 十指交叉，胳膊往前推出去伸一伸 | 退回 · 两腕交叉成 X，没有十指交叉往前推 |

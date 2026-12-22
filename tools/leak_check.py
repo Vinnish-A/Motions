@@ -225,7 +225,7 @@ async () => {
    // (sip, shake_hand, pen down...) is not mistaken for something the action left behind
    p.perf.play('write', {now: true, force: true, ms: 60000});
    if (inject === 'hem') {
-     // positive control: the old windmill symptom, a stiff and bulging shirt hem
+     // positive control: a stiff and bulging shirt hem
      const cs = new Set();
      for (const j of p.rig.vrm.springBoneManager.joints) if (/Tops/i.test(j.bone.name)) {
        j.settings.stiffness *= 4;

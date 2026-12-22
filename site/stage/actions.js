@@ -1516,7 +1516,7 @@ def('stare', { layer: 'head', dur: (r, o) => (o.ms ? o.ms / 1000 : r.range(4, 8)
 def('stare_silent', { layer: 'head', dur: (r, o) => (o.ms ? o.ms / 1000 : r.range(4, 8)), run: (c) => stareRun(c, true) });
 
 // ---------------------------------------------------------------------------
-// Idle brain: code-driven, never a fixed loop. Every 7-19 s it picks a one-shot by weight,
+// Idle brain: code-driven, never a fixed loop. She mostly just writes: every 25-60 s it picks a one-shot by weight,
 // honouring per-clip and per-family cooldowns and never repeating any of the last 4 picks.
 // The LLM only nudges it through activity (base loop) and energy.
 // ---------------------------------------------------------------------------
@@ -1539,7 +1539,7 @@ const BIAS = {
 Object.assign(W_STUDY, {
   pen_lip_tap: 3, erase_pen_end: 3.5, write_burst: 3.5, pen_twirl: 4.5, shake_hand: 2, page_smooth: 3, sip_read: 6,
   rub_temple: 2, rub_neck: 2, neck_roll_full: 1.6, stretch_forward: 1.2, stretch_side: 0.8, sigh_drop: 3.5, yawn_stifle: 1.6,
-  lean_back_ceiling: 0.9, bangs_push: 5, scratch_head: 3, cough_cover: 0.8, sleeve_adjust: 1.8,
+  stretch: 1, lean_back_ceiling: 0.9, bangs_push: 5, scratch_head: 3, cough_cover: 0.8, sleeve_adjust: 1.8,
 });
 // (a 3-min idle log had the old set still taking ~9 in 10 interludes: lift the new ones so the repertoire actually shows)
 for (const k of ['erase_pen_end', 'write_burst', 'pen_twirl', 'page_smooth', 'sip_read', 'sigh_drop', 'bangs_push', 'scratch_head', 'rub_temple', 'rub_neck']) W_STUDY[k] *= 1.4;
@@ -1553,14 +1553,8 @@ Object.assign(BIAS.memorise, { pen_lip_tap: 1.1, page_smooth: 1.5, write_burst: 
 BIAS.writing = { write_burst: 1.3, shake_hand: 1.5 };
 // 用户：喝水可以少一点——喝水两个动作压到原来的三分之一左右，同族冷却 150 秒
 W_STUDY.sip = 4; W_STUDY.sip_read = 2.5; W_BREAK.sip = 4; W_BREAK.sip_read = 1.5;
-// the ambient layer in stage.js (ambStep) takes these too: [weight, cooldown s, opts]
-export const AMB_EXTRA = {
-  pen_lip_tap: [1, 270], erase_pen_end: [2, 70], write_burst: [2.5, 60], pen_twirl: [3, 50], page_smooth: [2, 90], sip_read: [4, 80],
-  bangs_push: [4, 60], sigh_drop: [2.5, 120], scratch_head: [2, 120], rub_temple: [1.2, 200], rub_neck: [1.2, 180], neck_roll_full: [1, 200],
-  yawn_stifle: [1, 200], stretch_forward: [0.8, 300], sleeve_adjust: [1, 240], shake_hand: [1.2, 150], cough_cover: [0.5, 300],
-};
 // the motion-pass-2 clips: the picker keeps them near 40% of interludes (Brain.newBoost), so the new repertoire shows
-export const NEW_CLIPS = new Set(['pen_lip_tap', 'erase_pen_end', 'write_burst', 'pen_twirl', 'shake_hand', 'page_smooth', 'sip_read', 'rub_temple', 'rub_neck', 'neck_roll_full', 'stretch_forward', 'stretch_side', 'sigh_drop', 'yawn_stifle', 'lean_back_ceiling', 'bangs_push', 'scratch_head', 'cough_cover', 'sleeve_adjust']);
+const NEW_CLIPS = new Set(['pen_lip_tap', 'erase_pen_end', 'write_burst', 'pen_twirl', 'shake_hand', 'page_smooth', 'sip_read', 'rub_temple', 'rub_neck', 'neck_roll_full', 'stretch_forward', 'stretch_side', 'sigh_drop', 'yawn_stifle', 'lean_back_ceiling', 'bangs_push', 'scratch_head', 'cough_cover', 'sleeve_adjust']);
 // the pen-to-face pose (owner: "太乖了, 出现的太多"): both clips share 'penface' (one per 4.5 min) and keep 90 s from
 // any other hand-at-the-face clip, both ways; a direct call inside that window turns into an eyes-up think (no hand)
 export const PEN_FACE = new Set(['think_pen_chin', 'pen_lip_tap']);
@@ -1570,7 +1564,7 @@ const HORROR_SUB = { stretch: 'stretch_far', sip: 'sip_never', sip_read: 'sip_ne
 const GLITCHABLE = /^(think_pen_chin|pen_lip_tap|tap_pen|hair_tuck|bangs_push|sip|sip_read|blow_cocoa|look_window|neck_stretch|neck_roll_full|shoulder_roll|sigh_drop|scratch_head|rub_neck|rub_temple|chin_rest|erase|erase_pen_end|underline|click_pen|pen_twirl|look_phone|settle_in|sit_back|yawn_cover|rub_eyes|page_smooth)$/;
 
 class Brain {
-  constructor(perf, rng) { this.perf = perf; this.rng = rng; this.last = {}; this.fam = {}; this.recent = []; this.prev = null; this.nextGlance = rng.range(6, 18); this.lastHorror = -1e9; this.horrorLog = []; this.hist = []; this.penFaceAt = -1e9; this.touchAt = -1e9; }
+  constructor(perf, rng) { this.perf = perf; this.rng = rng; this.last = {}; this.fam = {}; this.recent = []; this.prev = null; this.nextGlance = rng.range(20, 50); this.lastHorror = -1e9; this.horrorLog = []; this.hist = []; this.penFaceAt = -1e9; this.touchAt = -1e9; }
   pick() {
     const p = this.perf, R = this.rng, now = p.time;
     // a beat, a stare, a peek, a game, a gaze hold, an uncanny stretch...: no interludes, only the base loop, checked again soon
@@ -1587,18 +1581,18 @@ class Brain {
     this.breakStarted = false; this.rubbed = false;
     if (p.writer.pageFull && this.prev !== 'page_turn' && /^(write|read)/.test(this.prev || '')) { this.prev = 'page_turn'; return { name: 'page_turn' }; }
     if (!this.prev || !this.isBase(this.prev)) {
-      // back to the base loop for 7-19 s
+      // back to the base loop
       const base = ACTIVITIES[p.activity] || 'write';
       let name = base;
       if (base === 'write' && R.chance(0.15)) name = 'write_think';
       if (p.energy < 0.35 && R.chance(0.25)) name = 'chin_rest_read';
       this.prev = name;
-      return { name, opts: { ms: R.range(7, 19) * 1000 } };
+      return { name, opts: { ms: R.range(25, 60) * 1000 } };
     }
     const n = this._weighted(W_STUDY, now) || 'tap_pen';
     return this._horror(n, now);
   }
-  // may this clip play now? (per-clip and per-family cooldowns, the last 4 picks, idleExclude) - ambStep asks too
+  // may this clip play now? (per-clip and per-family cooldowns, the last 4 picks, idleExclude)
   faceGap(n, now = this.perf.time) {
     if (PEN_FACE.has(n)) return now - this.penFaceAt >= 270 && now - this.touchAt >= 90;
     if (FACE_TOUCH.has(n)) return now - this.penFaceAt >= 90;
@@ -1618,8 +1612,8 @@ class Brain {
     const p = this.perf, R = this.rng, st = p.horrorGate?.() || 0;
     if (st < 3 || now - this.lastHorror < (st >= 4 ? 150 : 240)) return { name: n };
     const sub = HORROR_SUB[n];
-    if (sub && !p.exclude.has(sub) && R.chance(st >= 4 ? 0.14 : 0.07)) { this.lastHorror = now; this.horrorLog.push([Math.round(now), sub]); return { name: sub, opts: {} }; }
-    if (GLITCHABLE.test(n) && R.chance(st >= 4 ? 0.07 : 0.035)) {
+    if (sub && !p.exclude.has(sub) && R.chance(st >= 4 ? 0.45 : 0.22)) { this.lastHorror = now; this.horrorLog.push([Math.round(now), sub]); return { name: sub, opts: {} }; }
+    if (GLITCHABLE.test(n) && R.chance(st >= 4 ? 0.22 : 0.11)) {
       const g = R.chance(0.5) ? 'freeze' : 'twice'; this.lastHorror = now; this.horrorLog.push([Math.round(now), n + ':' + g]);
       return { name: n, opts: { glitch: g } };
     }
@@ -1663,7 +1657,7 @@ class Brain {
     if (p.mode !== 'study' || !p.layers.body || !this.isBase(p.layers.body.name) || p.layers.head) return null;
     this.nextGlance -= dt;
     if (this.nextGlance > 0) return null;
-    this.nextGlance = this.rng.interval(7, 32);
+    this.nextGlance = this.rng.interval(30, 90);
     const n = this.rng.chance(0.8) ? 'glance_monitor' : 'tilt_head';
     return p.exclude.has(n) ? null : n;
   }
