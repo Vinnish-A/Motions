@@ -192,7 +192,7 @@ export class Rig {
     this._initMorphs();
     this._initColliders();
     this._weldMidline();
-    this._tailorClothLayers();
+    this._tuckHiddenShortsWaist();
 
     // smoothed state
     const p = makePose();
@@ -450,189 +450,63 @@ export class Rig {
     return n;
   }
 
-  // Prevents hidden upper-waistband black shorts (`Bottoms_01_CLOTH`, y_rest > 0.812m) from poking through
-  // the oversized white T-shirt lower hem (`Tops_01_CLOTH`, y_rest >= 0.829m) during squats, kicks & 360° spins,
-  // and tapers gaping underarm short-sleeve bells so raised arms show zero dark underarm cavities.
-  _tailorClothLayers() {
-    const processedGeoms = new Set();
-    const collectMatVerts = (mesh, regex) => {
+  // Tuck ONLY hidden inner upper-shorts waistband (Bottoms_01_CLOTH y > 0.828m) and hidden pelvic/upper-hip
+  // skin inside the shorts (Body_00_SKIN y in [0.755, 0.995]) so deep seated forward leans never poke inner
+  // skin/waistband through the 100% unmodified slim white T-shirt.
+  _tuckHiddenShortsWaist() {
+    const seen = new Set();
+    const collect = (mesh, rx) => {
       const pos = mesh.geometry?.attributes?.position;
       if (!pos) return null;
       const ms = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
-      const matchMis = new Set();
-      ms.forEach((m, idx) => { if (m && regex.test(m.name || '')) matchMis.add(idx); });
-      if (!matchMis.size) return null;
-      const vSet = new Set();
+      const mis = new Set();
+      ms.forEach((m, idx) => { if (m && rx.test(m.name || '')) mis.add(idx); });
+      if (!mis.size) return null;
       const idxAttr = mesh.geometry.index;
-      const groups = mesh.geometry.groups?.length
-        ? mesh.geometry.groups
-        : [{ start: 0, count: idxAttr ? idxAttr.count : pos.count, materialIndex: 0 }];
+      const groups = mesh.geometry.groups?.length ? mesh.geometry.groups : [{ start: 0, count: idxAttr ? idxAttr.count : pos.count, materialIndex: 0 }];
+      const out = new Set();
       for (const g of groups) {
-        if (!matchMis.has(g.materialIndex ?? 0)) continue;
-        for (let k = g.start; k < g.start + g.count; k++) vSet.add(idxAttr ? idxAttr.getX(k) : k);
+        if (!mis.has(g.materialIndex ?? 0)) continue;
+        for (let k = g.start; k < g.start + g.count; k++) out.add(idxAttr ? idxAttr.getX(k) : k);
       }
-      return vSet;
+      return out;
     };
     this.vrm.scene.traverse((o) => {
-      if (!o.isSkinnedMesh || !o.geometry || processedGeoms.has(o.geometry)) return;
-      const pos = o.geometry.attributes.position;
+      if (!o.isSkinnedMesh || !o.geometry || seen.has(o.geometry)) return;
+      const pos = o.geometry.attributes?.position;
       if (!pos) return;
-      const skinVerts = collectMatVerts(o, /^Body_00_SKIN/);
-      const botVerts = collectMatVerts(o, /^Bottoms_01_CLOTH/);
-      const topVerts = collectMatVerts(o, /^Tops_01_CLOTH/);
-      if (!skinVerts?.size && !botVerts?.size && !topVerts?.size) return;
-      processedGeoms.add(o.geometry);
+      const botVerts = collect(o, /^Bottoms_01_CLOTH/);
+      const skinVerts = collect(o, /^Body_00_SKIN/);
+      if (!botVerts?.size && !skinVerts?.size) return;
+      seen.add(o.geometry);
       let changed = false;
-
-      // 1) Body_00_SKIN: tuck ONLY hidden pelvic/upper-thigh skin strictly inside black shorts (y in [0.735, 0.995])
-      //    and hidden upper-arm skin under short sleeves (|x| in [0.145, 0.245], y in [1.215, 1.305]) so skin NEVER
-      //    pokes through shorts on Windmills/Cossack kicks or through sleeves on high spins!
       if (skinVerts?.size) {
         for (const i of skinVerts) {
-          let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-          if (y > 0.732 && y < 0.995 && Math.abs(x) < 0.165) {
-            const tIn = clamp((y - 0.732) / 0.030, 0, 1) * clamp((0.995 - y) / 0.030, 0, 1);
-            const s = tIn * tIn * (3 - 2 * tIn);
-            const legCx = x >= 0 ? Math.min(x, 0.082) : Math.max(x, -0.082);
-            x += (legCx - x) * (0.28 * s);
-            z *= (1 - 0.28 * s);
-            pos.setXYZ(i, x, y, z);
-            changed = true;
-          } else if (Math.abs(x) > 0.088 && Math.abs(x) < 0.302 && y > 1.135 && y < 1.318) {
-            // Tuck hidden armpit, shoulder & upper-arm skin strictly inside the white T-shirt & sleeves (sleeve cuff reaches |x|=0.3167m!)
-            const tx = clamp((0.302 - Math.abs(x)) / 0.022, 0, 1) * clamp((Math.abs(x) - 0.088) / 0.025, 0, 1);
-            const ty = clamp((y - 1.135) / 0.035, 0, 1) * clamp((1.318 - y) / 0.018, 0, 1);
-            const k = tx * ty;
-            if (Math.abs(x) > 0.142) {
-              // Upper arm under short sleeve: shrink radially toward humerus bone axis (y=1.272, z=-0.014)
-              y += (1.272 - y) * (0.42 * k);
-              z += (-0.014 - z) * (0.42 * k);
-            } else {
-              // Lateral ribcage/armpit under T-shirt: shrink radially toward spine
-              x *= (1 - 0.18 * k);
-              z *= (1 - 0.20 * k);
-            }
-            pos.setXYZ(i, x, y, z);
-            changed = true;
-          }
-        }
-      }
-
-      // 2) Bottoms_01_CLOTH: tuck ONLY hidden upper waistband/hip region (y > 0.825m, covered by T-shirt hem!)
-      //    while keeping visible shorts cuffs (y <= 0.825m) 100% solid seamless black!
-      if (botVerts?.size) {
-        for (const i of botVerts) {
           const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-          if (y <= 0.825) continue;
-          const t = clamp((y - 0.825) / 0.034, 0, 1);
-          const smooth = t * t * (3 - 2 * t);
-          const hipCx = x >= 0 ? Math.min(x, 0.072) : Math.max(x, -0.072);
-          const nx = x + (hipCx - x) * (0.52 * smooth);
-          const nz = z * (1 - 0.54 * smooth);
-          const ny = y - 0.012 * smooth;
-          pos.setXYZ(i, nx, ny, nz);
+          if (y <= 0.755 || y >= 0.995 || Math.abs(x) >= 0.165) continue;
+          const tIn = clamp((y - 0.755) / 0.030, 0, 1) * clamp((0.995 - y) / 0.030, 0, 1);
+          const s = tIn * tIn * (3 - 2 * tIn);
+          const legCx = x >= 0 ? Math.min(x, 0.078) : Math.max(x, -0.078);
+          pos.setXYZ(i, x + (legCx - x) * (0.32 * s), y, z * (1 - 0.34 * s));
           changed = true;
         }
       }
-
-      // 3) Tops_01_CLOTH: smooth monotonic A-line radial flare from y=1.02m down to y=0.8297m (eliminating the
-      //    pinched wall above the rolled bottom hem!) + UpperLeg skin-weight harmonization so the white T-shirt
-      //    hem naturally lifts and drapes over kicking/squatting thighs with ZERO black-shorts poke-through!
-      if (topVerts?.size) {
-        const si = o.geometry.attributes.skinIndex;
-        const sw = o.geometry.attributes.skinWeight;
-        const bones = o.skeleton?.bones || [];
-        let aimL = bones.findIndex((b) => b?.name === 'J_Aim_L_UpperLeg');
-        let aimR = bones.findIndex((b) => b?.name === 'J_Aim_R_UpperLeg');
-        if (aimL < 0) aimL = bones.findIndex((b) => b?.name === 'J_Bip_L_UpperLeg');
-        if (aimR < 0) aimR = bones.findIndex((b) => b?.name === 'J_Bip_R_UpperLeg');
-
-        // Unify sleeve-cuff inner-lining & outer-wall skinning onto `J_Aim_L/R_TopsUpperArm` so differential humerus twist
-        // NEVER rotates the dark-textured inner cuff lining out through the outer white sleeve (M80/M82/M83/M98)!
-        const aimArmL = bones.findIndex((b) => b?.name === 'J_Aim_L_TopsUpperArm');
-        const aimArmR = bones.findIndex((b) => b?.name === 'J_Aim_R_TopsUpperArm');
-        const secArmL = new Set(bones.map((b, idx) => (/^J_Sec_L_TopsUpperArm/.test(b?.name || '') ? idx : -1)).filter((idx) => idx >= 0));
-        const secArmR = new Set(bones.map((b, idx) => (/^J_Sec_R_TopsUpperArm/.test(b?.name || '') ? idx : -1)).filter((idx) => idx >= 0));
-        if (si && aimArmL >= 0 && aimArmR >= 0) {
-          for (const vi of topVerts) {
-            for (let c = 0; c < 4; c++) {
-              const bi = si.getComponent(vi, c);
-              if (secArmL.has(bi)) { si.setComponent(vi, c, aimArmL); si.needsUpdate = true; }
-              else if (secArmR.has(bi)) { si.setComponent(vi, c, aimArmR); si.needsUpdate = true; }
-            }
-          }
-        }
-
-        for (const i of topVerts) {
-          let x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-          if (y < 1.025 && Math.abs(x) < 0.215) {
-            const th = clamp((1.025 - y) / 0.195, 0, 1);
-            const sh = th * (0.45 + 0.55 * th); // Monotonic cone flare from waist (1.025m) to hem (0.830m)
-            const r = Math.hypot(x, z) || 1;
-            // Extra boost in the mid-skirt wall (y in [0.845, 0.955]) so it stays strictly outside the rolled bottom rim!
-            const wallBoost = Math.sin(clamp((y - 0.832) / 0.145, 0, 1) * Math.PI) * 0.014;
-            const flare = 0.038 * sh + wallBoost;
-            x += (x / r) * flare;
-            z += (z / r) * (flare * 1.22);
-            changed = true;
-
-            // Harmonize lower T-shirt skirt skin weights with UpperLeg flexion so high kicks/squats lift the hem!
-            if (si && sw && aimL >= 0 && aimR >= 0 && y < 0.995) {
-              const kt = clamp((0.995 - y) / 0.165, 0, 1);
-              const targetLegTotal = 0.72 * (kt * kt * (3 - 2 * kt));
-              const sideW = clamp(0.5 + x / 0.095, 0, 1); // 1 = left leg, 0 = right leg, smooth across center!
-              const map = new Map();
-              for (let c = 0; c < 4; c++) {
-                const bIdx = si.getComponent(i, c);
-                const wVal = sw.getComponent(i, c);
-                if (wVal > 1e-5) map.set(bIdx, (map.get(bIdx) || 0) + wVal);
-              }
-              const curL = map.get(aimL) || 0;
-              const curR = map.get(aimR) || 0;
-              const curNonLeg = Math.max(0, 1 - curL - curR);
-              if (targetLegTotal > curL + curR && curNonLeg > 1e-4) {
-                const remainNonLeg = Math.max(0, 1 - targetLegTotal);
-                const scaleNonLeg = remainNonLeg / curNonLeg;
-                for (const [bIdx, wVal] of [...map.entries()]) {
-                  if (bIdx !== aimL && bIdx !== aimR) map.set(bIdx, wVal * scaleNonLeg);
-                }
-                map.set(aimL, targetLegTotal * sideW);
-                map.set(aimR, targetLegTotal * (1 - sideW));
-                const sorted = [...map.entries()].filter((e) => e[1] > 1e-5).sort((a, b) => b[1] - a[1]).slice(0, 4);
-                const wSum = sorted.reduce((acc, e) => acc + e[1], 0) || 1;
-                for (let c = 0; c < 4; c++) {
-                  if (c < sorted.length) {
-                    si.setComponent(i, c, sorted[c][0]);
-                    sw.setComponent(i, c, sorted[c][1] / wSum);
-                  } else {
-                    si.setComponent(i, c, 0);
-                    sw.setComponent(i, c, 0);
-                  }
-                }
-                si.needsUpdate = true;
-                sw.needsUpdate = true;
-              }
-            }
-          }
-          // Gentle lower underarm sleeve taper (0.16 instead of 0.38 so sleeve triangles NEVER self-fold!)
-          if (Math.abs(x) > 0.192 && y < 1.258) {
-            const tx = clamp((Math.abs(x) - 0.192) / 0.090, 0, 1);
-            const ty = clamp((1.258 - y) / 0.072, 0, 1);
-            const ts = tx * ty;
-            y += (1.262 - y) * (0.16 * ts);
-            z *= (1 - 0.10 * ts);
-            changed = true;
-          }
-          pos.setXYZ(i, x, y, z);
+      if (botVerts?.size) {
+        for (const i of botVerts) {
+          const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+          if (y <= 0.828) continue;
+          const t = clamp((y - 0.828) / 0.032, 0, 1);
+          const s = t * t * (3 - 2 * t);
+          const hipCx = x >= 0 ? Math.min(x, 0.072) : Math.max(x, -0.072);
+          pos.setXYZ(i, x + (hipCx - x) * (0.50 * s), y - 0.012 * s, z * (1 - 0.52 * s));
+          changed = true;
         }
       }
-      if (changed) {
-        pos.needsUpdate = true;
-        o.geometry.computeVertexNormals();
-      }
+      if (changed) { pos.needsUpdate = true; o.geometry.computeVertexNormals(); }
     });
   }
-  // ---------- extra hair & garment colliders ----------
+
+  // ---------- extra hair colliders: the stock ones are thinner than the loose T-shirt ----------
   _initColliders() {
     const sm = this.vrm.springBoneManager; if (!sm) return;
     const mk = (bone, a, b, r) => {
@@ -644,61 +518,22 @@ export class Rig {
       node.add(c); return c;
     };
     const cols = [
-      mk('spine', [-0.065, 0.02, 0.035], [0.065, 0.02, 0.035], 0.112),
-      mk('chest', [-0.070, 0.0, 0.028], [0.070, 0.0, 0.028], 0.115),
-      mk('upperChest', [-0.080, 0.0, 0.028], [0.080, 0.0, 0.028], 0.112),
-      mk('neck', [0, -0.015, 0.022], [0, 0.060, 0.030], 0.078),
-      // Full anterior facial shield (eyes, brows, nose bridge, cheeks & mouth) so hair chains NEVER slice across face!
-      mk('head', [-0.042, 0.036, 0.056], [0.042, 0.036, 0.056], 0.068),
-      mk('head', [0, 0.002, 0.050], [0, 0.100, 0.050], 0.073),
-      mk('head', [-0.048, 0.018, 0.025], [0.048, 0.018, 0.025], 0.070),
+      mk('spine', [-0.06, 0.02, 0.03], [0.06, 0.02, 0.03], 0.1),
+      mk('chest', [-0.065, 0.0, 0.02], [0.065, 0.0, 0.02], 0.102),
+      mk('upperChest', [-0.075, 0.0, 0.02], [0.075, 0.0, 0.02], 0.1),
     ].filter(Boolean);
     const wp = (n) => this.vrm.humanoid.getRawBoneNode(n)?.getWorldPosition(new V3());
     for (const sd of ['left', 'right']) {
       const s0 = wp(sd + 'Shoulder'), u0 = wp(sd + 'UpperArm'), l0 = wp(sd + 'LowerArm'), h0 = wp(sd + 'Hand'); if (!s0 || !u0 || !l0 || !h0) continue;
       const su = u0.clone().sub(s0), ul = l0.clone().sub(u0), lh = h0.clone().sub(l0);
-      const a = mk(sd + 'Shoulder', [su.x * 0.20, su.y * 0.20 + 0.010, su.z * 0.20], [su.x, su.y + 0.010, su.z], 0.074);
-      // Outer T-shirt sleeve hair collider (r=0.082m covering full loose short sleeve!) so Hair_1 tips NEVER poke through sleeves!
-      const b = mk(sd + 'UpperArm', [0, 0.004, -0.006], [ul.x * 0.90, ul.y * 0.90 + 0.004, ul.z * 0.90 - 0.006], 0.082);
+      const a = mk(sd + 'Shoulder', [su.x * 0.3, su.y * 0.3 + 0.014, su.z * 0.3], [su.x, su.y + 0.014, su.z], 0.042);
+      const b = mk(sd + 'UpperArm', [0, 0.008, 0], [ul.x * 0.45, ul.y * 0.45 + 0.008, ul.z * 0.45], 0.047);
       // Elbow and forearm: with her arms on the desk the long side locks used to pass through the bare arm (a jagged pale seam)
       const e = mk(sd + 'LowerArm', [0, 0, 0], [lh.x * 0.75, lh.y * 0.75, lh.z * 0.75], 0.048);
       if (a) cols.push(a); if (b) cols.push(b); if (e) cols.push(e);
     }
     const group = { name: 'shirt', colliders: cols };
-    const legHemCols = [];
-    for (const sd of ['left', 'right']) {
-      const uL = wp(sd + 'UpperLeg'), lL = wp(sd + 'LowerLeg');
-      if (!uL || !lL) continue;
-      const ulVec = lL.clone().sub(uL);
-      const cLeg = mk(sd + 'UpperLeg', [0, 0.022, 0.022], [ulVec.x * 0.80, ulVec.y * 0.80, ulVec.z * 0.80 + 0.024], 0.128);
-      if (cLeg) legHemCols.push(cLeg);
-    }
-    const legHemGroup = legHemCols.length ? { name: 'legHem', colliders: legHemCols } : null;
-    for (const j of sm.joints) {
-      if (/Hair/i.test(j.bone.name)) {
-        if (!j.colliderGroups.includes(group)) j.colliderGroups.push(group);
-        j.settings.stiffness = Math.max(j.settings.stiffness, 1.64);
-        j.settings.dragForce = Math.max(j.settings.dragForce, 0.94);
-      }
-      if (/TopsUpperArm/i.test(j.bone.name)) {
-        // Delete inertial sleeve-lip spring joints so fast arm whips (M80/M82/M83/M98) NEVER lag & fold dark inner-cuff triangles through the outer white sleeve!
-        sm.joints.delete(j);
-        continue;
-      }
-      if (/TopsUpperLeg/i.test(j.bone.name)) {
-        j.settings.stiffness = 0.85;
-        j.settings.dragForce = 0.92;
-        if (legHemGroup && !j.colliderGroups.includes(legHemGroup)) j.colliderGroups.push(legHemGroup);
-        for (const cg of j.colliderGroups) {
-          for (const col of cg.colliders || []) {
-            if (col.shape && typeof col.shape.radius === 'number' && col.shape.radius < 0.112) {
-              col.shape.radius = 0.112;
-            }
-          }
-        }
-      }
-    }
-    sm._isSortedJointsDirty = true;
+    for (const j of sm.joints) if (/Hair/i.test(j.bone.name) && !j.colliderGroups.includes(group)) j.colliderGroups.push(group);
     const hair = [...sm.joints].filter((j) => /Hair/i.test(j.bone.name)), inSet = new Set(hair.map((j) => j.bone));
     const head = this.nb('head').getWorldPosition(new V3()), chains = new Map();
     for (const j of hair) { let r = j.bone; while (r.parent && inSet.has(r.parent)) r = r.parent; if (!chains.has(r)) chains.set(r, []); chains.get(r).push(j); }
@@ -713,11 +548,10 @@ export class Rig {
     const all = new Map(); for (const v of seen.values()) all.set(v.s, v);
     for (const j of hair) if (!all.has(j.settings)) all.set(j.settings, { s: j.settings, g: j.settings.gravityDir.clone(), gp: j.settings.gravityPower, st: j.settings.stiffness });
     for (const v of all.values()) v.df = v.s.dragForce;
-    // Keep hair responsive yet controlled (`st >= 1.24, df >= 0.86`) so rapid dance spins NEVER whip hair bundles across her eyes!
-    this.hairSoft = { st: 0.90, df: 0.86, gp: 0.28 };
+    this.hairSoft = { st: 0.4, df: 0.72, gp: 0.32 };
     for (const v of all.values()) {
       v.st0 = v.st; v.df0 = v.df; v.gp0 = v.gp;
-      v.st = Math.max(1.24, v.st * this.hairSoft.st); v.df = clamp(Math.max(this.hairSoft.df, v.df), 0, 0.96); v.gp = Math.max(v.gp, this.hairSoft.gp);
+      v.st = v.st * this.hairSoft.st; v.df = clamp(Math.max(this.hairSoft.df, v.df), 0, 0.86); v.gp = Math.max(v.gp, this.hairSoft.gp);
       if (!(v.g.lengthSq() > 0.5)) v.g.set(0, -1, 0);
       v.s.stiffness = v.st; v.s.dragForce = v.df; v.s.gravityPower = v.gp; v.s.gravityDir.copy(v.g);
     }
