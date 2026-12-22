@@ -42,13 +42,13 @@ export default {
     P.gaze.copy(c.look('camera'));
     P.headFollow = 0.82;
     P.expr.happy = 0;
-    rig._allowCupSupination = t < 0.75 ? 92 : false;
+    rig._allowCupSupination = t < 1.0 ? 92 : false;
     rig.setMorph('Momo_EYELID_Aloof_L', 0.28);
     rig.setMorph('Momo_EYELID_Aloof_R', 0.28);
 
-    const lReachCupW = c.w(0.36, 0.80, ease.io);
-    const uprightW = c.w(0.74, 1.28, ease.io);
-    const lReleaseW = c.w(1.28, 1.78, ease.io);
+    const lReachCupW = c.w(0, 1.04, ease.io);
+    const uprightW = c.w(0.92, 1.30, ease.io);
+    const lReleaseW = c.w(1.30, 1.80, ease.io);
 
     const offX = -0.095 * uprightW;
     const offZ = -0.095 * uprightW;
@@ -86,24 +86,32 @@ export default {
       -0.085 * (1 - lReachCupW),
     );
 
-    const chinSpot = c.head(0.035, -0.034, 0.068);
+    // 接在哪个姿势后面都行：要笔时左手撑着桌，递得快时还托着腮。两只手都从当时的位置出发
+    const from = c.saved('from', () => {
+      const at = (side) => {
+        const q = rig.nb(side === 'L' ? 'leftHand' : 'rightHand').getWorldQuaternion(new Q());
+        return { pos: rig.effectorWorld(side, side === 'L' ? 'wrist' : 'palm'), f: new V3(side === 'L' ? 1 : -1, 0, 0).applyQuaternion(q), p: new V3(0, -1, 0).applyQuaternion(q) };
+      };
+      return { L: at('L'), R: at('R') };
+    });
+    const leave = c.w(0, 0.26, ease.io);
     const cupTouchL = new V3(prop.basePos.x + offX + 0.034, top + HOLDER_H * 0.58, prop.basePos.z + offZ - 0.015);
     const lNotebookRest = c.nbPt(0.125, -0.085, 0.022);
 
     const L = P.L;
-    L.eff = lReachCupW < 0.35 ? 'knuckle' : (lReleaseW > 0.55 ? 'palm' : 'wrist');
+    L.eff = lReleaseW > 0.55 ? 'palm' : 'wrist';
     L.a1 = 'f'; L.a2 = 'p';
-    L.pos.copy(chinSpot).lerp(cupTouchL, lReachCupW).lerp(lNotebookRest, lReleaseW);
+    L.pos.copy(from.L.pos).lerp(cupTouchL, lReachCupW).lerp(lNotebookRest, lReleaseW);
     if (lReleaseW > 0.01 && lReleaseW < 0.99) L.pos.y += 0.024 * Math.sin(Math.PI * lReleaseW);
-    L.d1.set(-0.36, 0.84, -0.40).normalize()
+    L.d1.copy(from.L.f)
       .lerp(new V3(0.32, -0.08, 0.94).normalize(), lReachCupW)
       .lerp(new V3(-0.22, -0.06, 0.97).normalize(), lReleaseW).normalize();
-    L.d2.set(-0.34, 0.54, -0.77).normalize()
+    L.d2.copy(from.L.p)
       .lerp(new V3(-0.88, -0.25, 0.40).normalize(), lReachCupW)
       .lerp(new V3(0, -1, 0), lReleaseW).normalize();
-    L.pole.set(0.42, -0.96, 0.56).lerp(new V3(0.46, -0.72, -0.52), lReachCupW);
-    L.grip = lReachCupW < 0.35 ? 'loose' : (lReleaseW > 0.5 ? 'rest' : 'relaxed');
-    L.fingers = lReachCupW < 0.4 ? [0.25, 0.52, 0.62, 0.68, 0.72].map(v => v * (1 - lReachCupW * 2.2)) : null;
+    L.pole.copy(new V3(0.46, -0.72, -0.52));
+    L.grip = lReleaseW > 0.5 ? 'rest' : 'relaxed';
+    L.fingers = null;
     L.hl = 0.034;
 
     const diagDown = new V3(0.56, -0.75, 0.35).normalize();
@@ -126,7 +134,7 @@ export default {
     const R = P.R;
     R.eff = (snatchW > 0.42 && rDeskW < 0.45) ? 'volumeGrip' : 'palm';
     R.a1 = 'f'; R.a2 = 'p';
-    R.pos.copy(reachR)
+    R.pos.copy(from.R.pos).lerp(reachR, leave)
       .lerp(snatchHoldR, drawInW)
       .lerp(approachApex, liftW)
       .lerp(releasePinch, dipW)
@@ -141,8 +149,8 @@ export default {
     const restD2 = new V3(0, -1, 0);
 
     const gripRotW = c.w(0.28, 0.88, ease.io);
-    R.d1.copy(waitD1).lerp(holdD1, gripRotW).lerp(restD1, rDeskW).normalize();
-    R.d2.copy(waitD2).lerp(holdD2, gripRotW).lerp(restD2, rDeskW).normalize();
+    R.d1.copy(from.R.f).lerp(waitD1, leave).lerp(holdD1, gripRotW).lerp(restD1, rDeskW).normalize();
+    R.d2.copy(from.R.p).lerp(waitD2, leave).lerp(holdD2, gripRotW).lerp(restD2, rDeskW).normalize();
     R.pole.set(-0.32, -0.84, -0.44)
       .lerp(new V3(-0.62, -0.82, -0.46), gripRotW)
       .lerp(new V3(-0.46, -0.72, -0.52), rDeskW);
