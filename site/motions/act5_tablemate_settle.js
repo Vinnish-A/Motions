@@ -53,7 +53,8 @@ export default {
       P.R.hl = 0.035;
     } else {
       const rw = c.w(0.75, 2.25, ease.io);
-      P.R.pos.lerpVectors(penSpot, restR, rw);
+      const laid = c.saved('laid', () => { handPen(P.R, penSpot.clone()); return c.rig.wristFor('R', P.R); }); // 从放下笔时手腕的位置接着走
+      P.R.pos.lerpVectors(laid, restR, rw);
       P.R.pos.y += 0.028 * Math.sin(Math.PI * rw);
       P.R.eff = 'wrist'; P.R.a1 = 'f'; P.R.a2 = 'p';
       P.R.d1.set(0.76, -0.06, 0.64).normalize();

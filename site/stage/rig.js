@@ -1705,7 +1705,8 @@ export class Rig {
   _stepPenHold(pose, dt) {
     const want = clamp(pose.penHeld, 0, 1), was = this._penWas = this._penW, L = this.penSide === 'L', aims = pose[L ? 'L' : 'R'].eff === 'pen';
     this.penMotion = pose.penMotion;
-    if (this._inSnapAll || want <= was || !aims) { this._penW = want; this.penWait = 0; if (want < 1) this.penSpot.copy(PEN_GRIP_AT).applyQuaternion(this.penRest.q).add(this.penRest.pos); return; }
+    // 从写字的握姿到躺平要转小半圈，别几帧甩完；整个撒手时照旧掉下去
+    if (this._inSnapAll || want <= was || !aims) { this._penW = this._inSnapAll ? want : aims || was < 0.98 ? Math.max(want, was - dt / (aims ? 0.26 : 0.14)) : want; this.penWait = 0; if (want < 1) this.penSpot.copy(PEN_GRIP_AT).applyQuaternion(this.penRest.q).add(this.penRest.pos); return; }
     if (was <= 0.001) {
       this.penSpot.copy(PEN_GRIP_AT).applyQuaternion(this.pen.quaternion).add(this.pen.position);
       this.penWait += dt;
@@ -1821,7 +1822,10 @@ export class Rig {
     const flexWas = this._armRateState?.[side]?.near;
     const near = flexWas == null || this._inSnapAll ? nearFace : flexWas + (nearFace - flexWas) * (1 - Math.exp(-dt / 0.06));
     const minChord = Math.max(Math.abs(a - b) + 0.01, (a + b) * (0.468 - 0.066 * near));
-    d = clamp(d, minChord, (a + b) * (this._seatedDeskGuard ? 0.978 : 0.9968));
+    // 胳膊快伸直、快缩到头时提前放慢。硬停的话，手肘会以最快速度甩直再突然定住，手就弹一下
+    const maxChord = (a + b) * (this._seatedDeskGuard ? 0.978 : 0.9968), soft = 0.022;
+    if (d > maxChord - soft) d = maxChord - soft * Math.exp((maxChord - soft - d) / soft);
+    else if (d < minChord + soft) d = minChord + soft * Math.exp((d - minChord - soft) / soft);
     const cosA = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), sinA = Math.sqrt(Math.max(0, 1 - cosA * cosA));
     const n = pole.clone().sub(dir.clone().multiplyScalar(pole.dot(dir)));
     if (n.lengthSq() < 1e-8) n.set(0, -1, 0); n.normalize();
@@ -2028,7 +2032,7 @@ export class Rig {
     }
     const { E, Qu, Ql } = buildHingeBasis(n);
 
-    let qHandLocal = Ql.clone().invert().multiply(qHand).normalize();
+    let wristTw = 0, qHandLocal = Ql.clone().invert().multiply(qHand).normalize();
     const twQ = new Q(qHandLocal.x, 0, 0, qHandLocal.w);
     if (twQ.lengthSq() > 1e-10) {
       twQ.normalize();
@@ -2036,7 +2040,11 @@ export class Rig {
       const swQ = qHandLocal.clone().multiply(twQ.clone().invert()).normalize();
       if (swQ.w < 0) swQ.set(-swQ.x, -swQ.y, -swQ.z, -swQ.w);
       const maxTw2 = typeof this._allowCupSupination === 'number' ? (this._allowCupSupination * Math.PI / 180) : (this._allowCupSupination ? 1.326 : 0.78);
-      const twistRad = 2 * Math.atan2(clamp(twQ.x * sgn, -1, 1), twQ.w);
+      let twistRad = 2 * Math.atan2(clamp(twQ.x * sgn, -1, 1), twQ.w);
+      // 想拧过头时，±180° 两边是同一个姿势：停在原来那一头，不要一帧翻到另一头
+      const twWas = this._inSnapAll ? 0 : this._armRateState?.[side]?.tw || 0;
+      if (Math.abs(twistRad) > 2 && twistRad * twWas < 0) twistRad = -twistRad;
+      wristTw = twistRad;
       if (Math.abs(twistRad) > maxTw2) {
         const clampedTwQ = new Q().setFromAxisAngle(new V3(sgn, 0, 0), clamp(twistRad, -maxTw2, maxTw2));
         qHandLocal = swQ.multiply(clampedTwQ).normalize();
@@ -2066,13 +2074,15 @@ export class Rig {
     const prevArm = this._armRateState[side];
     upper.quaternion.copy(dampQuat(prevArm?.u, qUpLocal));
     lower.quaternion.copy(dampQuat(prevArm?.l, qLoLocal));
-    hand.quaternion.copy(dampQuat(prevArm?.h, qHaLocal));
+    const cap = (this._ibBlackoutCut > 0.5 ? 0.125 : 0.236) * Math.max(1, dt * 60); // 手腕转动要有起步，不许第一帧就到最快
+    hand.quaternion.copy(dampQuat(prevArm?.h, qHaLocal, Math.min(cap, (prevArm?.hv ?? cap) + 0.04 * Math.max(1, dt * 60))));
+    const hv = prevArm ? 2 * Math.acos(clamp(Math.abs(prevArm.h.dot(hand.quaternion)), 0, 1)) : 0;
     if (!this._inSnapAll) {
       this._armRateState[side] = {
         u: upper.quaternion.clone(),
         l: lower.quaternion.clone(),
         h: hand.quaternion.clone(),
-        n: n.clone(), nv: elbowV, way, near,
+        n: n.clone(), nv: elbowV, way, near, hv, tw: wristTw,
       };
     }
 

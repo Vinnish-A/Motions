@@ -41,7 +41,7 @@ export default {
     P.still = 0.82;
     P.gaze.copy(c.look('camera'));
     P.headFollow = 0.82;
-    rig._allowCupSupination = t < 0.80 ? 92 : false;
+    rig._allowCupSupination = t < 1.0 ? 92 : false;
 
     const smileW = c.env4(0.32, 0.88, dur - 0.45, dur, ease.io, ease.io);
     rig.setMorph('Momo_MTH_DetachedSmile_L', 0.28 * smileW);
@@ -49,7 +49,7 @@ export default {
     rig.setMorph('Momo_EYELID_Aloof_L', 0.24 * smileW);
     rig.setMorph('Momo_EYELID_Aloof_R', 0.24 * smileW);
 
-    const lReachCupW = c.w(0.36, 0.76, ease.io);
+    const lReachCupW = c.w(0.30, 0.94, ease.io);
     const uprightW = c.w(0.70, 1.16, ease.io);
     const patEnv = c.env4(1.16, 1.44, 1.94, 2.28, ease.io, ease.io);
     const lSettleW = c.w(2.12, 2.60, ease.io);

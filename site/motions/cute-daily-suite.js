@@ -638,13 +638,13 @@ export const stifleYawnPatCheeks = {
       rig.setMorph('Fcl_MTH_Small', 0);
       rig.setMorph('Fcl_EYE_Close', 0);
       const pu = (t - 1.95) / 1.20;
-      const into = c.env4(1.95, 2.22, 2.90, 3.15, quintic, quintic);
+      const into = c.env4(1.95, 2.36, 2.90, 3.15, ease.io, quintic);
       const pat = pu > 0.18 && pu < 0.85 ? Math.abs(Math.sin((pu - 0.18) * Math.PI * 3.0)) * 0.016 : 0;
 
       const cheekL = rig.headWorld(new V3(.068 + pat,.009,.079));
       const cheekR = rig.headWorld(new V3(-.068 - pat,.009,.079));
 
-      P.L.pos.lerpVectors(mouthCoverL, cheekL, clamp((t - 1.95) / 0.28, 0, 1));
+      P.L.pos.lerpVectors(fromL, cheekL, into);
       P.R.pos.lerpVectors(fromR, cheekR, into);
 
       for (const [sd, sgn] of [['L', 1], ['R', -1]]) {
