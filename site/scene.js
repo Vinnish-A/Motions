@@ -14,7 +14,7 @@ import { Ink } from './stage/ink.js';
 import { loadRig, makeRng } from './stage/rig.js';
 
 // World dimensions from Wu's STAGE_CONFIG. Keep prop and hand targets in the same frame.
-const cfg = {
+export const cfg = {
   camera: { pos: [0, 1.52, 1.55], look: [0, 1.27, 0] },
   desk: { top: 1, front: 0.75, depth: 0.72, width: 2.4, x: 0 },
   notebook: { x: 0.04, z: 0.42, rotY: 0.1, top: 1.012, w: 0.42, d: 0.3 },
@@ -82,7 +82,7 @@ function buildNotebookSpreadTexture() {
   return tex;
 }
 
-function addDesk(scene) {
+export function addDesk(scene) {
   const { notebook } = cfg;
   const paper = new THREE.Group();
   paper.position.set(notebook.x, notebook.top, notebook.z);

@@ -1,5 +1,5 @@
 import { CLIPS } from '../stage/actions.js';
-import { chair, ageing, double } from './slow-room.js';
+import { chair, double } from './slow-room.js';
 
 function clip(name,zh,duration,run,end){
   return {name,zh,group:'story',layer:'body',hands:'both',pen:'free',

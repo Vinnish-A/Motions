@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Bake every picture of her room from site/room.js.
+
+  python3 -B tools/room_bake/bake.py render [job ...]   light passes -> .cache (parallel browsers)
+  python3 -B tools/room_bake/bake.py mix                .cache -> assets/momo-games/img/room
+"""
+import base64, functools, http.server, json, sys, threading, time
+from concurrent.futures import ProcessPoolExecutor
+from pathlib import Path
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[2]
+CACHE = Path(__file__).resolve().parent / '.cache'
+OUT = ROOT / 'assets/momo-games/img/room'
+PASSES = ['amb', 'front', 'lamp', 'bounce', 'mon', 'spill', 'win']
+CURTAIN = [440, 0, 360, 700]        # what a moved curtain can change
+CHAIR = [560, 200, 800, 700]        # what the chair and its shadow can change
+YAWS = [round(-28 + 4 * i) for i in range(24)]   # degrees, for the empty chair
+
+
+def jobs():
+    full = PASSES + ['sky:night', 'sky:dusk', 'sky:day', 'bulb']
+    for c in full: yield f'room.{c}', dict(comp=c, n=64)
+    for k, v in (('open', 'open'), ('press', 'press')):
+        for c in full: yield f'{k}.{c}', dict(comp=c, n=64, crop=CURTAIN, setup=dict(curtain=v))
+    for c in PASSES + ['bulb']: yield f'doorway.{c}', dict(comp=c, n=40, crop=[0, 0, 720, 900], setup=dict(doorway=True))
+    for c in PASSES + ['sky:night', 'bulb']: yield f'door.{c}', dict(comp=c, n=48, cam='door', setup=dict(door=0.5))
+    for y in YAWS:
+        for c in PASSES + ['bulb']: yield f'yaw{y}.{c}', dict(comp=c, n=20, crop=CHAIR, setup=dict(yaw=y * np.pi / 180))
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a): pass
+
+
+def work(chunk):
+    from playwright.sync_api import sync_playwright
+    srv = http.server.ThreadingHTTPServer(('127.0.0.1', 0), functools.partial(Quiet, directory=str(ROOT)))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    with sync_playwright() as pw:
+        b = pw.chromium.launch(args=['--enable-unsafe-swiftshader']); g = b.new_page(); g.set_default_timeout(600000)
+        g.on('pageerror', lambda e: print('ERR', e, flush=True))
+        g.goto(f'http://127.0.0.1:{srv.server_port}/tools/room_bake/bake.html'); g.wait_for_function('window.READY', timeout=60000)
+        for name, spec in chunk:
+            if name == 'measure':
+                (CACHE / 'measure.json').write_text(json.dumps(g.evaluate('measure()'))); c = g.evaluate('curtainClear()'); print('curtain', c, flush=True)
+                for m in c.values():
+                    assert m['hem'] > 1.09 and m['back'] > -1.3475, 'the curtain touches the sill or the window frame'
+                    assert not m['parts'] or min(p[1] for p in m['parts']) > -1.3475 and min(p[0] for p in m['parts']) > 1.09, 'what is behind the curtain touches the sill or the frame'
+                continue
+            t = time.time(); crop = spec.get('crop', [0, 0, 1920, 1080])
+            a = np.frombuffer(base64.b64decode(g.evaluate('(s)=>bake(s)', spec)), '<f4').reshape(crop[3], crop[2], 3)[::-1]
+            np.save(CACHE / f'{name}.npy', a.astype('f2')); print(name, '%.1fs' % (time.time() - t), flush=True)
+        b.close()
+
+
+def render(only):
+    CACHE.mkdir(exist_ok=True)
+    todo = [('measure', {})] + [(n, s) for n, s in jobs() if not only or any(n.startswith(o) for o in only)]
+    k = min(6, len(todo))
+    with ProcessPoolExecutor(k) as ex: list(ex.map(work, [todo[i::k] for i in range(k)]))
+
+
+if __name__ == '__main__':
+    if sys.argv[1] == 'render': render(sys.argv[2:])
+    else:
+        import mix; mix.main()

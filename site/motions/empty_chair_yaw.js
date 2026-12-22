@@ -6,7 +6,7 @@
 // bounce-back, and chaining seamlessly with `act4_empty_turn` and subsequent
 // `empty_chair_yaw` calls.
 import { handPen } from '../stage/actions.js';
-import { roomLayer, chairWall } from './slow-room.js';
+import { roomLayer, drawChair } from './slow-room.js';
 
 const DEG2RAD = Math.PI / 180;
 const CHAIR_PIVOT_Z = -0.13; // vertical gas-lift shaft z in room.js study_chair_group
@@ -47,15 +47,7 @@ function durationSeconds(opts) {
   return clamp(sec, 0.5, 10);
 }
 
-function oval(g, x, y, w, h, fill) {
-  g.fillStyle = fill;
-  g.beginPath();
-  g.ellipse(x, y, w, h, 0, 0, Math.PI * 2);
-  g.fill();
-}
-
-// Pixel-identical 2D room-chair renderer matching `chair(c)` in `slow-room.js`
-// (`act4_empty_turn` ends at `a = 0, dent = 1`), so `act4_empty_turn` ->
+// The same chair as `chair(c)` in `slow-room.js` (`act4_empty_turn` ends at yaw 0, dent 1), so `act4_empty_turn` ->
 // `empty_chair_yaw` -> `WW.stage.rig.releaseEmptyChair()` connects with zero seam.
 function ensure2DChairOverlay(c) {
   if (c.rig._emptyChair2D && c.rig._emptyChair2D.el.isConnected) {
@@ -75,37 +67,7 @@ function ensure2DChairOverlay(c) {
     bg,
     dent: 1,
     draw(a) {
-      const x = 253 - 14 * Math.sin(a);
-      const w = 75 * Math.cos(a);
-      const dent = overlay.dent;
-      g.clearRect(0, 0, 512, 288);
-      chairWall(g, bg);
-      g.save();
-      g.beginPath();
-      g.rect(140, 68, 205, 167);
-      g.clip();
-      g.translate(x, 0);
-      g.transform(1, 0.075 * Math.sin(a), 0, 1, 0, 0);
-      g.fillStyle = '#101321';
-      g.beginPath();
-      g.roundRect(-w - 17 * Math.sin(a), 78, 2 * w + 17 * Math.sin(a), 159, 12);
-      g.fill();
-      g.drawImage(bg, 671, 294, 557, 577, -w, 78, w * 2, 155);
-      const seat = g.createLinearGradient(0, 207, 0, 238);
-      seat.addColorStop(0, '#121423');
-      seat.addColorStop(0.65, '#343448');
-      seat.addColorStop(1, '#10111c');
-      oval(g, 10 * Math.sin(a), 227, 75, 19, seat);
-      g.shadowColor = '#070811';
-      g.shadowBlur = 12;
-      const crease = g.createRadialGradient(0, 0, 0, 0, 0, 1);
-      crease.addColorStop(0, `rgba(4,5,11,${0.83 * dent})`);
-      crease.addColorStop(0.8, `rgba(10,11,21,${0.45 * dent})`);
-      crease.addColorStop(1, 'transparent');
-      g.translate(0, 219 + 7 * dent);
-      g.scale(51, 13);
-      oval(g, 0, 0, 1, 1, crease);
-      g.restore();
+      drawChair(g, bg, a, overlay.dent);
     },
   };
 

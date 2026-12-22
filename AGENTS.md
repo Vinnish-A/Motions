@@ -28,3 +28,7 @@
   - 动作要自己控制拿笔那只手的手腕时，起始姿势用 `handAsWrist()` 取。`handPen` 的 `d1` 是笔的朝向，不是手指的朝向，直接拿来当手指方向，手会歪进桌面。
   - 改了握笔、手臂或写字动作，要在主仓跑 `python3 -B tools/test/pen_hand_test.py`。
 - **闲时动作只有一套调度**，在 `site/stage/actions.js` 的 `Brain`。她大部分时间就是在写题，隔 25 到 60 秒才动一下。以前直播间又叠了一套，她几秒动一次，像多动症。嫌她动得少，就改这里的间隔，不许另起定时器。
+- **她的房间只有一间，就是 `site/room.js`。** 直播间、回放、缩略图、找不同里的房间图，全部由 `tools/room_bake/` 从它渲染出来，坐标写在同一次生成的 `room.json` 里。以前那套手绘房间已经删掉，不许从旧提交里找回来，也不许另画一张、另存一套坐标。改了房间，依次跑：
+  - `python3 -B tools/room_bake/bake.py render`：分灯渲染，十几分钟；只改一处时后面加名字前缀，比如 `render measure open.`。窗帘碰到窗台或窗框时会直接报错。
+  - `python3 -B tools/room_bake/bake.py mix`：合成夜、黄昏、白天、关灯等各版。只调灯光颜色和亮度，改 `mix.py` 的 `LOOK`，跑这一步就行。
+  - 主仓的 `python3 -B tools/test/thumbs.py`：重拍所有拍到房间的静图。

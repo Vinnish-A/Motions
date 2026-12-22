@@ -269,123 +269,22 @@ function buildProceduralCurtainPeekFaceTexture() {
   });
 }
 
+// What she reads on it: the mock paper. In the live room the stage maps its own live page onto the same glass.
 function buildMonitorScreenTexture() {
-  return makeCanvasTex(512, 320, (c, W, H) => {
-    const bg = c.createLinearGradient(0, 0, W, H);
-    bg.addColorStop(0, '#151c27');
-    bg.addColorStop(1, '#10151f');
-    c.fillStyle = bg;
-    c.fillRect(0, 0, W, H);
-
-    c.fillStyle = '#1d2635';
-    c.fillRect(0, 0, W, 24);
-    c.fillStyle = '#d9534f';
-    c.beginPath();
-    c.arc(18, 12, 4.5, 0, Math.PI * 2);
-    c.fill();
-    c.fillStyle = '#a9bad1';
-    c.font = '600 11px sans-serif';
-    c.fillText('LIVE · 深夜自习伴读', 30, 16);
-    c.fillStyle = '#7589a4';
-    c.fillText('23:42', W - 46, 16);
-
-    c.fillStyle = '#192230';
-    c.fillRect(14, 36, 276, 176);
-    c.strokeStyle = '#28364a';
-    c.lineWidth = 1.5;
-    c.strokeRect(14, 36, 276, 176);
-
-    const cx = 96;
-    const cy = 124;
-    c.strokeStyle = '#2a384c';
-    c.lineWidth = 8;
-    c.beginPath();
-    c.arc(cx, cy, 46, 0, Math.PI * 2);
-    c.stroke();
-    c.strokeStyle = '#70abc7';
-    c.beginPath();
-    c.arc(cx, cy, 46, -Math.PI * 0.5, Math.PI * 0.82);
-    c.stroke();
-    c.fillStyle = '#e3ecf7';
-    c.font = '700 20px monospace';
-    c.fillText('18:24', cx - 29, cy + 7);
-    c.fillStyle = '#8397b2';
-    c.font = '10px sans-serif';
-    c.fillText('FOCUS #4', cx - 23, cy + 23);
-
-    c.fillStyle = '#9db0ca';
-    c.font = '11px sans-serif';
-    c.fillText('今晚目标', 166, 68);
-    const bars = [
-      [166, 82, 98, '#5f9681'],
-      [166, 104, 84, '#5f9681'],
-      [166, 126, 104, '#516d8e'],
-      [166, 148, 72, '#394b63'],
+  return makeCanvasTex(1024, 614, (c, W, H) => {
+    c.fillStyle = '#12161d'; c.fillRect(0, 0, W, H);
+    c.fillStyle = '#1b2029'; c.fillRect(0, 0, W, 54);
+    c.fillStyle = '#9aa6b8'; c.font = '24px sans-serif'; c.fillText('数学二 · 第 3 套模拟卷', 34, 36);
+    const q = [
+      ['17. (本题满分 10 分)', '计算 ∫₀^π eˣ sin x dx。'],
+      ['18. (本题满分 12 分)', '设 f(x) = x ln x，求 f(x) 的单调区间与极值。'],
+      ['19. (本题满分 12 分)', '求 lim (sin x − x) / x³  (x → 0)。'],
     ];
-    for (const [bx, by, bw, col] of bars) {
-      c.fillStyle = col;
-      c.fillRect(bx, by, bw, 8);
-    }
-
-    c.fillStyle = '#18212e';
-    c.fillRect(14, 222, 276, 82);
-    c.fillStyle = '#7589a4';
-    c.font = '10px monospace';
-    c.fillText('MIC · RAIN / PEN ASMR', 26, 242);
-    for (let i = 0; i < 22; i++) {
-      const active = i < 13;
-      c.fillStyle = active ? (i > 10 ? '#d2a86a' : '#63a394') : '#263243';
-      c.fillRect(26 + i * 11, 254, 8, 12);
-      const active2 = i < 9;
-      c.fillStyle = active2 ? '#5488a4' : '#263243';
-      c.fillRect(26 + i * 11, 274, 8, 10);
-    }
-
-    c.fillStyle = '#192331';
-    c.fillRect(302, 36, 196, 268);
-    c.fillStyle = '#253449';
-    c.fillRect(302, 36, 196, 26);
-    c.fillStyle = '#c1d0e4';
-    c.font = '600 11px sans-serif';
-    c.fillText('弹幕与同桌留言', 314, 53);
-
-    c.fillStyle = 'rgba(212, 168, 106, 0.17)';
-    c.fillRect(310, 68, 180, 24);
-    c.fillStyle = '#dfc08e';
-    c.fillRect(310, 68, 3, 24);
-    c.fillStyle = '#dcc7a2';
-    c.fillRect(320, 77, 118, 6);
-
-    const rows = [
-      ['#7eaac6', 42, 108],
-      ['#93ba9f', 34, 132],
-      ['#b99ec8', 48, 86],
-      ['#7eaac6', 30, 124],
-      ['#cda97c', 44, 96],
-      ['#93ba9f', 36, 136],
-      ['#97a8c2', 40, 78],
-    ];
-    let cyRow = 104;
-    for (const [badge, nw, mw] of rows) {
-      c.fillStyle = badge;
-      c.fillRect(312, cyRow, nw, 6);
-      c.fillStyle = '#50627c';
-      c.fillRect(312 + nw + 6, cyRow, Math.min(mw, 174 - nw), 6);
-      if (mw > 105) {
-        c.fillStyle = '#42536a';
-        c.fillRect(312, cyRow + 10, mw - 34, 5);
-        cyRow += 29;
-      } else {
-        cyRow += 22;
-      }
-    }
-
-    const gl = c.createLinearGradient(0, 0, W * 0.85, H);
-    gl.addColorStop(0, 'rgba(255,255,255,0.045)');
-    gl.addColorStop(0.45, 'rgba(255,255,255,0.01)');
-    gl.addColorStop(1, 'rgba(130,170,220,0.025)');
-    c.fillStyle = gl;
-    c.fillRect(0, 0, W, H);
+    q.forEach(([a, b], k) => {
+      c.fillStyle = '#d3dae6'; c.font = '27px sans-serif'; c.fillText(a, 84, 130 + k * 158);
+      c.fillStyle = '#aeb9ca'; c.fillText(b, 118, 176 + k * 158);
+    });
+    c.fillStyle = '#6f7c90'; c.font = '20px sans-serif'; c.fillText('4 / 6', W - 96, H - 26);
   });
 }
 
@@ -652,7 +551,7 @@ export function buildRoom(desk) {
     roughness: 0.35,
     metalness: 0.05,
   });
-  box(winW - 0.04, winH - 0.04, 0.02, winX, winY, -1.395, winGlassMat);
+  box(winW - 0.04, winH - 0.04, 0.02, winX, winY, -1.395, winGlassMat).name = 'window_glass';
 
   // Optional eerie figure silhouette behind right window glass (`window_figure` state, z = -1.388)
   const winFigMat = new THREE.MeshBasicMaterial({
@@ -663,6 +562,7 @@ export function buildRoom(desk) {
   });
   const winFigPlane = addMesh(new THREE.PlaneGeometry(0.34, 0.42), winFigMat, -0.78, 1.38, -1.383);
   winFigPlane.visible = false;
+  winFigPlane.name = 'window_figure';
   const texLoader = new THREE.TextureLoader();
   texLoader.load(
     new URL('./assets/horror/fig_window_night.png', import.meta.url).href,
@@ -698,16 +598,16 @@ export function buildRoom(desk) {
     addMesh(new THREE.SphereGeometry(0.015, 12, 10), ironMat, fx, 1.99, -1.298);
   }
 
-  // ---- SHORTENED SUBDIVIDED 3D CLOTH CURTAIN (`y = 1.015 .. 1.975`, height = 0.96m) ----
-  // Stops cleanly ~4.5 cm below the windowsill (`y = 1.06`) — matching `room_night.jpg` (no longer over-long!),
-  // and built as a 40x52 deformable vertex cloth grid so it can BOTH part at the inner slit (`slit_peek`)
-  // AND physically bulge into a human face pressing from behind (`cloth_press`).
+  // ---- CURTAIN ----
+  // Hangs from the rod and ends 2.2 cm ABOVE the windowsill's top face (sill top y = 1.078, its front face z = -1.25).
+  // The cloth keeps clear of the window frame (front z = -1.3475) and never goes through the sill or the wall, at rest
+  // or at the largest slit_peek / cloth_press deformation. tools/room_bake/bake.py measures it.
   const curW = 0.24;
-  const curH = 0.96;
+  const curH = 0.875;
   const curSegX = 40;
   const curSegY = 52;
   const curCenterX = -0.47;
-  const curCenterY = 1.495; // top = 1.975, bottom hem = 1.015 (neatly trimmed right below sill!)
+  const curCenterY = 1.5375; // rod 1.975 .. hem 1.10
   const curBaseZ = -1.304;
 
   const curGeo = new THREE.PlaneGeometry(curW, curH, curSegX, curSegY);
@@ -744,18 +644,17 @@ export function buildRoom(desk) {
     );
   }
 
-  // ---- HIDDEN PALE FACE & GRIPPING FINGERS POCKET BEHIND CURTAIN (`z = -1.348`) ----
-  // Recessed 4.4 cm BEHIND the 3D curtain cloth (`-1.304`) and in front of the wall (`-1.39`),
-  // so the 3D curtain genuinely occludes it with real 3D parallax until the slit parts!
+  // ---- HIDDEN PALE FACE & GRIPPING FINGERS POCKET BEHIND CURTAIN (between frame and cloth) ----
+  // In front of the window frame and behind the cloth, so the curtain occludes it until the slit parts.
   const peekGroup = new THREE.Group();
   peekGroup.name = 'curtain_hidden_face_rig';
-  peekGroup.position.set(-0.556, 1.54, -1.346);
+  peekGroup.position.set(-0.556, 1.54, -1.338);
   peekGroup.visible = false;
   room.add(peekGroup);
 
   // Deep shadow void strip behind the parted curtain slit (`x ∈ [-0.59, -0.51]`)
   const slitShadowMat = new THREE.MeshBasicMaterial({ color: 0x020305, transparent: true, opacity: 0.97 });
-  addMesh(new THREE.PlaneGeometry(0.125, 0.88), slitShadowMat, 0.004, -0.03, -0.012, 0, 0, 0, peekGroup);
+  addMesh(new THREE.PlaneGeometry(0.1, 0.85), slitShadowMat, 0.014, -0.015, -0.006, 0, 0, 0, peekGroup);
 
   // High-dread Ju-On / Gonjiam half-face plane centered right inside the parted slit (`world x = -0.554`)
   const procPeekTex = buildProceduralCurtainPeekFaceTexture();
@@ -776,11 +675,11 @@ export function buildRoom(desk) {
     undefined,
     () => {},
   );
-  addMesh(new THREE.PlaneGeometry(0.188, 0.48), peekFaceMat, 0.004, 0.015, 0.006, 0, 0.06, 0, peekGroup);
+  addMesh(new THREE.PlaneGeometry(0.188, 0.48), peekFaceMat, 0.004, 0.015, 0.004, 0, 0.06, 0, peekGroup);
 
-  // Front layer (`z = -1.281`, in front of 3D curtain): pale gripping fingers wrapping over the parted curtain hem
+  // Front layer (in front of the curtain): pale gripping fingers wrapping over the parted curtain hem
   const handGripGroup = new THREE.Group();
-  handGripGroup.position.set(0.002, 0.005, 0.065);
+  handGripGroup.position.set(0.002, 0.005, 0.078);
   const fingerTexMat = new THREE.MeshBasicMaterial({
     color: 0xdce4ee,
     transparent: true,
@@ -814,7 +713,7 @@ export function buildRoom(desk) {
 
     for (let i = 0; i < pos.count; i++) {
       const u = uvs.getX(i); // 0 = inner window-frame edge (-X), 1 = outer wall edge (+X)
-      const v = uvs.getY(i); // 0 = bottom hem (y=1.015), 1 = top rod (y=1.975)
+      const v = uvs.getY(i); // 0 = hem, 1 = rod
 
       let x = (u - 0.5) * curW;
       const y = (v - 0.5) * curH;
@@ -872,6 +771,7 @@ export function buildRoom(desk) {
 
   // Ceramic plant pot on left of windowsill + open right windowsill plot slot
   const potGroup = new THREE.Group();
+  potGroup.name = 'sill_plant';
   potGroup.position.set(-1.24, 1.078, -1.31);
   addMesh(new THREE.CylinderGeometry(0.036, 0.028, 0.068, 16), stdMat(0xd9d0c1, 0.65), 0, 0.034, 0, 0, 0, 0, potGroup);
   addMesh(new THREE.CylinderGeometry(0.033, 0.033, 0.008, 14), stdMat(0x4a3b31, 0.95), 0, 0.066, 0, 0, 0, 0, potGroup);
@@ -895,9 +795,9 @@ export function buildRoom(desk) {
     label: '窗台右侧雨夜剧情预留位',
     sizeM: [0.34, 0.28, 0.12],
   });
-  registerSlot('curtain_shadow_pocket', -0.555, 1.54, -1.348, 0, {
+  registerSlot('curtain_shadow_pocket', -0.555, 1.54, -1.338, 0, {
     label: '窗帘后深暗藏脸夹层锚点',
-    sizeM: [0.14, 0.88, 0.05],
+    sizeM: [0.14, 0.8, 0.02],
   });
 
   // ==================== 3. CORKBOARD MEMORY WALL ====================
@@ -987,6 +887,27 @@ export function buildRoom(desk) {
     sizeM: [0.44, 0.56, 0.04],
   });
 
+  // ==================== HER ROOM DOOR (right wall, off the stream frame to her left) ====================
+  const doorGroup = new THREE.Group();
+  doorGroup.name = 'room_door';
+  doorGroup.position.set(1.848, 0, -0.62);
+  doorGroup.rotation.y = -Math.PI / 2;
+  const doorPaint = stdMat(0xb9b2a6, 0.7);
+  addMesh(new THREE.PlaneGeometry(0.78, 2.02), new THREE.MeshBasicMaterial({ color: 0x000000 }), 0, 1.01, 0.002, 0, 0, 0, doorGroup);
+  for (const sx of [-0.42, 0.42]) box(0.06, 2.09, 0.05, sx, 1.045, 0.012, doorPaint, 0, doorGroup);
+  box(0.9, 0.06, 0.05, 0, 2.06, 0.012, doorPaint, 0, doorGroup);
+  const doorLeaf = new THREE.Group();
+  doorLeaf.position.set(-0.385, 0, 0.012);
+  box(0.77, 2.01, 0.036, 0.385, 1.005, 0, doorPaint, 0, doorLeaf);
+  for (const [py, ph] of [[1.5, 0.74], [0.56, 0.74]]) {
+    box(0.56, ph, 0.006, 0.385, py, 0.018, stdMat(0xa8a196, 0.75), 0, doorLeaf);
+    box(0.5, ph - 0.06, 0.006, 0.385, py, 0.021, doorPaint, 0, doorLeaf);
+  }
+  addMesh(new THREE.CylinderGeometry(0.008, 0.008, 0.045, 10), brassMat, 0.7, 1.0, 0.038, Math.PI / 2, 0, 0, doorLeaf);
+  box(0.11, 0.016, 0.014, 0.655, 1.0, 0.06, brassMat, 0, doorLeaf);
+  doorGroup.add(doorLeaf);
+  room.add(doorGroup);
+
   // ==================== 5. ERGONOMIC UPHOLSTERED STUDY CHAIR ====================
   const fabricMat = stdMat(0x3e4450, 0.90);
   const fabricTrimMat = stdMat(0x323742, 0.88);
@@ -1035,7 +956,7 @@ export function buildRoom(desk) {
   // ==================== 7. SECONDARY MONITOR (FACING MOMO!) ====================
   const monGroup = new THREE.Group();
   monGroup.name = 'secondary_monitor';
-  monGroup.position.set(0.575, desk.top, 0.135);
+  monGroup.position.set(0.555, desk.top, 0.06);
   monGroup.rotation.y = -1.28;
 
   const monW = 0.395;
@@ -1046,6 +967,7 @@ export function buildRoom(desk) {
   const standMetalMat = stdMat(0x2c323d, 0.38, 0.58);
 
   const headGroup = new THREE.Group();
+  headGroup.name = 'monitor_head';
   headGroup.position.set(0, panelY, 0);
   headGroup.rotation.x = -0.055;
   monGroup.add(headGroup);
@@ -1069,7 +991,7 @@ export function buildRoom(desk) {
     roughness: 0.92,
     metalness: 0.0,
   });
-  addMesh(
+  const monGlass = addMesh(
     new THREE.PlaneGeometry(monW - 0.014, monH - 0.022),
     monScreenMat,
     0,
@@ -1081,6 +1003,7 @@ export function buildRoom(desk) {
     headGroup,
   );
 
+  monGlass.name = 'monitor_glass';
   const ledMat = new THREE.MeshBasicMaterial({ color: 0x6ec6b8 });
   addMesh(new THREE.SphereGeometry(0.0018, 8, 6), ledMat, monW / 2 - 0.024, -monH / 2 + 0.006, 0.0105, 0, 0, 0, headGroup);
 
@@ -1094,6 +1017,7 @@ export function buildRoom(desk) {
 
   // ==================== 8. ARTICULATED BRASS & CHARCOAL STUDY LAMP ====================
   const lampGroup = new THREE.Group();
+  lampGroup.name = 'study_lamp';
   lampGroup.position.set(0.33, desk.top, 0.075);
   const lampMetal = stdMat(0x282c33, 0.42, 0.55);
   addMesh(new THREE.CylinderGeometry(0.052, 0.056, 0.015, 22), lampMetal, 0, 0.0075, 0, 0, 0, 0, lampGroup);
@@ -1106,6 +1030,7 @@ export function buildRoom(desk) {
   addMesh(new THREE.SphereGeometry(0.011, 10, 8), brassMat, -0.102, 0.432, 0.066, 0, 0, 0, lampGroup);
 
   const shadeHead = new THREE.Group();
+  shadeHead.name = 'lamp_shade';
   shadeHead.position.set(-0.108, 0.420, 0.072);
   shadeHead.rotation.set(0.34, 0, 0.68);
   addMesh(new THREE.CylinderGeometry(0.021, 0.065, 0.102, 22, 1, true), stdMat(0xdad0be, 0.55, 0.1, { side: THREE.DoubleSide }), 0, -0.03, 0, 0, 0, 0, shadeHead);
@@ -1175,6 +1100,7 @@ export function buildRoom(desk) {
 
   function addDetailedBook(bx, by, bz, bw, bh, bd, coverColor, yaw, flags = []) {
     const bg = new THREE.Group();
+    bg.name = 'desk_book';
     bg.position.set(bx, by, bz);
     bg.rotation.y = yaw;
     const coverM = stdMat(coverColor, 0.74);
@@ -1325,6 +1251,7 @@ export function buildRoom(desk) {
   }
 
   room.userData.storySlots = storySlots;
+  room.userData.setDoor = (open = 0) => { doorLeaf.rotation.y = -open; }; // radians; the leaf swings into the room
   room.userData.monitorGroup = monGroup;
   room.userData.chairGroup = chairGroup;
   room.userData.deskShakeGroup = deskShakeGroup;
