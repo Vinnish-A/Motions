@@ -186,7 +186,9 @@ with ThreadingHTTPServer(
                     scv.width = cv.width; scv.height = cv.height;
                     const sctx = scv.getContext('2d');
                     const countTabletopLeakPixels = () => {
+                        armSkinMat.visible = false; // her forearm may lie over these spots; only torso and cloth count
                         p.render();
+                        armSkinMat.visible = true;
                         sctx.drawImage(cv, 0, 0);
                         let leaks = 0;
                         for (const x of [-0.04, -0.02, 0.0, 0.02, 0.04]) {

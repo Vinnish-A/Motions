@@ -110,7 +110,7 @@ export const GRIPS = {
   relaxed:   { th: [0.28, 0.24, 0.15], op: 0.28, f: [[0.18, 0.26, 0.14], [0.33, 0.41, 0.22], [0.48, 0.56, 0.30], [0.64, 0.70, 0.38]] },
   open_palm: { th: [0.14, 0.10, 0.06], op: 0.18, f: [[0.08, 0.10, 0.05], [0.22, 0.24, 0.11], [0.37, 0.38, 0.18], [0.53, 0.52, 0.25]] },
   cup:       { th: [0.26, 0.24, 0.16], op: 0.46, f: [[0.32, 0.38, 0.22], [0.47, 0.53, 0.29], [0.63, 0.68, 0.36], [0.79, 0.82, 0.44]] },
-  pen:       { th: [0.45, 0.40, 0.35], op: 0.65, f: [[0.72, 0.85, 0.45], [1.15, 1.15, 0.60], [1.45, 1.35, 0.80], [1.50, 1.40, 0.80]] },
+  pen:       { th: [0.45, 0.40, 0.35], op: 0.65, f: [[0.72, 0.85, 0.45], [0.85, 1.05, 0.55], [1.12, 1.20, 0.65], [1.28, 1.25, 0.70]] },
   penrest:   { th: [0.35, 0.30, 0.25], op: 0.45, f: [[0.50, 0.65, 0.35], [0.80, 0.85, 0.40], [1.00, 0.95, 0.50], [1.10, 1.00, 0.50]] },
   mug:       { th: [0.25, 0.15, 0.10], op: 0.70, f: [[0.85, 0.75, 0.45], [0.95, 0.85, 0.50], [1.00, 0.85, 0.50], [1.05, 0.85, 0.50]] },
   hook:      { th: [0.55, 0.45, 0.30], op: 0.35, f: [[0.25, 1.45, 1.05], [0.22, 1.50, 1.05], [0.28, 1.45, 1.00], [0.34, 1.35, 0.95]] }, // fingers hooked over an edge (breakout)
@@ -1181,13 +1181,14 @@ export class Rig {
     pen.userData.half = L / 2;
     this.scene.add(pen); this.pen = pen;
     // where the pen sits in the right hand (normalized hand frame: fingers -X, palm -Y, thumb +Z)
-    // tripod grip, fitted to the measured 'pen' grip: pinched between the thumb and index pads ~2 cm above the tip,
-    // the back end resting over the web of the thumb (it used to float on the back of the hand)
-    const tip = new V3(-0.095, -0.067, 0.030), back = new V3(-0.033, 0.056, 0.030);
+    // tripod grip: held by the pads ~2.5 cm above the tip, in front of the index and middle fingers so neither has to
+    // reach sideways for it; past the index knuckle it lies in the web of the thumb. The fingers are solved onto it.
+    const tip = new V3(-0.092, -0.067, 0.020), back = new V3(-0.033, 0.056, 0.039);
     const axis = back.clone().sub(tip).normalize();
     this.penGrip = { pos: back.clone().add(tip).multiplyScalar(0.5), q: new Q().setFromUnitVectors(new V3(0, 1, 0), axis) };
     this.penTipLocal = new V3(0, -L / 2, 0); this.penCapLocal = new V3(0, L / 2, 0);
     this.penAxisHand = axis.clone().negate(); // tip direction in the hand frame
+    this._initPenHold(tip, back);
     // pen rest on the notebook
     const nbc = c.notebook;
     this.penRest = { pos: new V3(nbc.x - 0.035, nbc.top + r, nbc.z - 0.07), q: new Q().setFromEuler(new THREE.Euler(Math.PI / 2, 0, -1.25 + nbc.rotY)) };
@@ -1313,7 +1314,8 @@ export class Rig {
       case 'tip': return out.set(0.125 * s, 0.0, 0.002);
       case 'knuckle': return out.set(0.066 * s, 0.008, 0.012);
       case 'back': return out.set(0.05 * s, 0.022, 0.0);
-      case 'pen': out.copy(this.penTipLocal).applyQuaternion(this.penGrip.q).add(this.penGrip.pos); if (side !== 'R') out.x = -out.x; return out; // left hand: mirrored grip
+      case 'pen': out.lerpVectors(this.penHold.pinch, this.penHold.tip, ease.sine(this._penW)); if (side !== 'R') out.x = -out.x; return out; // left hand: mirrored grip
+      case 'pinch': out.copy(this.penHold.pinch); if (side !== 'R') out.x = -out.x; return out;
       case 'cap': out.copy(this.penCapLocal).applyQuaternion(this.penGrip.q).add(this.penGrip.pos); if (side !== 'R') out.x = -out.x; return out;
       case 'mug': return out.copy(this.mugCenterHand);
       case 'mugL': return out.set(-this.mugCenterHand.x, this.mugCenterHand.y, this.mugCenterHand.z); // a cup in the left hand
@@ -1395,6 +1397,7 @@ export class Rig {
     this._updateEyes(pose, dt);
 
     // ---- arms
+    this._stepPenHold(pose, bdt);
     this._arm('R', pose.R, bdt, H);
     this._arm('L', pose.L, bdt, H);
     if (this.unc.claw > 0 || this.unc.wrong) this._uncannyHands();
@@ -1619,10 +1622,13 @@ export class Rig {
         : (h.eff && h.eff !== 'wrist')
           ? (this._allowFloorWrist ? 0.80 : 0.59)
           : 0;
+    if (side === (this.penSide || 'R') && h.eff === 'pen' && this._penW < 1) { // over a lying pen the palm is down
+      const over = this._handFrameQuat(side, { a1: 'f', d1: new V3(side === 'R' ? 0.12 : -0.12, -0.5, 0.86).normalize(), a2: 'p', d2: new V3(0, -0.86, -0.5) }, new Q());
+      if (over.dot(qT) < 0) over.set(-over.x, -over.y, -over.z, -over.w);
+      qT.slerp(over, 1 - ease.sine(this._penW));
+    }
     qT = this._limitWrist(lower, qT, wmax, side === 'L' ? 1 : -1);
     const eff = this._effLocal(side, h.eff, new V3()).applyQuaternion(qT);
-    // writing: the fingers make the strokes, the hand glides. The hand follows a smoothed tip (at most 7 mm behind);
-    // _updateProps slides the pen in the grip so the tip still lands exactly on the stroke.
     let target = h.pos;
     const d = this.cfg.desk, nb = this.cfg.notebook;
     if (h.eff === 'palm' && (h.grip === 'flat' || h.grip === 'rest') &&
@@ -1635,22 +1641,130 @@ export class Rig {
       const contactY = (overPage ? nb.top : d.top) + 0.018;
       if (target.y < contactY) { target = target.clone(); target.y = contactY; }
     }
-    if (side === (this.penSide || 'R') && h.grip === 'pen' && h.eff === 'pen') {
-      if (!st.glide) st.glide = new S3(h.pos);
-      st.glide.to(h.pos, 0.11, dt);
-      const lag = st.glide.x.clone().sub(h.pos);
-      if (lag.length() > 0.0025) st.glide.x.copy(h.pos).add(lag.setLength(0.0025));
-      target = st.glide.x; this.penTipTarget = h.pos.clone();
-    } else if (side === (this.penSide || 'R')) { st.glide = null; this.penTipTarget = null; this.penFlex = 0; }
-    const wT = new V3().copy(target).sub(eff);
-    st.wrist.to(wT, h.hl || H.hand, dt);
-    const k = 1 - Math.exp(-0.693 * dt / Math.max(0.01, (h.hl || H.hand) * 0.9));
+    const penHand = side === (this.penSide || 'R'), penTip = penHand && h.eff === 'pen';
+    const hl = h.hl || H.hand;
     if (st.q.dot(qT) < 0) qT.set(-qT.x, -qT.y, -qT.z, -qT.w);
-    st.q.slerp(qT, k);
-    st.pole.to(h.pole, Math.min(H.pole || 0.08, 0.065), dt);
-    this._solveArm(side, upper, lower, hand, st.wrist.x, st.pole.x, st.q, h.grip);
+    if (penTip) this._penReach(side, h, st, qT, hl, dt, upper, lower, hand);
+    else {
+      st.pen = null;
+      st.wrist.to(new V3().copy(target).sub(eff), hl, dt);
+      st.q.slerp(qT, 1 - Math.exp(-0.693 * dt / Math.max(0.01, hl * 0.9)));
+      st.pole.to(h.pole, Math.min(H.pole || 0.08, 0.065), dt);
+      this._solveArm(side, upper, lower, hand, st.wrist.x, st.pole.x, st.q, dt);
+      if (penHand) this.penShift.multiplyScalar(Math.exp(-dt / 0.06)); // the fingers come back to the middle of their reach
+    }
     // fingers
     this._fingers(side, h, dt, H.finger);
+    if (penHand) this._penFingers(side, h, dt);
+  }
+
+  // ---------- the pen in her hand ----------
+  // One chain, solved top down in the same frame: the clip says where the tip is -> the arm carries the hand there ->
+  // the fingers make up the last millimetres -> the pen is placed from the hand and the fingers, never from the page.
+  // Nothing may move the pen without the fingers that hold it.
+  _initPenHold(tip, back) {
+    const axis = back.clone().sub(tip).normalize(), out = new V3(0, 0, 1).cross(axis).normalize(), up = axis.clone().cross(out); // out: over the index, up: the thumb side
+    // a spot on the barrel: d metres above the tip, deg round from the thumb side towards the index
+    const at = (d, deg, r = 0.0043) => { const a = deg * Math.PI / 180; return { d, r, dir: up.clone().multiplyScalar(Math.cos(a)).addScaledVector(out, Math.sin(a)) }; };
+    const off = (j) => this.nb('right' + j).position.clone();
+    this.penHold = {
+      tip: tip.clone(), web: tip.clone().addScaledVector(axis, 0.088), pinch: tip.clone().addScaledVector(axis, 0.026),
+      // pad: the spot of skin (last bone's frame) that rests on the barrel; touch: how far up the pen and which side of it
+      fingers: [
+        { i: -1, roll: -0.9, pad: new V3(-0.0164, -0.0027, 0.0067), touch: at(0.031, -20), off: THUMB.map(off), x0: [0.28, 0.64, 0.16] },
+        { i: 0, pad: new V3(-0.0174, -0.0066, -0.0005), touch: at(0.026, 72, 0.0052), off: SEGS.map((g) => off('Index' + g)), x0: [0.42, 1.04, 0.22] },
+        { i: 1, pad: new V3(-0.0185, -0.0030, 0.0046), touch: at(0.019, 170), off: SEGS.map((g) => off('Middle' + g)), x0: [0.57, 1.02, 0.30] },
+      ],
+    };
+    this.penShift = new V3(); // the tip's offset in the hand frame that the fingers make (right-hand frame)
+    this.penWeight = new S1(1);
+    this._penW = 1; // how far the pen really is in her grip: 0 lying where it lies, 1 in the writing grip
+    this._penWas = 1; // the same, one frame ago
+    this.penSpot = new V3(); this.penWait = 0; this.penMotion = null;
+  }
+  // penHeld is what the clip wants. She takes a lying pen in three steps, whatever the clip's timing: the fingers go to
+  // it, close on it, and only then does it leave the page and swivel into the writing grip. Down again the same way.
+  _stepPenHold(pose, dt) {
+    const want = clamp(pose.penHeld, 0, 1), was = this._penWas = this._penW, L = this.penSide === 'L', aims = pose[L ? 'L' : 'R'].eff === 'pen';
+    this.penMotion = pose.penMotion;
+    if (this._inSnapAll || want <= was || !aims) { this._penW = want; this.penWait = 0; if (want < 1) this.penSpot.copy(PEN_GRIP_AT).applyQuaternion(this.penRest.q).add(this.penRest.pos); return; }
+    if (was <= 0.001) {
+      this.penSpot.copy(PEN_GRIP_AT).applyQuaternion(this.pen.quaternion).add(this.pen.position);
+      this.penWait += dt;
+      if (this.penWait < 0.5 && (this.penWait <= dt || this.effectorWorld(L ? 'L' : 'R', 'pinch').distanceTo(this.penSpot) > 0.006)) return;
+    }
+    this.penWait = 0; this._penW = Math.min(want, was + dt / 0.18);
+  }
+  // the arm for a hand whose pen tip has to be on a given point. The tip follows its target exactly; only a jump of the
+  // target (another clip takes over) is eased, as an offset that dies away and that hand and pen share.
+  _penReach(side, h, st, qT, hl, dt, upper, lower, hand) {
+    const to = this._penW < 1 ? this.penSpot.clone().lerp(h.pos, ease.sine(this._penW)) : h.pos, key = `${h.key}${this.penWait > 0}`;
+    const local = this._effLocal(side, 'pen', new V3()), mirror = side === 'L' ? -1 : 1;
+    const snap = this._inSnapAll || hl <= 0.002;
+    if (!st.pen || snap) {
+      const off = snap ? new V3() : local.clone().applyQuaternion(st.q).add(st.wrist.x).sub(to);
+      st.pen = { off: new S3(off), key: key, last: to.clone(), glide: new S3(to.clone().add(off)), hl: clamp(off.length() * 1.4, 0.05, 0.14) };
+      if (!snap) st.pen.off.v.copy(st.wrist.v);
+    }
+    const pen = st.pen, step = to.clone().sub(pen.last), most = 1.6 * dt;
+    const jump = key !== pen.key ? step : step.length() > most ? step.clone().setLength(step.length() - most) : null;
+    if (jump) { pen.off.x.sub(jump); pen.hl = clamp(pen.off.x.length() * 1.4, 0.05, 0.14); }
+    pen.key = key; pen.last.copy(to);
+    pen.off.to(new V3(), pen.hl, dt);
+    const tip = to.clone().add(pen.off.x);
+    // the hand glides along the line behind the strokes; what it has not covered yet is the fingers' share
+    const base = pen.glide.to(tip, 0.13, dt), share = tip.clone().sub(base);
+    if (share.length() > 0.0032) base.copy(tip).sub(share.setLength(0.0032));
+    st.q.slerp(qT, 1 - Math.exp(-0.693 * dt / Math.max(0.01, (hl + (Math.max(hl, 0.12) - hl) * clamp(pen.off.x.length() / 0.03, 0, 1)) * 0.9)));
+    st.pole.to(h.pole, 0.065, dt);
+    // joint limits and the rate damper can turn the hand away from st.q: put the wrist where the hand as it really is needs it
+    const W = base.clone().sub(local.clone().applyQuaternion(st.q)), rate = this._armRateState?.[side], before = st.wrist.x.clone();
+    for (let i = 0; i < 4; i++) {
+      if (i) this._armRateState[side] = rate;
+      this._solveArm(side, upper, lower, hand, W, st.pole.x, st.q, dt);
+      const miss = base.clone().sub(hand.localToWorld(local.clone()));
+      if (miss.length() < 0.0002) break;
+      if (i < 3) W.add(miss);
+    }
+    hand.getWorldPosition(st.wrist.x);
+    if (dt > 0) st.wrist.v.copy(st.wrist.x).sub(before).divideScalar(dt);
+    this.penShift.copy(hand.worldToLocal(tip.clone())).sub(local); this.penShift.x *= mirror;
+    if (this.penShift.length() > 0.0048) this.penShift.setLength(0.0048);
+  }
+  // the pen in the hand frame (right hand): the back end stays in the web of the thumb, the tip is where the fingers put it
+  _penInHand(pos, q) {
+    const K = this.penHold, tip = K.tip.clone().add(this.penShift), axis = K.web.clone().sub(tip).normalize();
+    const turn = new Q().setFromUnitVectors(this.penAxisHand.clone().negate(), axis);
+    q.copy(turn).multiply(this.penGrip.q); pos.copy(tip).addScaledVector(axis, this.pen.userData.half);
+    return turn;
+  }
+  // thumb, index and middle finger: solved every frame so their pads stay on the same spots of the barrel
+  _penFingers(side, h, dt) {
+    const w = this.penWeight.to(this._penW * (1 - (this.penMotion?.cradle || 0)), this._inSnapAll ? 0 : 0.03, dt);
+    if (w < 0.002) return;
+    const K = this.penHold, pre = side === 'L' ? 'left' : 'right', flip = side === 'L' ? -1 : 1;
+    const pos = new V3(), q = new Q(), turn = this._penInHand(pos, q), tip = K.tip.clone().add(this.penShift), axis = K.web.clone().sub(tip).normalize();
+    const p = new V3(), jq = [new Q(), new Q(), new Q()];
+    for (const F of K.fingers) {
+      const lift = Math.abs(h.fingers?.[F.i + 1] || 0) * 0.012 + (this.penMotion ? Math.abs(Math.sin(this.penMotion.angle)) * 0.007 : 0), T = F.touch;
+      const goal = tip.clone().addScaledVector(axis, T.d).add(T.dir.clone().applyQuaternion(turn).multiplyScalar(T.r + lift));
+      const at = (x) => { penJoints(F, x, jq); p.copy(F.pad).applyQuaternion(jq[2]).add(F.off[2]).applyQuaternion(jq[1]).add(F.off[1]).applyQuaternion(jq[0]).add(F.off[0]); return p; };
+      const x = F.x0.slice(), J = [new V3(), new V3(), new V3()], e = new V3(), M = new THREE.Matrix3(), g = new V3();
+      for (let it = 0; it < 6; it++) {
+        e.copy(goal).sub(at(x)); if (e.lengthSq() < 1e-9) break;
+        for (let k = 0; k < 3; k++) { const y = x.slice(); y[k] += 1e-3; J[k].copy(at(y)).sub(goal).add(e).multiplyScalar(1e3); }
+        // damped least squares: (JtJ + d) dx = Jt e
+        const d = 2e-6, a = (i, k) => J[i].dot(J[k]) + (i === k ? d : 0);
+        M.set(a(0, 0), a(0, 1), a(0, 2), a(1, 0), a(1, 1), a(1, 2), a(2, 0), a(2, 1), a(2, 2)).invert();
+        g.set(J[0].dot(e), J[1].dot(e), J[2].dot(e)).applyMatrix3(M);
+        x[0] += clamp(g.x, -0.4, 0.4); x[1] += clamp(g.y, -0.4, 0.4); x[2] += clamp(g.z, -0.4, 0.4);
+      }
+      penJoints(F, x, jq);
+      (F.i < 0 ? THUMB : SEGS.map((s) => FINGERS[F.i] + s)).forEach((n, k) => {
+        const t = jq[k]; if (flip < 0) t.set(t.x, -t.y, -t.z, t.w);
+        this.nb(pre + n).quaternion.slerp(t, w);
+      });
+    }
   }
 
   _limitWrist(lower, qT, max, sgn = 1) {
@@ -1674,7 +1788,7 @@ export class Rig {
     return Ql.multiply(swLim).multiply(twLim).normalize();
   }
 
-  _solveArm(side, upper, lower, hand, W, pole, qHand) {
+  _solveArm(side, upper, lower, hand, W, pole, qHand, dt = 1 / 60) {
     const sgn = side === 'L' ? 1 : -1;
     const S = upper.getWorldPosition(new V3());
     const a = this.lenU, b = this.lenL;
@@ -1885,7 +1999,7 @@ export class Rig {
     const qLoLocal = Qu.clone().invert().multiply(Ql).normalize();
     const qHaLocal = qHandLocal;
 
-    // 60Hz angular-rate damper (<= 0.24 rad/frame) on upper, lower, and hand quaternions to prevent pole-flip snaps
+    // angular-rate damper (<= 14 rad/s at any frame rate) on upper, lower, and hand quaternions to prevent pole-flip snaps
     this._armRateState = this._armRateState || { epoch: -1, L: null, R: null };
     const snapEpoch = this._snapEpoch || 0;
     if (this._inSnapAll || snapEpoch !== this._armRateState.epoch) {
@@ -1893,7 +2007,7 @@ export class Rig {
       this._armRateState.R = null;
       this._armRateState.epoch = snapEpoch;
     }
-    const dampQuat = (prevQ, nextQ, maxStep = (this._ibBlackoutCut > 0.5 ? 0.125 : 0.236)) => {
+    const dampQuat = (prevQ, nextQ, maxStep = (this._ibBlackoutCut > 0.5 ? 0.125 : 0.236) * Math.max(1, dt * 60)) => {
       if (!prevQ || this._inSnapAll || this._allowGlitchSnap || this._contactLockedArm?.[side]) return nextQ;
       if (prevQ.dot(nextQ) < 0) nextQ.set(-nextQ.x, -nextQ.y, -nextQ.z, -nextQ.w);
       const ang = 2 * Math.acos(clamp(Math.abs(prevQ.dot(nextQ)), 0, 1));
@@ -1947,7 +2061,7 @@ export class Rig {
     let i = 0;
     const T = this._tmp;
     for (let fi = 0; fi < 4; fi++) {
-      const off = (h.fingers ? h.fingers[fi + 1] || 0 : 0) + (side === (this.penSide || 'R') && h.grip === 'pen' && fi < 2 ? (this.penFlex || 0) * (fi === 0 ? 1 : 0.5) : 0);
+      const off = (h.fingers ? h.fingers[fi + 1] || 0 : 0);
       for (let si = 0; si < 3; si++) {
         const c = A.f[fi][si] * (1 - m) + B.f[fi][si] * m + off * (si === 0 ? 1 : 0.6);
         const v = st.cs[i].to(c, hl, dt); i++;
@@ -1958,7 +2072,7 @@ export class Rig {
       }
     }
     const op = st.cs[15].to(A.op * (1 - m) + B.op * m, hl, dt);
-    const thOff = (h.fingers ? h.fingers[0] || 0 : 0) + (side === (this.penSide || 'R') && h.grip === 'pen' ? (this.penFlex || 0) * 0.6 : 0);
+    const thOff = (h.fingers ? h.fingers[0] || 0 : 0);
     const wrapW = (A.wrap || 0) * (1 - m) + (B.wrap || 0) * m;
     const okW = (A.ok || 0) * (1 - m) + (B.ok || 0) * m;
     const axis = side === 'L' ? new V3(0.64, 0, -0.76) : new V3(0.64, 0, 0.76);
@@ -2051,14 +2165,9 @@ export class Rig {
   syncPen() { if (this._lastPose) this._placePen(this._lastPose, 0); }
   _placePen(pose, dt) {
     const left = this.penSide === 'L', hand = this.nb(left ? 'leftHand' : 'rightHand');
-    const w = clamp(pose.penHeld, 0, 1);
-    const hp = this.penGrip.pos.clone(), hq = this.penGrip.q.clone();
-    if (left) { hp.x = -hp.x; hq.set(hq.x, -hq.y, -hq.z, hq.w); } // the same grip, mirrored into the left hand
-    hand.updateWorldMatrix(true, false);
-    const wpos = hand.localToWorld(hp); const wq = hand.getWorldQuaternion(new Q()).multiply(hq);
+    const w = this._penW, was = this._penWas;
     // let go all at once (a scare pose, the pound): the pen drops out of the fingers onto the page, never pops
-    const pw = this._penW ?? w; this._penW = w;
-    if (pw >= 0.98 && w <= 0.02 && !this.penFall && dt > 0) this.penFall = { t: 0, p0: this.pen.position.clone(), q0: this.pen.quaternion.clone(), landed: false };
+    if (was >= 0.98 && w <= 0.02 && !this.penFall && dt > 0) this.penFall = { t: 0, p0: this.pen.position.clone(), q0: this.pen.quaternion.clone(), landed: false };
     if (this.penFall && w > 0.02) this.penFall = null;
     if (this.penFall) {
       const f = this.penFall; f.t += dt; const u = clamp(f.t / 0.3, 0, 1), k = u * u;
@@ -2067,32 +2176,30 @@ export class Rig {
       if (u >= 1) this.penFall = null;
       return;
     }
-    if (w >= 0.999) {
-      this.pen.position.copy(wpos); this.pen.quaternion.copy(wq);
-      if (this.penTipTarget) {
-        this.pen.updateMatrixWorld(true);
-        const n = this.penTipTarget.clone().sub(this.pen.localToWorld(this.penTipLocal.clone()));
-        if (n.length() > 0.003) n.setLength(0.003);
-        this.pen.position.add(n);
-        // the index and thumb flex with it: pen pushed towards the tip -> fingers open a little
-        const tipDir = new V3(0, -1, 0).applyQuaternion(wq);
-        this.penFlex = clamp(-n.dot(tipDir) * 16, -0.15, 0.15);
-      }
+    if (w <= 0.001) { this.pen.position.copy(this.penRest.pos); this.pen.quaternion.copy(this.penRest.q); return; }
+    const p = new V3(), q = new Q(); this._penInHand(p, q);
+    const motion = this.penMotion;
+    if (motion) {
+      // turned end over end between the fingers: the spot they hold runs along the barrel, so after half a turn the
+      // other end is exactly where the tip was, and halfway round she holds it by the middle
+      const axis = new V3(0, 1, 0).applyQuaternion(q), n = new V3(0, 0, 1).cross(axis).normalize(), across = new V3().crossVectors(axis, n);
+      const at = p.clone().add(PEN_GRIP_AT.clone().applyQuaternion(q)); // the spot between her fingers
+      n.multiplyScalar(0.44).addScaledVector(across, -0.9).normalize(); // through the gap between thumb and index
+      const spin = new Q().setFromAxisAngle(new V3().crossVectors(axis, n), motion.angle);
+      q.premultiply(spin); p.copy(at).sub(PEN_GRIP_AT.clone().multiplyScalar(Math.cos(motion.angle)).applyQuaternion(q));
     }
-    else { this.pen.position.lerpVectors(this.penRest.pos, wpos, ease.sine(w)); this.pen.quaternion.slerpQuaternions(this.penRest.q, wq, ease.sine(w)); }
-    // Spin about the solved grip. During a fumble the centre follows
-    // a gravity arc, then rests across the two moving palms.
-    const motion=pose.penMotion;
-    if(motion && pose.penHeld>.5){
-      this.pen.quaternion.premultiply(new Q().setFromAxisAngle(new V3(0,0,1),motion.angle));
-      if(motion.cradle){
-        const pt=this.effectorWorld('R','palm').lerp(this.effectorWorld('L','palm'),.5);
-        pt.y+=.014;
-        this.pen.position.lerp(pt,motion.cradle);
-        this.pen.position.y+=motion.height;
-      }
-      this.pen.updateMatrixWorld(true);
+    if (left) { p.x = -p.x; q.set(q.x, -q.y, -q.z, q.w); } // the same grip, mirrored into the left hand
+    hand.updateWorldMatrix(true, false);
+    if (w < 0.999) { // between the page and the grip it swivels about the spot her fingers have
+      const k = ease.sine(w), spot = this.penSpot.clone().lerp(hand.localToWorld(p.clone().add(PEN_GRIP_AT.clone().applyQuaternion(q))), Math.min(1, k * 4));
+      this.pen.quaternion.slerpQuaternions(this.penRest.q, hand.getWorldQuaternion(new Q()).multiply(q), k);
+      this.pen.position.copy(spot).sub(PEN_GRIP_AT.clone().applyQuaternion(this.pen.quaternion));
+    } else { this.pen.position.copy(hand.localToWorld(p)); this.pen.quaternion.copy(hand.getWorldQuaternion(new Q()).multiply(q)); }
+    if (motion?.cradle) { // a fumble: a gravity arc, then across the two moving palms
+      const pt = this.effectorWorld('R', 'palm').lerp(this.effectorWorld('L', 'palm'), .5); pt.y += .014;
+      this.pen.position.lerp(pt, motion.cradle); this.pen.position.y += motion.height;
     }
+    this.pen.updateMatrixWorld(true);
   }
   _updateProps(pose, dt = 0) {
     this.keyboard.visible = Math.abs(this.cfg.desk.top-this.keyboard.position.y)<.02;
@@ -2216,7 +2323,7 @@ export class Rig {
 
   _contacts(pose) {
     // pen contact from the pen tip's real height: the sound follows what you see
-    if (pose.penHeld >= 0.999) {
+    if (this._penW >= 0.999) {
       const tip = this.pen.localToWorld(this._tmp.v.copy(this.penTipLocal));
       const paper = this.cfg.notebook.top;
       if (!this.penOn && tip.y < paper + 0.0016) { this.penOn = true; if (!this.penMute) this.emit('pen', { on: true }); }
@@ -2249,6 +2356,21 @@ export class Rig {
     this._snapEpoch = (this._snapEpoch || 0) + 1;
   }
   resetPhysics() { this.vrm.springBoneManager?.reset(); }
+}
+
+// the spot of the pen her fingers hold, in the pen's own frame (2.6 cm above the tip)
+const PEN_GRIP_AT = new V3(0, -0.043, 0);
+// joint rotations of a pen finger (right hand). Fingers: x = [knuckle bend, middle bend, sideways]; the last joint follows the
+// middle one. Thumb: x = [root bend, joint bend, swing across the palm].
+const THUMB_AXIS = new V3(0.64, 0, 0.76).normalize(), THUMB_OUT = new V3(0, 1, 0), THUMB_LINE = new V3(-0.76, 0, 0.64).normalize();
+function penJoints(F, x, out) {
+  if (F.i < 0) {
+    out[0].setFromAxisAngle(THUMB_OUT, -x[2] * 0.55).multiply(new Q().setFromAxisAngle(THUMB_AXIS, x[0] * 0.7)).multiply(new Q().setFromAxisAngle(THUMB_LINE, F.roll));
+    out[1].setFromAxisAngle(THUMB_AXIS, x[1]); out[2].setFromAxisAngle(THUMB_AXIS, x[1] * 0.85);
+  } else {
+    out[0].setFromEuler(new THREE.Euler(0, x[2], x[0], 'ZXY')); // sideways within the bent finger's own plane, as a knuckle does it
+    out[1].setFromEuler(new THREE.Euler(0, 0, x[1])); out[2].setFromEuler(new THREE.Euler(0, 0, x[1] * 0.5));
+  }
 }
 
 // rotation that maps local u1 -> world w1 exactly and u2 -> w2 as closely as possible

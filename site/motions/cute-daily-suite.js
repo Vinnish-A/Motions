@@ -3,7 +3,7 @@
 // seated elbow abduction, wristSwing <= 34°, zero facial/chin mesh clipping, and >= 14mm (>= 6mm gate)
 // right-temple clearance from `HairPin_00_ACC` (rest center [-0.075, 1.479, 0.059]).
 import * as THREE from 'three';
-import { handFlat, handPen, shortSip } from '../stage/actions.js';
+import { handAsWrist, handFlat, handPen, shortSip } from '../stage/actions.js';
 import { ease } from '../stage/rig.js';
 
 const V3 = THREE.Vector3;
@@ -151,9 +151,7 @@ export const penSpinFumbleCuteSave = {
     const fromL = c.saved('fromL', () => P.L.pos.clone());
     const fromLD1 = c.saved('fromLD1', () => P.L.d1.clone());
     const fromLD2 = c.saved('fromLD2', () => P.L.d2.clone());
-    const fromR = c.saved('fromR', () => P.R.pos.clone());
-    const fromRD1 = c.saved('fromRD1', () => P.R.d1.clone());
-    const fromRD2 = c.saved('fromRD2', () => P.R.d2.clone());
+    const { pos: fromR, f: fromRD1, p: fromRD2 } = c.saved('fromR', () => handAsWrist(rig, 'R', P.R));
 
     const restL = c.nbPt(0.105, -0.085, 0.02);
     const flight=c.w(1.08,1.42,ease.lin);
@@ -267,42 +265,30 @@ export const eraseBlowSweepCrumbs = {
 
     const spot = c.perf.writer.toWorld({ ...c.perf.writer.cur, h: 0.012 });
     const fromR = c.saved('fromR', () => P.R.pos.clone());
-    const fromRD1 = c.saved('fromRD1', () => P.R.d1.clone());
-    const fromRD2 = c.saved('fromRD2', () => P.R.d2.clone());
     const fromL = c.saved('fromL', () => P.L.pos.clone());
     const restL = c.nbPt(0.105, -0.085, 0.02);
 
     P.gaze.copy(spot);
     P.headFollow = 0.78;
 
-    const eraseWrist = spot.clone().add(new V3(-0.045, 0.036, 0.035));
-    const asideWrist = spot.clone().add(new V3(-0.095, 0.055, 0.020));
-    const eraseD1 = new V3(0.18, -0.28, 0.94).normalize();
-    const eraseD2 = new V3(0.45, -0.84, -0.28).normalize();
-
-    P.R.eff = 'wrist';
-    P.R.a1 = 'f';
-    P.R.a2 = 'p';
-    P.R.pole.set(-0.42, -0.74, -0.52);
-    P.R.grip = 'pen';
+    // turned round, the rubber is where the tip was: the hand takes it to the page like a tip
+    const eraseTip = c.perf.writer.toWorld({ ...c.perf.writer.cur, h: 0 });
+    const asideTip = spot.clone().add(new V3(-0.05, 0.022, -0.012));
     P.R.hl = 0.065;
 
     P.penMotion={angle:Math.PI*c.env4(0,.39,1.31,1.82)};
     if (t < 1.32) {
       const into = quintic(clamp(t / 0.36, 0, 1));
-      const rub = Math.sin(t * 19.0)*.025 * c.env4(0.24, 0.42, 1.05, 1.28);
-      const targetR = eraseWrist.clone().add(new V3(rub, 0, rub * 0.35));
-      P.R.pos.lerpVectors(fromR, targetR, into);
-      P.R.d1.copy(fromRD1).lerp(eraseD1, into).normalize();
-      P.R.d2.copy(fromRD2).lerp(eraseD2, into).normalize();
+      const rub = Math.sin(t * 19.0) * .012 * c.env4(0.40, 0.50, 1.05, 1.28);
+      const turnLift = 0.05 * Math.sin(Math.PI * clamp(t / 0.39, 0, 1));
+      P.R.pos.lerpVectors(fromR, eraseTip.clone().add(new V3(rub, turnLift, rub * 0.35)), into);
       P.lean.x += 0.06 * into;
     } else if (t < 2.12) {
       const bu = clamp((t - 1.32) / 0.80, 0, 1);
       const liftK = quintic(clamp(bu / 0.45, 0, 1));
       const blowW = bell(bu);
-      P.R.pos.lerpVectors(eraseWrist, asideWrist, liftK);
-      P.R.d1.copy(eraseD1).lerp(fromRD1, liftK).normalize();
-      P.R.d2.copy(eraseD2).lerp(fromRD2, liftK).normalize();
+      P.R.pos.lerpVectors(eraseTip, asideTip, liftK);
+      P.R.pos.y += 0.045 * bell(clamp(bu / 0.62, 0, 1)); // room for the pen to turn back
 
       P.lean.x+=.08+.23*blowW; c.perf.mouthShape="ou";c.perf.mouthW=.63*blowW;
       P.head.x += 0.08 * blowW;
@@ -313,9 +299,7 @@ export const eraseBlowSweepCrumbs = {
       rig.setMorph('Fcl_MTH_Small', 0);
       const su = clamp((t - 2.12) / (dur - 2.12), 0, 1);
       const backK = quintic(su);
-      P.R.pos.lerpVectors(asideWrist, fromR, backK);
-      P.R.d1.copy(fromRD1);
-      P.R.d2.copy(fromRD2);
+      P.R.pos.lerpVectors(asideTip, fromR, backK);
 
       if (su < 0.72) {
         const sw = quintic(su / 0.72);
@@ -436,9 +420,7 @@ export const chinRestLipTapPonder = {
 
     const tapPulse = (t > 1.15 && t < 2.85) ? Math.abs(Math.sin((t - 1.15) * Math.PI * 2.35)) * 0.012 : 0;
     const ponderR = rig.headWorld(new V3(-0.085, -0.105, 0.145 - tapPulse));
-    const fromR = c.saved('fromR', () => P.R.pos.clone());
-    const fromRD1 = c.saved('fromRD1', () => P.R.d1.clone());
-    const fromRD2 = c.saved('fromRD2', () => P.R.d2.clone());
+    const { pos: fromR, f: fromRD1, p: fromRD2 } = c.saved('fromR', () => handAsWrist(rig, 'R', P.R));
     const tapRD1 = new V3(0.14, 0.78, 0.61).normalize();
     const tapRD2 = new V3(0.86, -0.26, 0.44).normalize();
 

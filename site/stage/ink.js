@@ -37,8 +37,8 @@ export class Ink {
   // per frame: draw where the visible tip is while it is on the paper
   update(on) {
     const rig = this.rig;
-    const tip = on ? rig.penTipWorld() : null;
-    if (tip && tip.y < this.nb.top + 0.0009) { // stricter than the sound contact: only real paper contact leaves graphite
+    const tip = on && rig._penW >= 0.999 ? rig.penTipWorld() : null; // not while she is still picking it up
+    if (tip && Math.abs(tip.y - this.nb.top) < 0.0015 && tip.y < this.nb.top + 0.0009) { // stricter than the sound contact: only real paper contact leaves graphite
       const q = this.toPage(tip);
       if (this.last && Math.hypot(q.s - this.last.s, q.t - this.last.t) < 0.012) this.stroke(this.last, q);
       this.last = q;

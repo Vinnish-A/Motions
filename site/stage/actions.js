@@ -223,7 +223,7 @@ class Writer {
     const R = this.rng;
     this.col = R.range(0, 0.004); this.line++;
     if (this.line >= this.maxLines) { this.pageFull = true; this.line = R.int(0, 3); }
-    this._push({ s: this.col, t: this.line * this.pitch + 0.003, h: 0.009 }, R.range(0.35, 0.55), 'move', 0.01);
+    this._push({ s: this.col, t: this.line * this.pitch + 0.003, h: 0.009 }, R.range(0.5, 0.7), 'carry', 0.01); // the whole hand travels back, not a flick
     this._push({ s: this.col, t: this.line * this.pitch + 0.003, h: 0.006 }, R.range(0.1, 0.4), 'hold');
   }
   _genDoodle() {
@@ -254,7 +254,7 @@ class Writer {
       const sg = this.seg, need = sg.dur - sg.t, step = Math.min(need, left);
       sg.t += step; left -= step;
       const u = sg.t / sg.dur;
-      const k = sg.kind === 'stroke' ? ease.sine(u) : sg.kind === 'hold' ? 1 : ease.io(u);
+      const k = sg.kind === 'stroke' ? ease.sine(u) : sg.kind === 'carry' ? ease.smoother(u) : sg.kind === 'hold' ? 1 : ease.io(u);
       this.cur.s = mix(sg.from.s, sg.to.s, k); this.cur.t = mix(sg.from.t, sg.to.t, k);
       this.cur.h = sg.kind === 'hold' ? sg.to.h : mix(sg.from.h, sg.to.h, k) + (sg.arc || 0) * Math.sin(Math.PI * u);
       if (sg.t >= sg.dur - 1e-6) { this.cur.s = sg.to.s; this.cur.t = sg.to.t; this.cur.h = sg.to.h; this.seg = null; }
@@ -294,8 +294,14 @@ class Ctx {
 
 // standard hand set-ups
 function makeHand(side) { const s = side === 'L' ? 1 : -1; return { pos: new V3(0.1 * s, 1.03, 0.3), eff: 'wrist', a1: 'f', d1: new V3(0, 0, 1), a2: 'p', d2: new V3(0, -1, 0), pole: new V3(0.55 * s, -0.55, -0.6), grip: 'relaxed', grip2: null, gmix: 0, fingers: null, hl: 0 }; }
-function copyHand(a, b) { a.pos.copy(b.pos); a.eff = b.eff; a.a1 = b.a1; a.d1.copy(b.d1); a.a2 = b.a2; a.d2.copy(b.d2); a.pole.copy(b.pole); a.grip = b.grip; a.grip2 = b.grip2; a.gmix = b.gmix; a.fingers = b.fingers ? b.fingers.slice() : null; a.hl = b.hl; }
+function copyHand(a, b) { a.pos.copy(b.pos); a.eff = b.eff; a.a1 = b.a1; a.d1.copy(b.d1); a.a2 = b.a2; a.d2.copy(b.d2); a.pole.copy(b.pole); a.grip = b.grip; a.grip2 = b.grip2; a.gmix = b.gmix; a.fingers = b.fingers ? b.fingers.slice() : null; a.hl = b.hl; a.key = b.key; }
 export function handPen(h, pos) { h.pos.copy(pos); h.eff = 'pen'; h.a1 = 'pen'; h.d1.set(0.28, -0.74, 0.56); h.a2 = 'p'; h.d2.set(0.62, -0.72, -0.1); h.pole.set(-0.46, -0.70, -0.54); h.grip = 'pen'; }
+// the same hand as wrist position, finger direction and palm direction: what a clip saves before it drives the wrist itself.
+// (A pen hand's own d1 is where the pen points, not where the fingers point.)
+export function handAsWrist(rig, side, h) {
+  const q = rig._handFrameQuat(side, h, new THREE.Quaternion()), s = side === 'L' ? 1 : -1;
+  return { pos: rig.wristFor(side, h), f: new V3(s, 0, 0).applyQuaternion(q), p: new V3(0, -1, 0).applyQuaternion(q) };
+}
 export function handFlat(h, pos, side, fx = -0.25) { h.pos.copy(pos); h.eff = 'palm'; h.a1 = 'f'; h.d1.set(side === 'L' ? fx : -fx, -0.05, 1); h.a2 = 'p'; h.d2.set(0, -1, 0); h.pole.set(side === 'L' ? 0.46 : -0.46, -0.70, -0.54); h.grip = 'flat'; }
 export function handType(h, pos, side) { h.pos.copy(pos); h.eff = 'palm'; h.a1 = 'f'; h.d1.set(side === 'L' ? -0.18 : 0.12, -0.3, 1); h.a2 = 'p'; h.d2.set(side === 'L' ? -0.1 : 0.1, -1, 0.15); h.pole.set(side === 'L' ? 0.46 : -0.46, -0.70, -0.54); h.grip = 'type'; }
 export function handHang(h, side, pos) { h.pos.copy(pos); h.eff = 'wrist'; h.a1 = 'f'; h.d1.set(side === 'L' ? 0.05 : -0.05, -1, 0.15); h.a2 = 'p'; h.d2.set(side === 'L' ? -1 : 1, 0, 0); h.pole.set(side === 'L' ? 0.25 : -0.25, 0.1, -1); h.grip = 'loose'; }
@@ -320,19 +326,16 @@ const CLIPS = {};
 const def = (name, o) => { CLIPS[name] = { pen: 'any', ...o, meta: META[name] || { name, group: 'internal', layer: o.layer || 'body', interruptible: true, cooldown: 0 } }; };
 
 // ----- internal: pen to and from the notebook -----
-def('pen_take', { pen: 'free', dur: () => 0.75, run(c) {
-  const rest = c.rig.penRest.pos; const from = c.saved('from', () => c.P.R.pos.clone());
-  const k1 = c.w(0, 0.42, ease.reach), k2 = c.w(0.42, 0.75, ease.sine);
-  const above = rest.clone().add(new V3(0, 0.03, -0.01));
-  if (c.t < 0.42) { handFlat(c.P.R, from.clone().lerp(above, k1), 'R'); c.P.R.grip = 'pinch'; c.P.penHeld = 0; }
-  else { const tip = c.W.toWorld(c.W.cur); tip.y += 0.012; handPen(c.P.R, above.clone().lerp(tip, k2)); c.P.penHeld = c.w(0.42, 0.56); }
+def('pen_take', { pen: 'free', dur: () => 0.95, run(c) {
+  const rest = c.rig.penRest.pos, from = c.saved('from', () => c.P.R.pos.clone());
+  if (c.t < 0.26) { handFlat(c.P.R, from.clone().lerp(rest.clone().add(new V3(-0.02, 0.035, -0.02)), c.w(0, 0.26, ease.io)), 'R'); c.P.R.grip = 'pinch'; c.P.penHeld = 0; }
+  else { const tip = c.W.toWorld(c.W.cur); tip.y += 0.008; handPen(c.P.R, tip); c.P.penHeld = 1; } // the rig closes the fingers on it first
   c.P.gaze.copy(rest);
 }, end(c) { c.perf.penInHand = c.P.penHeld > 0.5 || c.t >= c.dur; } });
-def('pen_put', { pen: 'need', dur: () => 0.7, run(c) {
-  const rest = c.rig.penRest.pos; const from = c.saved('from', () => c.P.R.pos.clone());
-  const k = c.w(0, 0.45, ease.reach);
-  if (c.t < 0.45) { handPen(c.P.R, from.clone().lerp(rest.clone().add(new V3(0, 0.006, 0)), k)); c.P.penHeld = 1; }
-  else { handFlat(c.P.R, rest.clone().add(new V3(-0.02, 0.03, -0.03)), 'R'); c.P.R.grip = 'relaxed'; c.P.penHeld = 1 - c.w(0.45, 0.55); }
+def('pen_put', { pen: 'need', dur: () => 0.75, run(c) {
+  const rest = c.rig.penRest.pos, from = c.saved('from', () => c.P.R.pos.clone());
+  if (c.t < 0.5) { const p = from.clone().lerp(rest, c.w(0, 0.4, ease.io)); p.y += 0.02 * Math.sin(Math.PI * c.w(0, 0.4)); handPen(c.P.R, p); c.P.penHeld = 1 - c.w(0.16, 0.48); }
+  else { handFlat(c.P.R, rest.clone().add(new V3(-0.02, 0.03, -0.03)), 'R'); c.P.R.grip = 'relaxed'; c.P.penHeld = 0; }
   c.P.gaze.copy(rest);
 }, end(c) { c.perf.penInHand = !(c.P.penHeld < 0.5 || c.t >= c.dur); } });
 
@@ -1204,23 +1207,14 @@ def('pen_lip_tap', { pen: 'need', dur: (r) => r.range(2.2, 3.4), run(c) {
 // erasable pen: she turns it over and rubs the words out with the rubber on its end, then turns it back
 def('erase_pen_end', { pen: 'need', dur: (r) => r.range(2.9, 3.6), run(c) {
   const d = c.dur, P = c.P, R = P.R, W = c.W, t = c.t;
-  const spot = c.saved('spot', () => W.toWorld({ s: Math.max(0.004, W.col - rr(c).range(0.008, 0.02)), t: W.cur.t + 0.002, h: 0.010 }));
-  const fromR = c.saved('fromR', () => c.rig.wristFor('R', R));
-  const fromD1 = c.saved('fromD1', () => R.d1.clone());
-  const fromD2 = c.saved('fromD2', () => R.d2.clone());
+  const spot = c.saved('spot', () => W.toWorld({ s: Math.max(0.004, W.col - rr(c).range(0.008, 0.02)), t: W.cur.t + 0.002, h: 0 }));
+  const from = c.saved('from', () => R.pos.clone());
   const turn = c.env4(0.0, 0.68, d - 0.68, d, ease.io, ease.io);
   const rub = c.env4(0.75, 0.90, d - 0.95, d - 0.80), ph = (t - 0.75) * c.r('hz', 5, 6.5) * TAU;
-  const eraseWrist = spot.clone().add(new V3(-0.045 + Math.sin(ph)*.026*rub, 0.036 - 0.004 * rub, 0.035 + Math.cos(ph * 0.5) * 0.002 * rub));
-  const eraseD1 = new V3(0.18, -0.28, 0.94).normalize();
-  const eraseD2 = new V3(0.45, -0.84, -0.28).normalize();
-  R.pos.lerpVectors(fromR, eraseWrist, turn);
-  R.pos.y+=.082*Math.sin(Math.PI*turn)*(1-rub);
+  // turned round, the rubber is where the tip was: it goes to the page like a tip
+  handPen(R, from.clone().lerp(spot.clone().add(new V3(Math.sin(ph) * .012 * rub, 0.004 * (1 - rub), Math.cos(ph * 0.5) * 0.002 * rub)), turn));
+  R.pos.y += .06 * Math.sin(Math.PI * turn) * (1 - rub);
   P.penMotion={angle:turn*Math.PI};
-  R.eff = 'wrist';
-  R.a1 = 'f'; R.d1.copy(fromD1).lerp(eraseD1, turn).normalize();
-  R.a2 = 'p'; R.d2.copy(fromD2).lerp(eraseD2, turn).normalize();
-  R.pole.set(-0.42, -0.74, -0.52);
-  R.grip = 'pen';
   R.hl = 0.06;
   P.gaze.copy(spot); P.headFollow = 0.7; P.lean.x += (0.06 + 0.04 * rub) * turn; P.shR.y += 0.05 * rub; P.head.x += 0.03 * rub;
   P.expr.angry = Math.max(P.expr.angry, 0.05 * rub);
@@ -2033,6 +2027,9 @@ export class Performer {
     if (lc > 0.002) for (const h of [P.R, P.L]) { h.pos.z += 0.12 * lc; h.pole.x *= 1 - 0.7 * Math.min(1, lc); h.pole.y -= 0.45 * lc; } // close lean: hands forward on the desk, elbows down, not winged
     this._smileGov(P, dt);
     coldStare(this.layers.body,this.rig,P);
+    // another clip or another writing state takes the hand over: its target may jump, and the rig has to know (rig._penReach)
+    if (this._handOwner !== this.layers.body || this._handPause !== this.writePause || this._handSpecial !== sp) { this._handKey = (this._handKey || 0) + 1; this._handOwner = this.layers.body; this._handPause = this.writePause; this._handSpecial = sp; }
+    P.R.key = P.L.key = this._handKey;
     if (this.penHand === 'L') this._penMirror(P);
     if (!this.hooks?.rigUpdate?.(P, dt)) this.rig.update(P, dt); // host hook: e.g. a frozen tableau updates without time
     if (this._hairReset) { this._hairReset = false; this.rig.resetPhysics?.(); } // a snapped pose would fling the hair

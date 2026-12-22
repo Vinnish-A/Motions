@@ -14,7 +14,7 @@ import {
   ensurePenHolderProp,
 } from '../fixtures/pen-holder-prop.js';
 import { driveReturnedPen } from './returned-pen.js';
-import { handFlat, handPen } from '../stage/actions.js';
+import { handAsWrist, handFlat, handPen } from '../stage/actions.js';
 import { ease } from '../stage/rig.js';
 
 const V3 = THREE.Vector3;
@@ -280,9 +280,7 @@ export const tauntLonelyChuckle = {
     const tap2 = (t > 1.98 && t < 2.22) ? bell((t - 1.98) / 0.24) : 0;
     const tap = Math.max(tap1, tap2);
 
-    const fromR = c.saved('fromR', () => rig.wristFor('R', P.R));
-    const fromRD1 = c.saved('fromRD1', () => P.R.d1.clone());
-    const fromRD2 = c.saved('fromRD2', () => P.R.d2.clone());
+    const { pos: fromR, f: fromRD1, p: fromRD2 } = c.saved('fromR', () => handAsWrist(rig, 'R', P.R));
     const penHover = c.nbPt(-.112,-.14,.065-.018*tap);
 
     P.R.pos.lerpVectors(fromR, penHover, envW);
@@ -387,9 +385,7 @@ export const qboxCasualBrushOff = {
     P.L.hl = 0.052;
 
     // Right hand lifts 6cm over notebook and gives a small dismissive 4.2cm backhand wave (0.85..2.20s)
-    const fromR = c.saved('fromR', () => rig.wristFor('R', P.R));
-    const fromRD1 = c.saved('fromRD1', () => P.R.d1.clone());
-    const fromRD2 = c.saved('fromRD2', () => P.R.d2.clone());
+    const { pos: fromR, f: fromRD1, p: fromRD2 } = c.saved('fromR', () => handAsWrist(rig, 'R', P.R));
     const rEnv = c.env4(0.75, 1.12, 1.95, 2.45, quintic, quintic);
     const waveX = (t > 1.05 && t < 2.02) ? Math.sin((t - 1.05) * Math.PI * 4.2) * 0.022 : 0;
     const brushR = c.nbPt(-.112+waveX,-.142,.086);
