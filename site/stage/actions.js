@@ -1517,12 +1517,12 @@ def('stare_silent', { layer: 'head', dur: (r, o) => (o.ms ? o.ms / 1000 : r.rang
 const W_STUDY = {
   think_pen_chin: 4, tap_pen: 7, sip: 13, hair_tuck: 8, look_window: 8, look_window_long: 1.5, read_monitor: 4,
   shoulder_roll: 3, neck_stretch: 3, sit_back: 3, settle_in: 3, chin_rest: 4, lean_in: 4, erase: 5, underline: 5,
-  hold_mug: 2, hair_fiddle: 3, yawn_cover: 1.5, rub_eyes: 1, look_phone: 3, blow_cocoa: 2, check_cup: 1.2,
+  hold_mug: 2, yawn_cover: 1.5, rub_eyes: 1, look_phone: 3, blow_cocoa: 2, check_cup: 1.2,
   click_pen: 3, eyes_up_think: 5, write_fast: 4, chin_rest_read: 1.5, scroll_monitor: 1.5, rub_hands: 0.8, doodle_small: 0.8,
 };
 const W_BREAK = {
   sip: 10, look_phone: 8, look_window_long: 6, read_monitor: 8, hold_mug: 5, chin_rest: 6, neck_stretch: 4, shoulder_roll: 4,
-  sit_back: 6, hair_fiddle: 4, yawn_cover: 2, rub_eyes: 2, blow_cocoa: 3, scroll_monitor: 5, rub_hands: 2, check_cup: 2,
+  sit_back: 6, yawn_cover: 2, rub_eyes: 2, blow_cocoa: 3, scroll_monitor: 5, rub_hands: 2, check_cup: 2,
 };
 const BIAS = {
   writing: {}, problem: { think_pen_chin: 1.3, tap_pen: 2, eyes_up_think: 2, erase: 1.6, write_fast: 0.3 },
