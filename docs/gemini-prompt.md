@@ -116,7 +116,7 @@
 > 1. `docs/outsourcing.md`：外包规范，包括禁令、流程、怎么开 PR、模块写法、验收和风格。
 > 2. `docs/motion-list.md` 的**第十八节"第二批：她在注意你"**：这是你这次的全部任务。4 个动作的出处、起止姿势、网页传进来的参数、过程、时长、要发的事件和回调、直播间侧屏的位置、额外的验收要求，都写在那一节。
 > 3. 范例：`site/motions/tap-rescue.js`、`site/motions/returned-pen.js`、`site/motions/listen-briefly.js`。参数怎么读，看 `site/stage/actions.js` 里的 `c.opts`；事件怎么发，看 `c.emit`。
-> 4. 想知道网页拿到你的事件以后做什么，读 Momo 的 `site/js/watching.js`（搜这 4 个 ID），截图在 Momo 的 `site/dev/attention/`。
+> 4. 想知道网页拿到你的事件以后做什么，读 Momo 的 `site/js/watching.js`（搜这 4 个 ID）。
 >
 > **做的顺序：** `attention_glance` → `touch_side_monitor` → `hand_below_frame` → `empty_chair_yaw`。
 >

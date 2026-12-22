@@ -56,20 +56,6 @@ const SUITE_MORPHS = [
   'Momo_MTH_DetachedSmile_R',
 ];
 
-function applyAnomalyEyeLock(rig, P, w = 1.0, detachedSmile = 0.0) {
-  P.blink = false;
-  P.fixate = 'lock';
-  P.expr.happy = 0;
-  rig.setMorph('Momo_EYELID_Aloof_L', 0.34 * w);
-  rig.setMorph('Momo_EYELID_Aloof_R', 0.34 * w);
-  rig.setMorph('Momo_LOWERLID_Tight_L', 0.28 * w);
-  rig.setMorph('Momo_LOWERLID_Tight_R', 0.28 * w);
-  if (detachedSmile > 0) {
-    rig.setMorph('Momo_MTH_DetachedSmile_L', detachedSmile * w);
-    rig.setMorph('Momo_MTH_DetachedSmile_R', detachedSmile * w);
-  }
-}
-
 // Helper: places hand by hip gripping the chair seat pan side rail (zero floating zombie paws!)
 function handChairSeatGrip(h, side, pos) {
   const sgn = side === 'L' ? 1 : -1;

@@ -475,7 +475,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
       if (headNode) {
         headNode.updateWorldMatrix(true, false);
         const hp = headNode.getWorldPosition(new THREE.Vector3());
-        ibRimLight.position.set(hp.x * 0.65, Math.max(desk.top + 0.14, hp.y - 0.16), Math.max(0.92, hp.z + 0.38));
+        ibRimLight.position.set(hp.x * 0.65, Math.max(cfg.desk.top + 0.14, hp.y - 0.16), Math.max(0.92, hp.z + 0.38));
       } else {
         ibRimLight.position.set(0.0, 1.18, 1.08);
       }

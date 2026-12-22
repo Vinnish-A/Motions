@@ -1,6 +1,6 @@
 # 阴间筒子楼第一人称手部：一体网格、攥笔握姿与环境光
 
-这份文档说明 `site/fixtures/tongzilou-fpv-hand.js`。它服务于 `Momo` 的阴间筒子楼追逐和持笔走阴玩法（设计见 `Momo` PR #5 的 `docs/apartment-chase-and-horror-design.md`），提供第一人称视角下的一只手：程序化生成、带骨骼蒙皮、不依赖任何外部贴图，并且会和场景里的真实光照联动。
+这份文档说明 主仓的 `site/js/games/vr/tongzilou-fpv-hand.js`。它服务于 `Momo` 的阴间筒子楼追逐和持笔走阴玩法（设计见 `Momo` PR #5 的 `docs/apartment-chase-and-horror-design.md`），提供第一人称视角下的一只手：程序化生成、带骨骼蒙皮、不依赖任何外部贴图，并且会和场景里的真实光照联动。
 
 ## 主要做法
 
