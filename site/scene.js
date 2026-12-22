@@ -179,6 +179,14 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
 
   const legacyRoomGroup = buildRoom(cfg.desk);
   scene.add(legacyRoomGroup);
+  const deskDepthOcc = new THREE.Mesh(
+    new THREE.BoxGeometry(cfg.desk.width, 1.2, cfg.desk.depth),
+    new THREE.MeshBasicMaterial({ colorWrite: false }),
+  );
+  deskDepthOcc.position.set(cfg.desk.x, cfg.desk.top - 0.601, cfg.desk.front - cfg.desk.depth / 2);
+  deskDepthOcc.renderOrder = -10;
+  deskDepthOcc.name = 'desk_depth_occluder';
+  legacyRoomGroup.add(deskDepthOcc);
   const legacyPaperGroup = addDesk(scene);
 
   const { desk } = cfg;
@@ -187,12 +195,6 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
   const rightEdge = new THREE.Vector3(desk.x + desk.width / 2, desk.top, rear);
   const aboveDesk = new THREE.Vector3(desk.x, desk.top + 1, rear);
   const deskEdge = new THREE.Plane();
-  const torsoMask = [
-    deskEdge,
-    new THREE.Plane(new THREE.Vector3(-1, 0, 0), desk.x - 0.115),
-    new THREE.Plane(new THREE.Vector3(1, 0, 0), -desk.x - 0.115),
-    new THREE.Plane(new THREE.Vector3(0, 0, 1), -rear - 0.17),
-  ];
 
   let rig = null;
   let perf = null;
@@ -208,8 +210,8 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
   let currentLampOmen = 'normal';
   let ibLightingApplied = false;
   let currentView = 'front';
+  let wardrobeClipEnabled = true;
   let clippedClothes = [];
-  let clippedTorsoSkins = [];
   const perfListeners = [];
   let orchEventListener = null;
 
@@ -273,31 +275,135 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     onClip,
   };
 
+  function splitTorsoSkinForDeskClip(targetRig) {
+    targetRig.vrm.scene.traverse((node) => {
+      if (!node.isSkinnedMesh || !node.geometry?.index || node.geometry.userData?._torsoSkinSplit) return;
+      const mats = Array.isArray(node.material) ? [...node.material] : (node.material ? [node.material] : []);
+      if (!mats.length || !mats.some((m) => /^Body_.*_SKIN/.test(m?.name || ''))) return;
+
+      const idx = node.geometry.index;
+      const pos = node.geometry.attributes.position;
+      const si = node.geometry.attributes.skinIndex;
+      const sw = node.geometry.attributes.skinWeight;
+      if (!pos) return;
+
+      const bones = node.skeleton?.bones || [];
+      const nonTorsoBones = new Set();
+      bones.forEach((b, bi) => {
+        if (/Shoulder|Arm|Hand|Finger|Thumb|Index|Middle|Ring|Little|Neck|Head|LowerLeg|Foot|Toe/i.test(b?.name || '')) {
+          nonTorsoBones.add(bi);
+        }
+      });
+
+      const isTorsoVert = (vi) => {
+        const x = pos.getX(vi), y = pos.getY(vi);
+        if (y < 0.72 || y > 1.20 || Math.abs(x) > 0.175) return false;
+        if (si && sw) {
+          for (let c = 0; c < 4; c++) {
+            const w = sw.getComponent(vi, c);
+            if (w > 0.02 && nonTorsoBones.has(si.getComponent(vi, c))) return false;
+          }
+        }
+        return true;
+      };
+
+      const skinMatIndices = [];
+      mats.forEach((m, mi) => {
+        if (/^Body_.*_SKIN/.test(m?.name || '') && !m?.userData?.isTorsoSkin) skinMatIndices.push(mi);
+      });
+      if (!skinMatIndices.length) return;
+
+      const origGroups = node.geometry.groups.length
+        ? node.geometry.groups.map((g) => ({ ...g }))
+        : [{ start: 0, count: idx.count, materialIndex: 0 }];
+
+      const targetRanges = new Map();
+      for (const g of origGroups) {
+        if (!skinMatIndices.includes(g.materialIndex)) continue;
+        const key = `${g.start}:${g.count}`;
+        if (!targetRanges.has(key)) targetRanges.set(key, { start: g.start, count: g.count, groups: [] });
+        targetRanges.get(key).groups.push(g);
+      }
+      if (!targetRanges.size) return;
+
+      const newGroups = [];
+      const handledGroups = new Set();
+      let splitAny = false;
+
+      for (const range of targetRanges.values()) {
+        const kept = [];
+        const torso = [];
+        for (let k = range.start; k < range.start + range.count; k += 3) {
+          const a = idx.getX(k), b = idx.getX(k + 1), c = idx.getX(k + 2);
+          if (isTorsoVert(a) && isTorsoVert(b) && isTorsoVert(c)) {
+            torso.push(a, b, c);
+          } else {
+            kept.push(a, b, c);
+          }
+        }
+        if (!torso.length) continue;
+        splitAny = true;
+
+        let ptr = range.start;
+        for (let i = 0; i < kept.length; i++) idx.setX(ptr++, kept[i]);
+        const torsoStart = ptr;
+        for (let i = 0; i < torso.length; i++) idx.setX(ptr++, torso[i]);
+
+        for (const g of range.groups) {
+          handledGroups.add(g);
+          const baseMat = mats[g.materialIndex];
+          const torsoMat = baseMat.clone();
+          torsoMat.name = baseMat.name;
+          torsoMat.userData = { ...(baseMat.userData || {}), isTorsoSkin: true };
+          if (Array.isArray(targetRig.vrm.materials)) {
+            targetRig.vrm.materials.push(torsoMat);
+          } else if (targetRig.vrm.materials?.add) {
+            targetRig.vrm.materials.add(torsoMat);
+          }
+          const torsoMatIdx = mats.length;
+          mats.push(torsoMat);
+
+          newGroups.push({ start: range.start, count: kept.length, materialIndex: g.materialIndex });
+          newGroups.push({ start: torsoStart, count: torso.length, materialIndex: torsoMatIdx });
+        }
+      }
+
+      if (!splitAny) return;
+      for (const g of origGroups) {
+        if (!handledGroups.has(g)) newGroups.push(g);
+      }
+      idx.needsUpdate = true;
+      node.geometry.clearGroups();
+      for (const g of newGroups) node.geometry.addGroup(g.start, g.count, g.materialIndex);
+      node.material = mats;
+      node.geometry.userData._torsoSkinSplit = true;
+    });
+  }
+
   function setWardrobeClip(enabled) {
-    for (const m of clippedClothes) {
-      m.clippingPlanes = enabled ? [deskEdge] : [];
-      m.needsUpdate = true;
+    wardrobeClipEnabled = Boolean(enabled);
+    if (typeof deskDepthOcc !== 'undefined') {
+      deskDepthOcc.visible = Boolean(wardrobeClipEnabled && currentView === 'front');
     }
-    for (const m of clippedTorsoSkins) {
-      m.clippingPlanes = enabled ? torsoMask : [];
+    for (const m of clippedClothes) {
+      m.clippingPlanes = wardrobeClipEnabled ? [deskEdge] : [];
       m.needsUpdate = true;
     }
   }
 
   function attachClipPlanes(targetRig) {
+    splitTorsoSkinForDeskClip(targetRig);
     clippedClothes = [];
-    clippedTorsoSkins = [];
     targetRig.vrm.scene.traverse((node) => {
       for (const material of [].concat(node.material || [])) {
-        if (/^(Tops|Bottoms|Gown)_/.test(material.name)) {
+        if (/^(Tops|Bottoms|Gown)_/.test(material.name) || material.userData?.isTorsoSkin) {
           material.clipping = true;
-          material.clippingPlanes = [deskEdge];
+          material.clippingPlanes = wardrobeClipEnabled ? [deskEdge] : [];
+          material.clipIntersection = false;
           clippedClothes.push(material);
         } else if (/^Body_.*_SKIN$/.test(material.name)) {
-          material.clipping = true;
-          material.clippingPlanes = torsoMask;
-          material.clipIntersection = true;
-          clippedTorsoSkins.push(material);
+          material.clipping = false;
+          material.clippingPlanes = [];
         }
       }
     });
@@ -476,15 +582,13 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     }
 
     if (!inRoomFixture && currentView !== 'full_body' && currentView !== 'host_pov') {
-      if (rig?._ibCrawlClipMode) {
-        if (rig._overrideStandingPosture) {
-          // Full-body standing behind the desk: solid 3D walnut desk handles occlusion naturally!
-          deskEdge.normal.set(0, 1, 0);
-          deskEdge.constant = 2.0;
-        } else {
-          deskEdge.setFromCoplanarPoints(camera.position, leftEdge, rightEdge);
-          if (deskEdge.distanceToPoint(aboveDesk) < 0) deskEdge.negate();
-        }
+      const shakeDz = legacyRoomGroup.userData?.getDeskShakeState?.()?.dz || 0;
+      leftEdge.z = rear + shakeDz;
+      rightEdge.z = rear + shakeDz;
+      aboveDesk.z = rear + shakeDz;
+      if ((rig?._ibCrawlClipMode || currentView !== 'front') && rig?._overrideStandingPosture) {
+        deskEdge.normal.set(0, 1, 0);
+        deskEdge.constant = 2.0;
       } else {
         deskEdge.setFromCoplanarPoints(camera.position, leftEdge, rightEdge);
         if (deskEdge.distanceToPoint(aboveDesk) < 0) deskEdge.negate();
@@ -668,6 +772,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
       if (ink?.mesh) ink.mesh.visible = !isFullBody;
     } else if (rig) {
       rig.vrm.scene.visible = !isHostPov;
+      setWardrobeClip(false);
     }
 
     if (currentView === 'desk') {
