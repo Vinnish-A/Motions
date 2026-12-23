@@ -127,6 +127,7 @@
 - 回放缩略图（`img/thumbs/`）：直接截 3D 模型在当前房间图和窗上雨里的画面（`art/v5/images/_scripts/thumbs2.py`），房间换了调色就重截一遍。`*_day.jpg` 是今天白天那几场生成的回放用的白天版本。
 - 界面图标和观众头像：手写 SVG。
 - 摄像头"泄露画面"（`img/scene/realcam_*.jpg`，深夜和白天各一套）：空房间那张就是 `img/real/realcam` 的同一帧；有人的几张是图像模型（gpt-image-2.6）在这张图上改出来的，再对齐回原图（ECC 单应），只把人那一块抠回来（亮度比轮廓 + 柔和影子），椅子、台灯、显示器、书和桌子永远用原图的像素，所以几张图能逐像素叠在一起切换。最后统一做成廉价摄像头的画质（压暗、偏冷、桶形畸变、720p 噪点、过锐、JPEG）。脚本：`art/v5/images/_scripts/scene_lib.py`、`scene_fg.py`、`scene_gen.py`、`scene_comp.py`、`scene_final.py`。
+- 2026-12-22 换新房间后，`realcam*`、`collage/mirror.jpg`、`fanart/fa7.jpg` 都以新房间图为底，用 gpt-image-2.6 重画；人影对齐后抠回同一张空房间图，再压成摄像头画质。`fanart/fa7_x.jpg` 由新的 fa7 用代码压暗，`collage/peekshot.jpg` 是现在的直播页截图加原来的半张脸。
 - "你身后"那组（`img/scene/behind_you*.jpg`）：图像模型生成一个背对镜头、只被显示器照亮的人（显示器后来垫高，好让屏幕整块露出来），屏幕留成纯浅灰，四个角的位置写在 `img/scene/behind_you.json`，页面在上面贴当前的直播页。有人站在椅子后面那张是在同一张图上改出来再合成回去的，白天版本同理。脚本：`scene_behind.py`、`scene_behind_final.py`。
 - 暂时离开卡（`img/scene/brb.jpg`）：图像模型按"主播自己画的待机卡"出图，以粉丝画和会员表情做角色参考；撕裂的那一帧（`brb_glitch*.jpg`）是用代码把卡切成横条，露出下面摄像头画面（`realcam_near`），再加错位、色差和压缩块。
 - 主播发的照片（`img/photo/`）：草稿纸（第 17 题）、窗外的雨、树上的鸡，都是图像模型生成，按手机照片或手机视频截图的样子裁切，加手机的降噪、锐化、抖动模糊和压缩。窗玻璃里的倒影是在同一张图上改出来的；草稿纸那张，关着的显示器里的倒影只重画了屏幕那一块，以房间图（`img/room/room_night.jpg`）做参考，再左右翻过来（`art/v5/images/_scripts/scene_desk.py`）。
