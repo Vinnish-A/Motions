@@ -1,46 +1,13 @@
 // 筒子楼里跟丢她以后的三段惊吓。这里只管样子和时间标记，什么时候演、声音和灯归 Momo。
 import * as T from 'three';
 
-const skin=()=>new T.MeshStandardMaterial({color:0x4a504d,roughness:.7});
 const ease=(t,a,b)=>T.MathUtils.smoothstep(t,a,b);
 
-function hand(material){
-  const root=new T.Group();
-  const palm=new T.Mesh(new T.SphereGeometry(.05,14,10),material);
-  palm.scale.set(.86,.4,1.2);
-  const wrist=new T.Mesh(new T.CylinderGeometry(.021,.04,.7,12),material);
-  wrist.rotation.x=Math.PI/2;wrist.position.set(0,.004,-.37);wrist.scale.y=1;
-  root.add(palm,wrist);
-  const fingers=[];
-  for(const [i,x,len] of [[0,-.034,.052],[1,-.012,.061],[2,.011,.058],[3,.032,.046],[4,-.052,.042]]){
-    const base=new T.Group(),mid=new T.Group();
-    const thumb=i===4;
-    base.position.set(x,0,thumb?.006:.047);
-    base.rotation.y=thumb?-.78:(x*2.4);
-    const seg=l=>{
-      const m=new T.Mesh(new T.CapsuleGeometry(.0112,l,3,8),material);
-      m.rotation.x=Math.PI/2;m.position.z=l/2;return m;
-    };
-    mid.position.z=len;
-    const nail=new T.Mesh(new T.SphereGeometry(.0065,8,6),new T.MeshStandardMaterial({color:0x2a2020,roughness:.4}));
-    nail.scale.set(1,.4,1.5);nail.position.set(0,.007,len*.9);
-    base.add(seg(len),mid);mid.add(seg(len*.86),nail);root.add(base);
-    fingers.push([base,mid,i]);
-  }
-  root.userData.curl=k=>{
-    for(const [base,mid,i] of fingers){
-      base.rotation.x=-.34*Math.sin(Math.PI*Math.min(1,k))-.1+.18*k;
-      mid.rotation.x=.24+(.62+.05*i)*k;
-    }
-  };
-  root.userData.curl(0);
-  return root;
-}
-
+// deadHand(isRight) 由宿主提供，返回 {root,curl(k)}：指尖朝 +z，掌心在原点。
 // 门底下伸出一只手，摸到传单，停一下，再慢慢拖进屋里。挂在门框的组下面，+z 朝走廊。
 export const doorHandId='act5_door_hand_pull';
-export function doorHand(paperMaterial){
-  const root=new T.Group(),palm=hand(skin());
+export function doorHand(paperMaterial,deadHand){
+  const root=new T.Group(),{root:palm,curl}=deadHand(true);
   const paper=new T.Mesh(new T.PlaneGeometry(.27,.36,1,6),paperMaterial);
   paper.rotation.x=-Math.PI/2;paper.rotation.z=.22;
   root.add(palm,paper);
@@ -53,7 +20,7 @@ export function doorHand(paperMaterial){
       const z=-.34+out*.94-pull*1.3;
       palm.position.set(.05+feel,.034+.012*Math.sin(Math.PI*grab),z);
       palm.rotation.y=.08*Math.sin(t*2.1)*(1-pull);
-      palm.userData.curl(.25*out+.75*grab);
+      curl(.25*out+.75*grab);
       paper.position.set(.02,.009,start-pull*1.3);
       paper.visible=paper.position.z>.02;
       palm.visible=palm.position.z>-.3;
@@ -63,7 +30,7 @@ export function doorHand(paperMaterial){
 
 // 上一层栏杆缝里垂下来的头发和扒着扶手的手。被抬头看见，就一把一把抽上去。
 export const stairHairId='act5_stair_hair_withdraw';
-export function stairHair(){
+export function stairHair(deadHand){
   const root=new T.Group(),hair=new T.Group();
   const black=new T.MeshStandardMaterial({color:0x060608,roughness:.42});
   const strands=170,mesh=new T.InstancedMesh(new T.CylinderGeometry(.0085,.0022,1,5).translate(0,-.5,0),black,strands);
@@ -79,8 +46,8 @@ export function stairHair(){
   mesh.frustumCulled=false;hair.add(mesh);
   root.add(hair);
   const hands=[-.36,.36].map(x=>{
-    const h=hand(skin());
-    h.children[1].visible=false;h.scale.setScalar(1.1);
+    const {root:h,curl}=deadHand(x<0);
+    h.scale.setScalar(1.1);h.userData.curl=curl;
     h.position.set(x,.03,.05);h.rotation.set(.7,x>0?.2:-.2,0);h.userData.curl(.72);
     root.add(h);return h;
   });
