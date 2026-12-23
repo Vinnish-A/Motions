@@ -72,6 +72,7 @@ function makeHand(side) {
     a1: 'f', d1: new V3(0, 0, 1), a2: 'p', d2: new V3(0, -1, 0),
     pole: new V3(0.55 * s, -0.55, -0.6),
     grip: 'relaxed', grip2: null, gmix: 0, fingers: null, // fingers: optional per-finger curl offsets [5]
+    straight: false, // hold the hand within WRIST_SIDE of the forearm although the clip drives the wrist itself
     hl: 0, // per-frame half-life override for the wrist spring (0 = default)
   };
 }
@@ -142,6 +143,9 @@ export const GRIPS = {
   desk_brace: { th: [0.30, 0.22, 0.12], op: 0.04, spread: 0.025, f: [[0.08, 0.11, 0.06], [0.12, 0.16, 0.08], [0.17, 0.22, 0.12], [0.23, 0.28, 0.15]] }, // natural narrow-thumb desk press
   demand_palm: { th: [0.24, 0.18, 0.10], op: 0.34, spread: 0.075, f: [[0.20, 0.26, 0.14], [0.26, 0.34, 0.18], [0.33, 0.42, 0.22], [0.40, 0.48, 0.26]] }, // natural quiet cupped palm-up waiting for pen
   frame_touch: { th: [0.26, 0.20, 0.12], op: 0.22, spread: 0.045, f: [[0.18, 0.30, 0.18], [0.22, 0.36, 0.22], [0.28, 0.42, 0.25], [0.34, 0.46, 0.27]] }, // light natural fingers resting on inner vertical frame
+  // 两手比取景框：食指伸直，拇指在掌面里往外张开，另外三指收进掌心。fan：指根往拇指那边张多少（弧度）。按骨长解的，和 motions/finger_camera.js 是一套
+  finder_top:    { th: [-0.175, -0.30, -0.15], op: -1.371, fan: [-0.007, -0.03, 0, 0.03], f: [[0, 0, 0], [1.28, 1.42, 0.80], [1.36, 1.46, 0.82], [1.38, 1.44, 0.80]] },
+  finder_bottom: { th: [-0.35, -0.30, -0.15], op: -1.312, fan: [-0.142, -0.03, 0, 0.03], f: [[0.111, 0.156, 0.089], [1.28, 1.42, 0.80], [1.36, 1.46, 0.82], [1.38, 1.44, 0.80]] },
 };
 const FINGERS = ['Index', 'Middle', 'Ring', 'Little'];
 const SEGS = ['Proximal', 'Intermediate', 'Distal'];
@@ -1750,7 +1754,7 @@ export class Rig {
       if (over.dot(qT) < 0) over.set(-over.x, -over.y, -over.z, -over.w);
       qT.slerp(over, 1 - ease.sine(this._penW));
     }
-    qT = this._limitWrist(lower, qT, wmax, side === 'L' ? 1 : -1, h.eff === 'palm' || h.eff === 'pen' || h.eff === 'tip' || h.grip === 'phone');
+    qT = this._limitWrist(lower, qT, wmax, side === 'L' ? 1 : -1, h.eff === 'palm' || h.eff === 'pen' || h.eff === 'tip' || h.grip === 'phone' || h.straight);
     const eff = this._effLocal(side, h.eff, new V3()).applyQuaternion(qT);
     let target = h.pos;
     const d = this.cfg.desk, nb = this.cfg.notebook;
@@ -2252,7 +2256,8 @@ export class Rig {
         const v = st.cs[i].to(c, hl, dt); i++;
         const tightW = (A.tight || 0) * (1 - m) + (B.tight || 0) * m;
         const spBase = A.spread ?? 0.06; // Momo grips may carry their own spread
-        const spread = (fi - 1.2) * spBase * (A.spread ? 1 : (1 - Math.min(1, v))) * (1 - clamp(tightW, 0, 1));
+        let spread = (fi - 1.2) * spBase * (A.spread ? 1 : (1 - Math.min(1, v))) * (1 - clamp(tightW, 0, 1));
+        if (B.fan) spread += (B.fan[fi] + (fi ? 0 : h.fingers?.[5] || 0) - spread) * m; // fingers[5]：食指再往拇指那边摆多少
         this.nb(pre + FINGERS[fi] + SEGS[si]).quaternion.setFromEuler(T.e.set(0, si === 0 ? -spread * s : 0, -v * s, 'YXZ'));
       }
     }
