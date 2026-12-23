@@ -75,10 +75,12 @@ function makeHand(side) {
     hl: 0, // per-frame half-life override for the wrist spring (0 = default)
   };
 }
+// how far the eyes go when they move alone and the head stays put (rad)
+export const EYES_ALONE = 0.11;
 export function makePose() {
   return {
     hip: new V3(), lean: new V3(), head: new V3(),
-    gaze: new V3(0.0, 1.02, 0.34), headFollow: 0.72, eyesFree: true, fixate: 'auto',
+    gaze: new V3(0.0, 1.02, 0.34), headFollow: 0.72, eyeSoft: 0, eyesFree: true, fixate: 'auto',
     shL: new THREE.Vector2(), shR: new THREE.Vector2(),
     R: makeHand('R'), L: makeHand('L'),
     expr: { happy: 0, relaxed: 0, sad: 0, surprised: 0, angry: 0 }, lid: 0, mouth: 0,
@@ -91,7 +93,7 @@ export function makePose() {
 }
 export function copyPose(d, s) {
   d.hip.copy(s.hip); d.lean.copy(s.lean); d.head.copy(s.head); d.gaze.copy(s.gaze);
-  d.headFollow = s.headFollow; d.eyesFree = s.eyesFree; d.fixate = s.fixate;
+  d.headFollow = s.headFollow; d.eyeSoft = s.eyeSoft; d.eyesFree = s.eyesFree; d.fixate = s.fixate;
   d.shL.copy(s.shL); d.shR.copy(s.shR);
   for (const k of ['R', 'L']) {
     const a = d[k], b = s[k];
@@ -1717,6 +1719,9 @@ export class Rig {
     if (this.ibWalkout) {
       yaw = clamp(yaw, -0.085, 0.085);
       pit = clamp(pit, -0.075, 0.075);
+    }
+    else if (pose.eyeSoft) { // only the eyes move, the head holds: ease into a small limit, the iris never sits in the corner
+      const m = pose.eyeSoft, n = m * 0.7; yaw = m * Math.tanh(yaw / m); pit = n * Math.tanh(pit / n);
     }
     else if (pose.eyesWide || this.eyeOv) { yaw = clamp(yaw, -0.34, 0.34); pit = clamp(pit, -0.22, 0.17); }
     else { yaw = clamp(yaw, -0.26, 0.26); pit = clamp(pit, -0.2, 0.16); }

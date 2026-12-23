@@ -3,7 +3,7 @@
 // lets her head follow only halfway after 0.7-1.0 s with shoulders still.
 import { Quaternion, Vector3 } from 'three';
 import { handPen } from '../stage/actions.js';
-import { ease } from '../stage/rig.js';
+import { EYES_ALONE, ease } from '../stage/rig.js';
 
 const MAX_DUR = 60;
 const TAIL_DUR = 1.6;
@@ -118,6 +118,7 @@ export default {
     P.penHeld = 1;
     perf.penInHand = true;
     P.headFollow = 0.72;
+    P.eyeSoft = EYES_ALONE;
     P.expr.happy = 0;
     P.expr.relaxed = 0;
 

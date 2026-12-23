@@ -1,7 +1,7 @@
 // actions.js: what she does. Action metadata (shown to the backend), authored clips,
 // the handwriting generator, the never-looping idle brain, and the performer that layers them.
 import * as THREE from 'three';
-import { makePose, copyPose, ease, TAU } from './rig.js';
+import { makePose, copyPose, ease, TAU, EYES_ALONE } from './rig.js';
 
 const V3 = THREE.Vector3, Q = THREE.Quaternion;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -880,7 +880,7 @@ def('glance_camera', { layer: 'head', dur: (r) => r.range(1.4, 2.0), run(c) {
 } });
 def('cursor_glance', { layer: 'head', dur: (r) => r.range(0.7, 1.0), run(c) {
   glance(c, c.opts.point || c.env.camPos(), 0.12, 0.0, 0.05);
-  c.P.blink = false; c.P.fixate = 'lock';
+  c.P.blink = false; c.P.fixate = 'lock'; c.P.eyeSoft = EYES_ALONE;
 } });
 def('glance_offscreen', { layer: 'head', dur: (r) => r.range(2.0, 2.8), run(c) {
   const side = c.ch('side', 0.5) ? 1 : -1, d = c.dur;
@@ -1733,7 +1733,7 @@ export class Performer {
   _fillBase(P) {
     const cfg = this.env.cfg, nb = cfg.notebook;
     P.hip.set(0, 0, 0); P.lean.set(0.15, 0, 0); P.head.set(0, 0, 0);
-    P.headFollow = 0.72; P.fixate = 'auto'; P.shL.set(0, 0); P.shR.set(0, 0);
+    P.headFollow = 0.72; P.eyeSoft = 0; P.fixate = 'auto'; P.shL.set(0, 0); P.shR.set(0, 0);
     for (const k in P.expr) P.expr[k] = 0;
     P.lid = 0.08; P.mouth = 0; P.breath = 1; P.noise = 1; P.blink = true; P.still = 0; P.eyesWide = false;
     Object.assign(P.hl, { body: 0.32, head: 0.2, hand: 0.13, finger: 0.07, sh: 0.2, expr: 0.25, pole: 0.3, gazeHead: 0.16 });
@@ -1841,7 +1841,7 @@ export class Performer {
     if (this.gazeOv?.cam && !(point && o.cam)) this.settleUntil = this.time + 2.6; // a stare ends: back to the page slowly
     if (!point) { this.gazeOv = null; return; }
     const hold = o.hold == null ? 1200 : o.hold;
-    this.gazeOv = { point, until: hold < 0 || hold === Infinity ? Infinity : this.time + hold / 1000, blink: o.blink !== false, follow: o.follow, t: 0, lock: o.blink === false, slow: o.slow, square: o.square };
+    this.gazeOv = { point, until: hold < 0 || hold === Infinity ? Infinity : this.time + hold / 1000, blink: o.blink !== false, follow: o.follow, t: 0, lock: o.blink === false, slow: o.slow, square: o.square, eyesAlone: o.eyesAlone };
   }
   expression(name, w, ms = 400, hold) {
     const face = FACES[name] || FACES.neutral;
@@ -2289,7 +2289,7 @@ export class Performer {
       return;
     }
     g.t += dt; const pt = typeof g.point === 'function' ? g.point() : g.point;
-    P.gaze.copy(pt); P.headFollow = g.follow ?? (g.lock ? 0.95 : 0.6);
+    P.gaze.copy(pt); P.headFollow = g.follow ?? (g.lock ? 0.95 : 0.6); P.eyeSoft = g.eyesAlone ? EYES_ALONE : 0;
     if (g.slow) P.hl.gazeHead = g.slow; // headTo(): a slow, deliberate turn
     if (g.snap > 0) { g.snap--; P.hl.gazeHead = 0.001; P.hl.head = 0.001; } // already looking when the frame appears
     if (g.square) { P.head.x *= 0.15; P.head.y *= 0.15; P.lean.x = Math.min(P.lean.x, 0.12); } // face fully up to the target
