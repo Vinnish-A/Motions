@@ -1085,19 +1085,6 @@ export function buildRoom(desk) {
   box(0.004, 0.006, 0.014, 0, 0.018, -0.014, stdMat(0x4a505c, 0.5), 0, mouseGroup);
   deskShakeGroup.add(mouseGroup);
 
-  const kbGroup = new THREE.Group();
-  kbGroup.position.set(0.478, desk.top, 0.195);
-  kbGroup.rotation.y = -1.28;
-  box(0.228, 0.012, 0.080, 0, 0.006, 0, stdMat(0x333944, 0.55), 0, kbGroup);
-  for (let row = 0; row < 4; row++) {
-    for (let col = 0; col < 12; col++) {
-      const isAccent = (row === 0 && col === 0) || (row === 2 && col === 11);
-      const kCol = isAccent ? 0x6f8fa3 : (col === 0 || col === 11 ? 0x9aa3b0 : 0xe4ddd0);
-      box(0.015, 0.0045, 0.014, -0.096 + col * 0.0174, 0.014, -0.025 + row * 0.017, stdMat(kCol, 0.6), 0, kbGroup);
-    }
-  }
-  deskShakeGroup.add(kbGroup);
-
   function addDetailedBook(bx, by, bz, bw, bh, bd, coverColor, yaw, flags = []) {
     const bg = new THREE.Group();
     bg.name = 'desk_book';

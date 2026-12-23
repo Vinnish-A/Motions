@@ -303,7 +303,7 @@ export function handAsWrist(rig, side, h) {
   return { pos: rig.wristFor(side, h), f: new V3(s, 0, 0).applyQuaternion(q), p: new V3(0, -1, 0).applyQuaternion(q) };
 }
 export function handFlat(h, pos, side, fx = -0.25) { h.pos.copy(pos); h.eff = 'palm'; h.a1 = 'f'; h.d1.set(side === 'L' ? fx : -fx, -0.05, 1); h.a2 = 'p'; h.d2.set(0, -1, 0); h.pole.set(side === 'L' ? 0.46 : -0.46, -0.70, -0.54); h.grip = 'flat'; }
-export function handType(h, pos, side) { h.pos.copy(pos); h.eff = 'palm'; h.a1 = 'f'; h.d1.set(side === 'L' ? -0.18 : 0.12, -0.3, 1); h.a2 = 'p'; h.d2.set(side === 'L' ? -0.1 : 0.1, -1, 0.15); h.pole.set(side === 'L' ? 0.46 : -0.46, -0.70, -0.54); h.grip = 'type'; }
+export function handType(h, pos, side) { h.pos.copy(pos); h.eff = 'palm'; h.a1 = 'f'; h.d1.set(side === 'L' ? -0.42 : 0.42, -0.2, 1); h.a2 = 'p'; h.d2.set(0, -1, -0.1); h.pole.set(side === 'L' ? 0.16 : -0.16, -0.60, -0.90); h.grip = 'type'; }
 export function handHang(h, side, pos) { h.pos.copy(pos); h.eff = 'wrist'; h.a1 = 'f'; h.d1.set(side === 'L' ? 0.05 : -0.05, -1, 0.15); h.a2 = 'p'; h.d2.set(side === 'L' ? -1 : 1, 0, 0); h.pole.set(side === 'L' ? 0.25 : -0.25, 0.1, -1); h.grip = 'loose'; }
 function handGesture(h, pos, side, f, p, grip, pole) { h.pos.copy(pos); h.eff = 'wrist'; h.a1 = 'f'; h.d1.copy(f).normalize(); h.a2 = 'p'; h.d2.copy(p).normalize(); h.grip = grip; h.pole.copy(pole || new V3(side === 'L' ? 0.8 : -0.8, -0.6, -0.1)); }
 // blend a hand towards a gesture pose by k (position and orientation)
@@ -959,12 +959,12 @@ def('phone_hold', { dur: (r) => r.range(5, 9), run(c) { c.perf.writeActive = fal
 // ----- chat: typing -----
 function typingPose(c, k, active) {
   const P = c.P, kb = c.env.points.keyboard;
-  const R = kb.clone().add(new V3(-0.075, 0.018, 0)), L = kb.clone().add(new V3(0.08, 0.018, 0.012));
+  const R = kb.clone().add(new V3(-0.082, 0.025, 0)), L = kb.clone().add(new V3(0.082, 0.025, 0));
   const st = c.perf.typer;
-  R.y += st.dipR; L.y += st.dipL; R.x += st.offR; L.x += st.offL;
+  R.add(st.atR); L.add(st.atL);
   const fromR = c.saved('fr', () => P.R.pos.clone()), fromL = c.saved('fl', () => P.L.pos.clone());
   handType(P.R, fromR.clone().lerp(R, k), 'R'); handType(P.L, fromL.clone().lerp(L, k), 'L');
-  P.R.fingers = st.fR; P.L.fingers = st.fL; P.R.hl = 0.06; P.L.hl = 0.06;
+  P.R.fingers = st.fR; P.L.fingers = st.fL; P.R.hl = 0.06; P.L.hl = 0.06; P.hl.finger = 0.022;
   P.lean.x -= 0.08*k; P.hip.z -= 0.035*k; P.lean.y += 0.04*k;
   const mon = c.env.points.monitor;
   const scan = mon.clone().add(new V3((st.read % 1) * 0.1 - 0.05, -0.03, 0).applyAxisAngle(new V3(0, 1, 0), -1.0));
@@ -1712,7 +1712,7 @@ export class Performer {
     this.penInHand = true; this.writeActive = false; this.writePause = false; this.forceWrite = false;
     this.penFix = new V3(); this.penFixT = 0;
     this.gazeOv = null; this.exprOv = { name: 'neutral', w: 0, hl: 0.3, until: Infinity };
-    this.typer = { on: false, next: 0, burst: 0, burstLen: 3, dipR: 0, dipL: 0, offR: 0, offL: 0, fR: [0, 0, 0, 0, 0], fL: [0, 0, 0, 0, 0], read: 0, backspace: false };
+    this.typer = { on: false, next: 0, burst: 0, burstLen: 3, atR: new V3(), atL: new V3(), toR: new V3(), toL: new V3(), fR: [0, 0, 0, 0, 0], fL: [0, 0, 0, 0, 0], hit: [], read: 0, backspace: false };
     this.typingOn = false; this.typingOff = -1;
     this.special = null; this.penMuted = false; this.hairPush = 0;
     this.mouthShape = null; this.mouthW = 0;
@@ -1740,8 +1740,8 @@ export class Performer {
     P.page = -1; P.pageDir = 1; P.mugHeld = 0; P.cupPath=null; P.penMotion=null;
     const c = Math.cos(nb.rotY), s = Math.sin(nb.rotY);
     const lp = (lx, lz, h) => new V3(nb.x + lx * c + lz * s, nb.top + h, nb.z - lx * s + lz * c);
-    // her left hand on the page: turned in towards the book, the heel down, the fingers curved and never quite still
-    const ft = this.time; handFlat(P.L, lp(0.115, -0.085, 0.024), 'L', -0.75); P.L.d1.y = -0.16; P.L.d2.set(-0.12, -1, -0.1);
+    // her left hand on the page: the elbow out, so forearm and hand come in over the book in one line; the fingers curved and never quite still
+    const ft = this.time; handFlat(P.L, lp(0.085, -0.085, 0.024), 'L', -0.5); P.L.pole.set(0.72, -0.62, -0.3); P.L.d1.y = -0.16; P.L.d2.set(-0.12, -1, -0.1);
     P.L.grip = 'rest'; P.L.hl = 0; P.L.fingers = [0, 1, 2, 3, 4].map((i) => 0.05 * Math.sin(ft * 0.43 + i * 0.7) * Math.sin(ft * 0.17 + i * 0.3));
     if (this.penInHand) { handPen(P.R, this.writer.toWorld({ ...this.writer.cur, h: Math.max(0.008, this.writer.cur.h) })); P.penHeld = 1; }
     else { handFlat(P.R, this.rig.penRest.pos.clone().add(new V3(-0.02, 0.03, -0.03)), 'R'); P.R.grip = 'relaxed'; P.penHeld = 0; }
@@ -1834,7 +1834,9 @@ export class Performer {
       else this.queue = this.queue.filter((q) => q.name !== 'type_loop');
     }
   }
-  pressEnter() { this.typer.dipR -= 0.009; this.typer.fR[4] = 0.5; this.emit('key', { enter: true }); }
+  pressEnter() { this._key('R', 4, 1.3); this.typer.toR.set(-0.014, 0, 0.004); this.emit('key', { enter: true }); }
+  // one key: the finger lifts a little, goes down, comes back; the hand gives by a millimetre or two
+  _key(side, finger, force = 1) { this.typer.hit.push({ side, finger, force, t: 0 }); }
   gaze(point, o = {}) {
     if (this.gazeOv?.cam && !(point && o.cam)) this.settleUntil = this.time + 2.6; // a stare ends: back to the page slowly
     if (!point) { this.gazeOv = null; return; }
@@ -2306,21 +2308,21 @@ export class Performer {
     this._start('body', { name: n.name, opts: n.opts || {} }, true);
   }
   _typeTick(dt) {
-    const T = this.typer, R = this.rng;
-    const decay = Math.exp(-dt * 22);
-    T.dipR *= decay; T.dipL *= decay; T.read += dt * 0.6;
-    for (let i = 0; i < 5; i++) { T.fR[i] *= decay; T.fL[i] *= decay; }
-    if (!T.on) { T.next = Math.min(T.next, R.range(0.1, 0.3)); return; }
-    T.next -= dt; if (T.next > 0) return;
-    if (T.backspace) { T.dipR -= 0.006; T.offR = 0.025; T.fR[4] = 0.4; this.emit('key', { backspace: true }); T.next = R.range(0.09, 0.14); return; }
-    const right = R.chance(T.burst % 2 === 0 ? 0.6 : 0.4);
-    const space = T.burst >= T.burstLen;
-    if (space) { T.dipR -= 0.004; T.dipL -= 0.003; T.fR[0] = 0.25; T.burst = 0; T.burstLen = R.int(2, 6); }
-    else {
-      if (right) { T.dipR -= 0.006; T.offR = R.range(-0.018, 0.018); T.fR[R.int(1, 3)] = 0.35; }
-      else { T.dipL -= 0.006; T.offL = R.range(-0.018, 0.018); T.fL[R.int(1, 3)] = 0.35; }
-      T.burst++;
+    const T = this.typer, R = this.rng, k = 1 - Math.exp(-dt * 7);
+    T.read += dt * 0.6; T.fR.fill(0); T.fL.fill(0);
+    T.atR.lerp(T.toR, k); T.atL.lerp(T.toL, k); // the hands wander over the keys, they do not jump to each one
+    for (const h of T.hit) {
+      h.t += dt;
+      const u = h.t < 0.05 ? -0.35 * Math.sin(Math.PI * h.t / 0.05) : Math.sin(Math.PI * clamp((h.t - 0.05) / 0.11, 0, 1));
+      T['f' + h.side][h.finger] += 0.26 * h.force * u; T['at' + h.side].y = -0.0016 * h.force * Math.max(0, u);
     }
+    T.hit = T.hit.filter((h) => h.t < 0.16);
+    if (!T.on) { T.next = Math.min(T.next, R.range(0.1, 0.3)); T.toR.set(0, 0, 0); T.toL.set(0, 0, 0); return; }
+    T.next -= dt; if (T.next > 0) return;
+    if (T.backspace) { this._key('R', 4); T.toR.set(-0.014, 0, 0.012); this.emit('key', { backspace: true }); T.next = R.range(0.11, 0.16); return; }
+    const right = R.chance(T.burst % 2 === 0 ? 0.6 : 0.4), space = T.burst >= T.burstLen;
+    if (space) { this._key('R', 0, 0.7); T.burst = 0; T.burstLen = R.int(2, 6); for (const v of [T.toR, T.toL]) v.set(R.range(-0.007, 0.007), 0, R.range(-0.006, 0.008)); }
+    else { this._key(right ? 'R' : 'L', R.pick([1, 1, 2, 2, 3, 4])); T.burst++; }
     this.emit('key', { space });
     T.next = space ? (R.chance(0.15) ? R.range(0.6, 1.4) : R.range(0.12, 0.45)) : R.range(0.07, 0.16);
   }
