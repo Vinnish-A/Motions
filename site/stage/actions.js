@@ -1479,7 +1479,7 @@ def('tuck_hidden', { dur: (r) => r.range(6, 7.2), run(c) {
   L.pole.set(0.42, -0.70, -0.56);
   L.hl = 0.065;
   const look = c.env4(0.1, 0.8, t3 + 0.2, d - 0.3, ease.io, ease.io);
-  P.gaze.lerp(c.env.points.monitor, look); P.headFollow=mix(P.headFollow,.16,look);P.lean.y+=.05*look;
+  P.gaze.lerp(c.env.points.monitor, look); P.headFollow=mix(P.headFollow,.16,look);P.lean.y+=.05*look;if(look>.02)P.eyeSoft=EYES_ALONE;
   P.head.z -= 0.05 * c.env4(0.3, 0.9, t3, t3 + 0.6);
   if (t > t2 && t < t3) { P.still = 1; P.blink = false; P.fixate = 'lock'; P.breath = 0.2; }
   c.perf.hairPush = t > 0.6 && t < t3 ? 1 : 0; c.perf.writeActive = false;
