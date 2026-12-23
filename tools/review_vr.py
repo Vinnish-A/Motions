@@ -19,7 +19,7 @@ class Files(SimpleHTTPRequestHandler):
 
 setup="""async () => {
  const THREE=await import('three');
- const {driveWraith}=await import('/motions/motions/corridor.js');
+ const {driveWraith}=await import('/motions/motions/wraith.js');
  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
  const {VRMLoaderPlugin}=await import('@pixiv/three-vrm');
  const {SAFE314_DANCE_CAROUSEL:items,applySafeDancePose,wrapExternalThreeVrm}=await import('/js/games/vr/tongzilou-314-and-plan-a.js');
@@ -35,17 +35,32 @@ setup="""async () => {
  const key=new THREE.DirectionalLight(0xfff2e3,2.1);key.position.set(2,4,3);scene.add(key);
  const floor=new THREE.Mesh(new THREE.PlaneGeometry(10,10),new THREE.MeshStandardMaterial({color:0x47465a}));
  floor.rotation.x=-Math.PI/2;scene.add(floor);
- const phases=['dead_stillness','butoh_limp_drag','gonjiam_whisper_spasm','blackout_blink_lunge'];
+ // 每个动作：时长、她的状态、离玩家多远、走多快、机位
+ const wraith={
+  dead_stillness:{dur:1.5,m:{},far:5,cam:[.6,1.2,2.5]},
+  stare_head_lift:{dur:1.5,m:{gaze:u=>Math.min(1,u*1.05)+.001},far:4,cam:[.25,1.4,1.7]},
+  butoh_limp_drag:{dur:1.2,m:{mode:'chase'},far:6,v:3.2,cam:[1.5,1.1,2.4]},
+  butoh_near:{dur:1.2,m:{mode:'chase'},far:4,v:3.2,cam:[.3,1.5,2.5]},
+  gonjiam_whisper_spasm:{dur:1,m:{whisper:true},far:.6,cam:[-.5,1.5,1.2]},
+  blackout_blink_lunge:{dur:.5,m:{mode:'chase'},far:1.6,cam:[0,1.62,1.6]},
+  lunge_side:{dur:.5,m:{mode:'chase'},far:1.6,cam:[2.2,1.2,1]},
+  doorway_half_face:{dur:2.2,m:{peek:{side:1,hand:{x:.36,y:1.25,z:.26}},gaze:u=>u>.8?(u-.8)*5:0},far:4,cam:[.9,1.5,2.3],wall:true},
+  stair_crawl:{dur:1,m:{mode:'chase',onStairs:true},far:4,v:2.4,slope:.615,cam:[1.3,1.5,2.2]},
+  stair_crawl_down:{dur:1,m:{mode:'chase',onStairs:true},far:4,v:2.4,slope:-.615,cam:[1.3,.6,2.2]}
+ };
+ const phases=Object.keys(wraith);
+ const slab=new THREE.Mesh(new THREE.BoxGeometry(1.4,.02,6),new THREE.MeshStandardMaterial({color:0x6a6a80}));scene.add(slab);
+ const wall=new THREE.Mesh(new THREE.BoxGeometry(1.6,2.4,.14),new THREE.MeshStandardMaterial({color:0x5c6a5c}));wall.position.set(-.46,1.2,.2);scene.add(wall);
  const records=[];
  WW.bus={emit:(e,r)=>records.push([e,r.id])};
  window.sample=id=>{
-   const item=items.find(i=>i.id===id), phase=phases.indexOf(id);
+   const item=items.find(i=>i.id===id), w=wraith[id];
    ghost.root.visible=!item; vrm.scene.visible=!!item;
-   const frames=[], last=Math.round(60*(item?.dur||[2.4,3,1,1.5][phase]));
-   const m={mode:phase===3?'chase':'search',speed:phase===1?2.2:phase===3?3.4:0,whisper:phase===2,x:0,z:0,yaw:0};
+   const frames=[], last=Math.round(60*(item||w).dur);
+   const m={mode:'away',speed:w?.v||0,x:0,y:0,z:0,yaw:0,onStairs:false,screamPoseTimer:0};
+   slab.visible=!!w?.slope; wall.visible=!!w?.wall; floor.visible=!w?.slope;
    if(!item){
-     ghost.initialized=false;ghost.poseId=null;ghost.screamBlend=0;
-     ghost.root.position.z=0;
+     ghost.initialized=false;ghost.motion=null;ghost.freezeStareTimer=0;ghost.blinkCooldown=0;
    }
    records.length=0;
    for(let f=0;f<=last;f++){
@@ -55,19 +70,20 @@ setup="""async () => {
        if(f===0)for(let i=0;i<36;i++)vrm.springBoneManager?.update(1/60);
      }
      else {
-       m.animPhase=t*7.1;
-       ghost.root.position.z=phase===3?1.12*(1-Math.exp(-Math.max(0,t-.135)*5)):phase===1?u*0.68:0;
-       driveWraith(WW.action,ghost,{monster:m,px:(phase===0?1.43:0.38)*Math.cos(t*1.9),pz:2.3},1/60,t,phase===3?1.2:5);
+       for(const [k,v] of Object.entries(w.m)) m[k]=typeof v==='function'?v(u):v;
+       m.z+=m.speed/60; m.y=(w.slope||0)*m.z;
+       ghost.root.position.set(0,m.y,m.z);
+       driveWraith(WW.action,ghost,{monster:m,px:0,py:m.y+(w.slope||0)*w.far,pz:m.z+w.far},1/60,t,w.far);
+       slab.rotation.x=-Math.atan(w.slope||0); slab.position.set(0,m.y-.01,m.z);
      }
      if(f!==Math.round(frames.length*last/9))continue;
-     const close=phase===2;
-     cam.position.set(phase===1?.98:.12,close?1.51:1.18,id==="street_thomas_groove"?2.88:close?.89:phase===0?1.53:phase===1?2.56:2.48);
-     cam.lookAt(0,close?1.43:phase===0?1.125:phase===3?1.04:.91,0);
+     if(w){cam.position.set(w.cam[0],m.y+w.cam[1],m.z+w.cam[2]);cam.lookAt(0,m.y+(w.slope?.5:w.far<2&&!w.cam[0]?1.4:w.cam[2]<2?1.2:.85),m.z);}
+     else{cam.position.set(.12,1.18,id==='street_thomas_groove'?2.88:2.48);cam.lookAt(0,.91,0);}
      renderer.render(scene,cam);
      frames.push([t,renderer.domElement.toDataURL().split(',')[1]]);
    }
    const end=WW.action.endTrack(item?'314':'wraith');
-   if(!end?.done||end.id!==id||records.length!==2)throw Error(JSON.stringify(records));
+   if(!end?.done||(item&&end.id!==id)||records.length<2)throw Error(JSON.stringify(records));
    return frames;
  };
  return [...phases,...items.map(i=>i.id)];
