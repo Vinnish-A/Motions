@@ -138,7 +138,7 @@
 | [horror_wraith_stalk](../review/horror_wraith_stalk.png) | 跨幕 直播间互动、笔和异常 | 白衣女鬼四拍非对称抽帧迫近 | 退回 · 静止 6 秒，没有逼近；手臂可能互穿；收尾没恢复成正常的脸 |
 | [ib_blackout_crawl_demand_pen](../review/ib_blackout_crawl_demand_pen.png) | 第一幕讨笔及后续越框 | 台灯断电昏暗自习室里自然撑桌起身死盯镜头，短闪逼近单手伸出窗口讨笔，超时全网页熄灭半身探出窗口俯视要笔 | 退回 · 掌心朝下 |
 | [ib_crawl_lunge_snatch_blackout](../review/ib_crawl_lunge_snatch_blackout.png) | 第一幕讨笔及后续越框 | 黑屏索笔超时俯身猛扑抓走旧笔 | 退回 · 没有攥笔，看不到笔 |
-| [ib_spot_escape_brace_frame_exit](../review/ib_spot_escape_brace_frame_exit.png) | 第一幕讨笔及后续越框 | 瞥见救命弹幕骤然硬切黑屏，恢复常态表情贴近右边框垂肘自然扶框，随后松手迈两步走出直播间右边缘 | 退回 · 没有扶边框，像平移 |
+| [ib_spot_escape_brace_frame_exit](../review/ib_spot_escape_brace_frame_exit.png) | 第一幕讨笔及后续越框 | 喊了救我、有人松手：坐着就起身走到右边框，探在窗外就黑一下切过去；手扣边框，回头看一眼，松手走出画面 | 退回 · 没有扶边框，像平移 |
 | [jolt](../review/jolt.png) | 跨幕 惊跳、疲劳与偶发动作 | 被雷声吓了一跳 | 退回 · 不像被吓到 |
 | [lamp_flicker_frozen_listening](../review/lamp_flicker_frozen_listening.png) | 跨幕 异变与同桌 | 台灯闪烁屏息侧耳倾听后眼珠滑向镜头锁死 | 退回 · 笔筒一开始就倒着；手和笔筒重叠；最后的笑太轻松 |
 | [lean_back_ceiling](../review/lean_back_ceiling.png) | 跨幕 惊跳、疲劳与偶发动作 | 往椅背上一仰，手垂到腿上，盯着天花板发呆 | 退回 · 锁肘撑着桌子 |

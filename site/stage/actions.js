@@ -782,12 +782,18 @@ function chinRest(c, k, look) {
   P.lean.x += 0.08 * k; P.lean.z -= 0.06 * k; P.head.z -= 0.12 * k; P.head.x += 0.05 * k;
   if (look) { P.gaze.copy(look); }
 }
-def('chin_rest', { dur: (r,o) => o.askPen ? 10.8 : r.range(5, 9), run(c) {
+const ASK = 11.9;  // 手伸到位 1.9 秒，再等 10 秒
+def('chin_rest', { dur: (r,o) => o.askPen ? ASK + 3.18 : r.range(5, 9), run(c) {
   if (c.opts.askPen) {
-    const {P,cfg}=c;
-    const rest=c.env4(.08,1.16,7.62,8.72);
-    const ask=c.env4(.6,1.88,8.33,9.27);
-    const slide=c.w(8.74,9.30), press=c.w(9.29,9.95), rise=c.w(10.04,10.8);
+    // 掌心朝上等十秒。control.hold：主仓在等「救我」的结果，先别站起来；control.up：她已经开始起身
+    const {P,cfg,inst}=c, ctl=c.opts.control;
+    if(ctl && !ctl.up){
+      if(c.t>=ASK && ctl.hold){inst.t=ASK;}
+      else if(c.t>=ASK)ctl.up=true;
+    }
+    const rest=c.env4(.08,1.16,ASK,ASK+1.1);
+    const ask=c.env4(.6,1.88,ASK+.71,ASK+1.65);
+    const slide=c.w(ASK+1.12,ASK+1.68), press=c.w(ASK+1.67,ASK+2.33), rise=c.w(ASK+2.42,ASK+3.18);
     chinRest(c,rest,c.look('camera'));
     P.blink=false; P.fixate='lock'; P.hl.body=.075;
     P.penHeld=0;
@@ -799,7 +805,7 @@ def('chin_rest', { dur: (r,o) => o.askPen ? 10.8 : r.range(5, 9), run(c) {
     P.R.fingers=[.28,.16,.21,.26,.39].map(x=>x*ask);
     P.hip.z-=.077*slide;P.lean.x+=.26*press-.13*rise;
     P.hip.y+=.176*rise;P.hip.z+=.054*rise;
-    c.emit(8.75,'chair',{kind:'shift'});
+    c.emit(ASK+1.13,'chair',{kind:'shift'});
     for(const [h,s] of [[P.L,1],[P.R,-1]]){
       if(!press)continue;
       h.pos.lerp(new V3(.175*s,cfg.desk.top+.017,cfg.desk.front-cfg.desk.depth+.057),press);

@@ -502,14 +502,6 @@ export const softCallOutRegular = {
 //   - 2.92–3.85s: Window Breakout Hold (`T3`, closed mouth + 3D open-socket `juon_blood_tears` real-eye stare)
 // =============================================================================
 
-// =============================================================================
-// D10: `ib_spot_escape_brace_frame_exit` (Wave 7 Over-the-Shoulder Glance + Sequential Finger Peel, `dur = 2.85s`)
-//   - 0.00–0.20s: Frozen in `T3` — ONLY her eyeballs snap purely horizontally right (`+X`, `dy = 0`)!
-//   - 0.20–0.56s: Crisp Blackout Cut A (`_ibBlackoutCut = 1`) — restores calm normal face (`表情恢复`), routes behind desk to right border!
-//   - 0.56–1.28s: Arrival settle + Over-the-Shoulder Backward Glance straight at player (`先回头看一下玩家`)!
-//   - 1.28–2.36s: Head turns back toward right exit, palm pushes off border, sequential finger release & 2.5-step walk-out (`x: 0.62 -> 1.60m`)!
-//   - 2.36–2.85s: Empty Dark Study Room (`T5`)
-// =============================================================================
 
 // =============================================================================
 // D09b: `ib_crawl_lunge_snatch_blackout`

@@ -81,7 +81,7 @@ function guardCrawlWristTarget(rig, P, cfg, side, rawTarget, {
   return pos;
 }
 
-function makeStandingIbTableaux(rig, cfg, baseCam) {
+export function makeStandingIbTableaux(rig, cfg, baseCam) {
   const deskTop = cfg.desk.top;
   const hipBaseY = rig.hipRest?.y ?? 0.9081;
   const evalTab = (spec) => {
@@ -194,7 +194,7 @@ function makeStandingIbTableaux(rig, cfg, baseCam) {
   return { T1, T2, T3 };
 }
 
-function applyStaticTableau(rig, env, P, tab, hl = 0.003) {
+export function applyStaticTableau(rig, env, P, tab, hl = 0.003) {
   rig._ibDynamicMotion = false;
   P.still = 1.0; P.noise = 0.0; P.breath = 0.0; P.blink = false; P.fixate = 'lock';
   rig._nAmp = 0.0;
@@ -302,7 +302,7 @@ function ibPagePhase(c, phase, fields = {}, extra = null) {
   if (extra) extra();
 }
 
-function applyAnomalyEyes(rig, P) {
+export function applyAnomalyEyes(rig, P) {
   P.blink = false; P.fixate = 'lock'; P.expr.happy = 0; P.expr.relaxed = 0;
   P.eyesWide = true; P.lid = 0; P.noise = 0;
   rig.setMorph('Momo_EYELID_Aloof_L', 0.30);

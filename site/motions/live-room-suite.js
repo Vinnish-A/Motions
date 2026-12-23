@@ -45,7 +45,7 @@ const CATALOGUE = [
   ['soft_call_out_regular', 'director', 3.3, 0, 'dir', '视线飘向右侧在线名单停顿片刻，再笑着转回镜头点名', { interruptible: false, hands: 'none' }],
   ['tablemate_evasion_3tier', 'director', 3.2, 0, 'dir', '三段渐进俯身逼近镜头，第三轮伸指替你按下发送键', { interruptible: false, hands: 'both' }],
   ['ib_blackout_crawl_demand_pen', 'director', 7.0, 0, 'dir', '台灯断电昏暗自习室里自然撑桌起身死盯镜头，短闪逼近单手伸出窗口讨笔，超时全网页熄灭半身探出窗口俯视要笔', { interruptible: false, hands: 'both' }],
-  ['ib_spot_escape_brace_frame_exit', 'director', 3.6, 0, 'dir', '瞥见救命弹幕骤然硬切黑屏，恢复常态表情贴近右边框垂肘自然扶框，随后松手迈两步走出直播间右边缘', { interruptible: false, hands: 'both' }],
+  ['ib_spot_escape_brace_frame_exit', 'director', 3.6, 0, 'dir', '喊了救我、有人松手：坐着就起身走到右边框，探在窗外就黑一下切过去；手扣边框，回头看一眼，松手走出画面', { interruptible: false, hands: 'both' }],
   ['ib_crawl_lunge_snatch_blackout', 'director', 2.4, 0, 'dir', '黑屏索笔超时俯身猛扑抓走旧笔', { interruptible: false, hands: 'both', aka: ['d09b_ib_crawl_lunge_snatch_blackout'] }],
   ['startle_knock_holder_scramble', 'director', 3.0, 0, 'dir', '惊颤碰晃笔筒双掌按桌拦笔缩肩', { interruptible: false, hands: 'both', aka: ['a05_startle_knock_holder_scramble'] }],
   ['rooster_jolt_locked_iris', 'director', 2.2, 0, 'dir', '鸡鸣肩手惊颤而双瞳死锁镜头', { interruptible: false, hands: 'both', aka: ['c01_rooster_jolt_locked_iris'] }],
