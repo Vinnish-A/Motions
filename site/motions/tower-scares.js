@@ -1,4 +1,4 @@
-// 筒子楼里跟丢她以后的三段惊吓。这里只管样子和时间标记，什么时候演、声音和灯归 Momo。
+// 筒子楼里她不露面时的三段惊吓。这里只管样子和时间标记，什么时候演、声音和灯归 Momo。
 import * as T from 'three';
 
 const ease=(t,a,b)=>T.MathUtils.smoothstep(t,a,b);
