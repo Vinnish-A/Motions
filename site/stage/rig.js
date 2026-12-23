@@ -218,7 +218,7 @@ class LongHair {
   }
   snap() { this.fresh = true; }
   _w() {
-    const r = this.rig; if (r.hairHang || r.hairLight || r.ibWalkout) return 0;
+    const r = this.rig; if (r.hairLight || r.ibWalkout) return 0;
     return 1 - clamp(Math.max(r.hairBack || 0, r.hairFront || 0, r.hairFall || 0), 0, 1);
   }
   // out of her body, along her front or her back (never sideways); the whole line moves over with it, so nothing kinks
@@ -715,7 +715,7 @@ export class Rig {
   _applyHairBack() {
     const k = clamp(this.hairBack || 0, 0, 1), kf = clamp(this.hairFront || 0, 0, 1);
     if (!this._hairBack?.length) return;
-    const kd = clamp(this.hairFall || 0, 0, 1), fd = this.hairFrontDir, hh = this.hairHang, hl = this.hairLight ? 'L' : '', key = `${hl}${k}|${kf}|${kd}|${fd ? fd.x + ',' + fd.z : ''}|${hh ? hh.x + ',' + hh.z : ''}`;
+    const kd = clamp(this.hairFall || 0, 0, 1), fd = this.hairFrontDir, hl = this.hairLight ? 'L' : '', key = `${hl}${k}|${kf}|${kd}|${fd ? fd.x + ',' + fd.z : ''}`;
     // exact values, no rounding: a rounded key skips the last step of an ease back to rest (0.0004 -> 0 reads as
     // the same key) and the spring settings keep that last step for good
     if (key === this._hairKey) return;
@@ -739,12 +739,6 @@ export class Rig {
     if (kd > 0) {
       const dn = this._tmp.hd2 || (this._tmp.hd2 = new V3(0, -1, 0));
       for (const h of this._hairAll) { h.s.gravityDir.lerp(dn, kd).normalize(); h.s.gravityPower = Math.max(h.s.gravityPower, (this.hairLight ? Math.max(h.gp0, 0.12) : h.gp) + 1.4 * kd); h.s.stiffness = h.s.stiffness * (1 - 0.85 * kd); h.s.dragForce = h.s.dragForce + (Math.max(0.6, h.s.dragForce) - h.s.dragForce) * kd; }
-    }
-    // hairHang {x, z}: she hangs upside down. Her hair has to fall the other way from its rest shape: almost no
-    // stiffness, heavy, very damped (wet: it slides and hangs, no rebound); x/z: a slow drift of the pull (a sway)
-    if (hh) {
-      const dn = this._tmp.hd3 || (this._tmp.hd3 = new V3());
-      for (const h of this._hairAll) { h.s.gravityDir.copy(dn.set(hh.x, -1, hh.z).normalize()); h.s.gravityPower = h.gp + 2.2; h.s.stiffness = h.st * 0.03; h.s.dragForce = Math.max(0.8, h.df); }
     }
     for (const h of this._hairAll) (h.dirSet || (h.dirSet = new V3())).copy(h.s.gravityDir);
   }
