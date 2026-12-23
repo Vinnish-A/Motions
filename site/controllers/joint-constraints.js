@@ -742,7 +742,8 @@ export class JointConstraintController {
           : (onFloorSupport ? 78.0 : (allowFloor ? 48.8 : (cfg.wristMaxSwingDeg ?? 37.5))));
       const wrUpperCap = onFloorSupport ? 79.5 : (rig._ibCrawlClipMode ? 45.8 : (allowFloor ? 49.5 : 38.0));
       const maxWrSwingRad = clamp(baseWrSwing * Math.min(1.01, scale), 15, wrUpperCap) * DEG2RAD;
-      const maxWrTwistRad = (typeof rig._allowCupSupination === 'number' ? rig._allowCupSupination : (rig._allowCupSupination ? 76.0 : clamp((cfg.wristMaxTwistDeg ?? 44.7) * Math.min(1.01, scale), 15, 44.8))) * DEG2RAD;
+      const wrTwistRad = (typeof rig._allowCupSupination === 'number' ? rig._allowCupSupination : (rig._allowCupSupination ? 76.0 : clamp((cfg.wristMaxTwistDeg ?? 44.7) * Math.min(1.01, scale), 15, 44.8))) * DEG2RAD;
+      const maxWrTwistRad = side === 'L' && rig._pm > 0 ? Math.max(wrTwistRad, rig.twistMax('L')) : wrTwistRad; // 手心朝上托着手机
       const wrRes = clampQuaternionSwingTwist(
         hand.quaternion,
         restAxis,

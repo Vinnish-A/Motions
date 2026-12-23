@@ -130,7 +130,10 @@ export const GRIPS = {
   wave:      { th: [0.16, 0.12, 0.06], op: 0.16, f: [[0.07, 0.09, 0.04], [0.22, 0.23, 0.10], [0.37, 0.37, 0.17], [0.53, 0.51, 0.24]] },
   thumb:   { th: [-0.10, -0.05, 0.0], op: 0.05, f: [[1.45, 1.55, 0.95], [1.50, 1.60, 0.95], [1.50, 1.60, 0.95], [1.45, 1.55, 0.90]] },
   pinch:   { th: [0.35, 0.40, 0.35], op: 0.80, f: [[0.70, 0.80, 0.45], [0.75, 0.80, 0.40], [0.90, 0.85, 0.45], [1.00, 0.90, 0.45]] },
-  phone:   { th: [0.12, 0.10, 0.06], op: 0.62, f: [[0.42, 1.20, 0.62], [0.48, 1.26, 0.64], [0.56, 1.26, 0.62], [0.66, 1.20, 0.58]] }, // phone in the palm, fingers round the far edge, thumb over the screen
+  // 四指在背后托着，拇指从左边绕上来落在屏幕上。角度按她的骨长解出来的，和 phoneGrip 是一套，改一个就要一起重解
+  phone:   { th: [0.12, 0.10, 0.06], op: 0.62, f: [[0.41, 0.46, 0.09], [0.6, 0.59, 0.38], [0.68, 0.72, 0.42], [0.89, 0.27, 0.2]],
+    thumb: [[0.3213, -0.2485, 0.2877, 0.8673], [0.2073, 0.2175, -0.4292, 0.8518], [0.0, 0.2474, 0.0, 0.9689]],
+    thumbUp: [[0.3479, -0.2406, 0.2565, 0.8691], [0.0867, 0.2421, -0.1794, 0.9496], [0.0, 0.0641, 0.0, 0.9979]] }, // thumbUp：往上划到头
   splay:   { th: [-0.05, -0.05, 0.0], op: 0.0, f: [[-0.08, 0.0, 0.0], [-0.06, 0.0, 0.0], [-0.04, 0.0, 0.0], [0.0, 0.02, 0.0]] }, // let go, fingers flung open
   claw_reach: { th: [0.34, 0.56, 0.64], op: 0.36, spread: 0.22, f: [[-0.09, 0.74, 0.88], [-0.12, 0.68, 0.85], [-0.06, 0.80, 0.92], [0.04, 0.90, 0.96]] },
   frame_clutch: { th: [0.48, 0.52, 0.38], op: 0.54, spread: 0.14, f: [[0.18, 1.28, 0.98], [0.14, 1.34, 1.02], [0.22, 1.32, 0.98], [0.30, 1.24, 0.92]] },
@@ -360,7 +363,7 @@ export class Rig {
 
   _handState(side) {
     const h = makeHand(side);
-    return { wrist: new S3(h.pos), q: new Q(), pole: new S3(h.pole), curls: new Float32Array(16), cs: Array.from({ length: 16 }, () => new S1()) };
+    return { wrist: new S3(h.pos), q: new Q(), pole: new S3(h.pole), curls: new Float32Array(16), cs: Array.from({ length: 17 }, () => new S1()) };
   }
 
   // centroid of each iris in its eye bone frame, so eyeScreenPos() lands on the visible iris
@@ -1384,8 +1387,8 @@ export class Rig {
     this.phoneRest = { pos: new V3(pr[0], c.desk.top + PD / 2 + 0.0004, pr[1]), q: phoneQuat(yaw, true) };
     this.phoneDesk = { pos: this.phoneRest.pos.clone(), q: this.phoneRest.q.clone() };
     // in the left hand (hand frame: fingers +X, palm -Y, thumb +Z).
-    // grip: lying in the palm, screen facing where the palm faces, top edge towards the thumb side
-    this.phoneGrip = { pos: new V3(0.05, -0.027, 0.03), q: new Q().setFromAxisAngle(new V3(1, 0, 0), Math.PI / 2) };
+    // grip: 斜躺在四根手指上，屏幕朝她；斜着握，手腕才不用往后折
+    this.phoneGrip = { pos: new V3(0.0739, -0.0223, 0.0439), q: new Q(0.6292, 0.0823, -0.2368, 0.7357) };
     // pinch: picked up off the desk from above (palm down, fingers along it towards its bottom edge), screen up
     this.phonePinch = { pos: new V3(0.075, -0.026, 0.0), q: new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(0, 0, -1), new V3(-1, 0, 0), new V3(0, 1, 0))) };
     // lying face down (after a drop): same hold from above, the screen against the palm
@@ -1748,7 +1751,7 @@ export class Rig {
       if (over.dot(qT) < 0) over.set(-over.x, -over.y, -over.z, -over.w);
       qT.slerp(over, 1 - ease.sine(this._penW));
     }
-    qT = this._limitWrist(lower, qT, wmax, side === 'L' ? 1 : -1, h.eff === 'palm' || h.eff === 'pen' || h.eff === 'tip');
+    qT = this._limitWrist(lower, qT, wmax, side === 'L' ? 1 : -1, h.eff === 'palm' || h.eff === 'pen' || h.eff === 'tip' || h.grip === 'phone');
     const eff = this._effLocal(side, h.eff, new V3()).applyQuaternion(qT);
     let target = h.pos;
     const d = this.cfg.desk, nb = this.cfg.notebook;
@@ -1896,6 +1899,12 @@ export class Rig {
     }
   }
 
+  // 小臂能拧多少（弧度）。平时 45°；手心朝上托手机要拧到 95°，随手机入掌一点点放开
+  twistMax(side) {
+    const a = this._allowCupSupination, base = typeof a === 'number' ? a * Math.PI / 180 : a ? 1.326 : 0.78;
+    return side === 'L' ? base + (Math.max(base, 1.66) - base) * ease.io(this._pm || 0) : base;
+  }
+
   // A wrist hardly turns sideways: past WRIST_SIDE the forearm and the hand meet in a visible corner. A hand on the desk keeps
   // within it and the elbow brings the rest. Up and down it is freer (max).
   _limitWrist(lower, qT, max, sgn = 1, side = false) {
@@ -1907,7 +1916,7 @@ export class Rig {
     if (tw.w < 0) tw.set(-tw.x, -tw.y, -tw.z, -tw.w);
     const sw = rel.clone().multiply(tw.clone().invert()).normalize();
     if (sw.w < 0) sw.set(-sw.x, -sw.y, -sw.z, -sw.w);
-    const maxTw = typeof this._allowCupSupination === 'number' ? (this._allowCupSupination * Math.PI / 180) : (this._allowCupSupination ? 1.326 : 0.78);
+    const maxTw = this.twistMax(sgn > 0 ? 'L' : 'R');
     const twistRad = 2 * Math.atan2(clamp(tw.x * sgn, -1, 1), tw.w);
     const twLim = Math.abs(twistRad) > maxTw
       ? new Q().setFromAxisAngle(new V3(sgn, 0, 0), clamp(twistRad, -maxTw, maxTw))
@@ -2153,7 +2162,7 @@ export class Rig {
       if (twQ.w < 0) twQ.set(-twQ.x, -twQ.y, -twQ.z, -twQ.w);
       const swQ = qHandLocal.clone().multiply(twQ.clone().invert()).normalize();
       if (swQ.w < 0) swQ.set(-swQ.x, -swQ.y, -swQ.z, -swQ.w);
-      const maxTw2 = typeof this._allowCupSupination === 'number' ? (this._allowCupSupination * Math.PI / 180) : (this._allowCupSupination ? 1.326 : 0.78);
+      const maxTw2 = this.twistMax(side);
       let twistRad = 2 * Math.atan2(clamp(twQ.x * sgn, -1, 1), twQ.w);
       // 想拧过头时，±180° 两边是同一个姿势：停在原来那一头，不要一帧翻到另一头
       const twWas = this._inSnapAll ? 0 : this._armRateState?.[side]?.tw || 0;
@@ -2251,6 +2260,7 @@ export class Rig {
     const op = st.cs[15].to(A.op * (1 - m) + B.op * m, hl, dt);
     const thOff = (h.fingers ? h.fingers[0] || 0 : 0);
     const wrapW = (A.wrap || 0) * (1 - m) + (B.wrap || 0) * m;
+    const onGlass = st.cs[16].to((h.grip === 'phone' ? 1 - m : 0) + (h.grip2 === 'phone' ? m : 0), hl, dt);
     const okW = (A.ok || 0) * (1 - m) + (B.ok || 0) * m;
     const axis = side === 'L' ? new V3(0.64, 0, -0.76) : new V3(0.64, 0, 0.76);
     for (let si = 0; si < 3; si++) {
@@ -2268,6 +2278,10 @@ export class Rig {
             ? new Q().setFromEuler(T.e.set(0.15, (1.20 + thOff * 0.65) * s, -0.10 * s, 'YXZ'))
             : new Q().setFromEuler(T.e.set(0.0, (0.32 + thOff * 0.45) * s, -0.15 * s, 'YXZ'));
         q.slerp(qWrap, clamp(wrapW, 0, 1));
+      }
+      if (onGlass > 0.001) { // 拇指贴着玻璃：fingers[0] 是往上划了多少（0 到 1）
+        const qg = T.q2.fromArray(GRIPS.phone.thumb[si]).slerp(T.q.fromArray(GRIPS.phone.thumbUp[si]), clamp(thOff, 0, 1));
+        q.slerp(qg, onGlass);
       }
       this.nb(pre + THUMB[si]).quaternion.copy(q);
     }

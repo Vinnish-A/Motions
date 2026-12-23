@@ -99,7 +99,7 @@ export default {
       P.L.hl = 0.07;
     } else {
       setLHand(P.L, hold.pos, hold.q, 'phone', 'phone');
-      if (flick > 0) P.L.fingers = [0.85 * flick, 0, 0, 0, 0];
+      if (flick > 0) P.L.fingers = [flick, 0, 0, 0, 0];
       P.L.hl = 0.08;
     }
 

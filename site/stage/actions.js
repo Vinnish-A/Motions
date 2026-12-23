@@ -2111,8 +2111,8 @@ export class Performer {
   phonePut(o = {}) {
     const h = this.ph; if (!h || (h.mode !== 'hold' && h.mode !== 'pick')) return Promise.resolve({ name: 'phone_put', done: false });
     this._phoneEnd('res', { name: 'phone_pick', done: false }); this._phoneEnd('readRes', { name: 'phone_' + h.read, done: false, flicks: h.nFlicks });
-    const d = clamp((o.ms ?? 1500) / 1000, 1.2, 2.4), hand = this.rig.nb('leftHand');
-    Object.assign(h, { mode: 'put', t: 0, dur: d, tDown: d * 0.5, tTouch: d * 0.64, tRel: d * 0.74, fromPos: this.rig.effectorWorld('L', 'phone'), fromQ: hand.getWorldQuaternion(new Q()), mix0: this.P.phoneMix, flickT: -1 });
+    const d = clamp((o.ms ?? 2000) / 1000, 1.8, 2.6), hand = this.rig.nb('leftHand'); // 手心从朝上翻到朝下，太快就成了甩
+    Object.assign(h, { mode: 'put', t: 0, dur: d, tDown: d * 0.58, tTouch: d * 0.69, tRel: d * 0.77, fromPos: this.rig.effectorWorld('L', 'phone'), fromQ: hand.getWorldQuaternion(new Q()), mix0: this.P.phoneMix, flickT: -1 });
     // the way down goes through "screen up, flat" (tip the screen from her eyes to the ceiling, then turn it on the
     // desk): a straight slerp to the desk pose swung the screen round to the lens on the way
     { const n = new V3(); this.rig.phoneScreenWorld(new V3(), n); h.flatQ = new Q().setFromUnitVectors(n.normalize(), new V3(0, 1, 0)).multiply(h.fromQ); }
@@ -2205,7 +2205,7 @@ export class Performer {
       const H = hold();
       this._setL(H.pos, H.q, 'phone', 'phone');
       P.phoneHeld = 1; P.phoneMix = 1;
-      if (f > 0) P.L.fingers = [0.85 * f, 0, 0, 0, 0];
+      if (f > 0) P.L.fingers = [f, 0, 0, 0, 0];
       if (h.read === 'watch') { P.still = Math.max(P.still, 0.45); P.breath = Math.min(P.breath, 0.7); }
       lookPhone();
       // a stifled laugh at something on the screen (phonebreak.js): shoulders shake in little bursts, head dips, the
@@ -2229,6 +2229,7 @@ export class Performer {
         const k = ease.io(t / h.tDown); const p = h.fromPos.clone().lerp(above, k); p.y += Math.sin(Math.PI * k) * 0.015;
         const q = h.flatQ ? (k < 0.55 ? h.fromQ.clone().slerp(h.flatQ, ease.io(k / 0.55)) : h.flatQ.clone().slerp(g.q, ease.io((k - 0.55) / 0.45))) : h.fromQ.clone().slerp(g.q, k);
         this._setL(p, q, 'phone', k > 0.5 ? 'pinch' : 'phone');
+        P.L.hl = 0.16; // 翻手腕慢半拍，不然小臂拧到头会一下甩过去
       }
       else if (t < h.tTouch) { const k = ease.io((t - h.tDown) / (h.tTouch - h.tDown)); this._setL(above.lerp(g.pos, k), g.q, 'phone', 'pinch'); P.L.hl = 0.05; }
       else if (t < h.tRel) { this._setL(g.pos, g.q, 'phone', 'pinch'); P.L.hl = 0.05; }
