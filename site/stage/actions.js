@@ -1740,7 +1740,9 @@ export class Performer {
     P.page = -1; P.pageDir = 1; P.mugHeld = 0; P.cupPath=null; P.penMotion=null;
     const c = Math.cos(nb.rotY), s = Math.sin(nb.rotY);
     const lp = (lx, lz, h) => new V3(nb.x + lx * c + lz * s, nb.top + h, nb.z - lx * s + lz * c);
-    handFlat(P.L, lp(0.105, -0.085, 0.02), 'L'); P.L.grip = 'rest'; P.L.hl = 0; P.L.fingers = null;
+    // her left hand on the page: turned in towards the book, the heel down, the fingers curved and never quite still
+    const ft = this.time; handFlat(P.L, lp(0.115, -0.085, 0.024), 'L', -0.75); P.L.d1.y = -0.16; P.L.d2.set(-0.12, -1, -0.1);
+    P.L.grip = 'rest'; P.L.hl = 0; P.L.fingers = [0, 1, 2, 3, 4].map((i) => 0.05 * Math.sin(ft * 0.43 + i * 0.7) * Math.sin(ft * 0.17 + i * 0.3));
     if (this.penInHand) { handPen(P.R, this.writer.toWorld({ ...this.writer.cur, h: Math.max(0.008, this.writer.cur.h) })); P.penHeld = 1; }
     else { handFlat(P.R, this.rig.penRest.pos.clone().add(new V3(-0.02, 0.03, -0.03)), 'R'); P.R.grip = 'relaxed'; P.penHeld = 0; }
     P.R.hl = 0; P.R.fingers = null;

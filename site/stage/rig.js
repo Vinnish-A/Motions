@@ -116,7 +116,7 @@ export const GRIPS = {
   hook:      { th: [0.55, 0.45, 0.30], op: 0.35, f: [[0.25, 1.45, 1.05], [0.22, 1.50, 1.05], [0.28, 1.45, 1.00], [0.34, 1.35, 0.95]] }, // fingers hooked over an edge (breakout)
   flat:      { th: [0.12, 0.08, 0.05], op: 0.10, f: [[0.06, 0.08, 0.04], [0.15, 0.16, 0.08], [0.25, 0.25, 0.12], [0.35, 0.34, 0.16]] },
   blade:     { th: [0.52, 0.10, 0.04], op: 0.48, tight: 1, f: [[0.02, 0.02, 0.01], [0.02, 0.02, 0.01], [0.03, 0.03, 0.01], [0.04, 0.04, 0.02]] },
-  rest:      { th: [0.28, 0.24, 0.16], op: 0.42, f: [[0.14, 0.18, 0.10], [0.17, 0.21, 0.12], [0.20, 0.25, 0.14], [0.23, 0.29, 0.16]] },
+  rest:      { th: [0.46, 0.36, 0.24], op: 0.02, spread: 0.045, f: [[0.16, 0.34, 0.22], [0.22, 0.42, 0.26], [0.30, 0.50, 0.30], [0.38, 0.58, 0.34]] },
   bezel_hold: { th: [0.80, 0.50, 0.28], op: 0.88, f: [[0.24, 1.42, 1.02], [0.21, 1.48, 1.04], [0.27, 1.44, 0.98], [0.33, 1.34, 0.94]] }, // natural tucked-thumb right-border grip (no 90-deg hitchhiker thumb)
   tap:     { th: [0.34, 0.28, 0.20], op: 0.42, f: [[0.22, 0.30, 0.16], [0.26, 0.34, 0.18], [0.52, 0.62, 0.36], [0.62, 0.70, 0.40]] },
   type:    { th: [0.30, 0.20, 0.15], op: 0.20, f: [[0.45, 0.55, 0.30], [0.50, 0.60, 0.32], [0.52, 0.60, 0.32], [0.55, 0.60, 0.32]] },
@@ -184,6 +184,109 @@ export async function loadRig(url, scene, cfg, rng) {
   thickLash(vrm.scene);
   scene.add(vrm.scene);
   return new Rig(vrm, scene, cfg, rng);
+}
+
+// ---------- her long hair ----------
+// The stock springs only push joint after joint out of whatever it touches: a lock that met her shoulder bent in an S, and
+// where it ended up depended on what she had done before. Here every long lock has its place, the shape it was modelled
+// with: two lie on the front of her shirt, the rest go down her back. Each frame the whole curve is laid out from her pose
+// alone (the same pose always gives the same hair), eased round her body as one line, and the lock follows it with a
+// little weight, the tip last. The staged ways of hanging (over the face, limp, upside down, light bangs) stay with the
+// springs; _w() fades between the two.
+class LongHair {
+  constructor(rig, chains) {
+    this.rig = rig; this.L = []; this.fresh = true;
+    this.head = rig.vrm.humanoid.getRawBoneNode('head');
+    const hq = this.head.getWorldQuaternion(new Q()), root = rig.root.getWorldQuaternion(new Q()).invert();
+    for (const js of chains.values()) {
+      if (js.length < 4 || js.some((j) => !j.child)) continue;
+      js.sort((a, b) => (a.bone.name < b.bone.name ? -1 : 1));
+      // the modelled curve, as directions in the head's own frame
+      const dir = [], q = new Q(), len = [];
+      for (const j of js) { q.multiply(j._initialLocalRotation); dir.push(j._boneAxis.clone().applyQuaternion(q)); len.push(j._initialLocalChildPosition.length()); }
+      const n = js.length + 1, vs = () => Array.from({ length: n }, () => new V3()), up = dir.map((d) => d.clone().applyQuaternion(hq).applyQuaternion(root));
+      this.L.push({ js, n, dir, up, len, bend: up.map((d, i) => (i ? up[i - 1].angleTo(d) : 0)), front: js.length === 4 ? 1 : -1, t: vs(), x: vs(), v: vs(), p: vs(), d: vs(),
+        cols: [...new Set(js.flatMap((j) => j.colliderGroups).flatMap((g) => g.colliders))].filter((c) => !/Leg|_Head|_Neck/.test(c.parent.name)).map((c) => ({ c, arm: /LowerArm|Hand/.test(c.parent.name), r: /UpperArm|Shoulder/.test(c.parent.name) ? 0.016 : 0 })) });
+    }
+  }
+  snap() { this.fresh = true; }
+  _w() {
+    const r = this.rig; if (r.hairHang || r.hairLight || r.ibWalkout) return 0;
+    return 1 - clamp(Math.max(r.hairBack || 0, r.hairFront || 0, r.hairFall || 0), 0, 1);
+  }
+  // out of her body, along her front or her back (never sideways); the whole line moves over with it, so nothing kinks
+  _clear(l, P, rad, rounds) {
+    const T = LongHair.T, desk = this.rig.cfg.desk, near = desk.front - desk.depth;
+    for (let k = 0; k < rounds; k++) {
+      for (let i = 1; i < l.n; i++) {
+        const d = l.d[i].set(0, 0, 0), q = T.q;
+        for (const { c, arm, r } of l.cols) {
+          q.copy(P[i]).add(d);
+          const dist = c.shape.calculateCollision(c.colliderMatrix, q, rad + r, T.n); if (!(dist < 0)) continue;
+          if (arm) d.addScaledVector(T.n, -dist);
+          else d.addScaledVector(T.e.copy(T.f).multiplyScalar(l.front), Math.min(0.05, -dist / Math.max(0.4, T.n.dot(T.e))));
+        }
+        const y = P[i].y + d.y; if (P[i].z + d.z > near && y < desk.top + 0.012 && y > desk.top - 0.12) d.y += desk.top + 0.012 - y;
+      }
+      for (let m = 0; m < 2; m++) {
+        for (let i = 1; i < l.n; i++) l.p[i].copy(l.d[i]).multiplyScalar(0.5).addScaledVector(l.d[i - 1], 0.25).addScaledVector(l.d[Math.min(l.n - 1, i + 1)], 0.25);
+        for (let i = 1; i < l.n; i++) l.d[i].copy(l.p[i]);
+      }
+      for (let i = 1; i < l.n; i++) P[i].add(l.d[i]);
+      this._len(l, P);
+    }
+  }
+  // every piece keeps its length, and no joint bends much more than it was modelled to
+  _len(l, P) {
+    const { q: d, a: u, e } = LongHair.T;
+    for (let i = 1; i < l.n; i++) {
+      d.subVectors(P[i], P[i - 1]).normalize();
+      if (i > 1) {
+        const an = u.angleTo(d), lim = l.bend[i - 1] + 0.32;
+        if (an > lim) { e.copy(d).addScaledVector(u, -d.dot(u)).normalize(); d.copy(u).multiplyScalar(Math.cos(lim)).addScaledVector(e, Math.sin(lim)); }
+      }
+      u.copy(d); P[i].copy(P[i - 1]).addScaledVector(d, l.len[i - 1]);
+    }
+  }
+  update(dt) {
+    const T = LongHair.T || (LongHair.T = { f: new V3(), e: new V3(), n: new V3(), q: new V3(), a: new V3(), hq: new Q(), yq: new Q(), wq: new Q(), tq: new Q(), sq: new Q(), m: new THREE.Matrix4() });
+    const r = this.rig, w = this._w(), t = r._hairT || 0, air = r.hairAirK ?? 1;
+    if (w <= 0) { this.fresh = true; return; }
+    r.nb('upperChest').getWorldQuaternion(T.wq); T.f.set(0, 0, 1).applyQuaternion(T.wq).setY(0).normalize();
+    T.yq.setFromUnitVectors(T.a.set(0, 0, 1), T.f); this.head.getWorldQuaternion(T.hq);
+    for (const l of this.L) {
+      const P = l.t; l.js[0].bone.getWorldPosition(P[0]);
+      // near the scalp it goes with the head; further down it hangs in the shape it was modelled with, whichever way she looks
+      for (let i = 1; i < l.n; i++) {
+        const k = 0.55 * Math.max(0, 1 - (i - 1) / 2.5);
+        T.q.copy(l.up[i - 1]).applyQuaternion(T.yq).multiplyScalar(1 - k).addScaledVector(T.a.copy(l.dir[i - 1]).applyQuaternion(T.hq), k).normalize();
+        const s = 0.012 * air * i / l.n * (Math.sin(t * 0.61 - i * 0.35 + l.up[0].x * 9) + 0.5 * Math.sin(t * 1.37 - i * 0.5 + 1.1));
+        T.q.x += s; T.q.normalize(); P[i].copy(P[i - 1]).addScaledVector(T.q, l.len[i - 1]);
+      }
+      this._clear(l, P, l.front > 0 ? 0.013 : 0.018, 3);
+      const X = l.x, jump = X[0].distanceTo(P[0]) > 0.15;
+      if (this.fresh || jump) for (let i = 0; i < l.n; i++) { X[i].copy(P[i]); l.v[i].set(0, 0, 0); }
+      else {
+        X[0].copy(P[0]); const n = Math.min(6, Math.max(1, Math.ceil(dt * 90))), h = dt / n;
+        for (let i = 1; i < l.n; i++) {
+          const o = 15 - 8 * i / (l.n - 1), v = l.v[i];
+          for (let m = 0; m < n; m++) { v.addScaledVector(T.a.subVectors(P[i], X[i]), o * o * h).multiplyScalar(Math.exp(-1.5 * o * h)); X[i].addScaledVector(v, h); }
+        }
+        this._len(l, X); this._clear(l, X, l.front > 0 ? 0.009 : 0.013, 1);
+      }
+      let parent = l.js[0].bone.parent;
+      for (let i = 0; i < l.js.length; i++) {
+        const j = l.js[i], b = j.bone; T.tq.setFromRotationMatrix(T.m.extractRotation(parent.matrixWorld)).multiply(j._initialLocalRotation).invert();
+        T.sq.setFromUnitVectors(j._boneAxis, T.a.subVectors(X[i + 1], X[i]).normalize().applyQuaternion(T.tq)).premultiply(j._initialLocalRotation);
+        if (w < 1) b.quaternion.slerp(T.sq, w); else b.quaternion.copy(T.sq);
+        b.updateMatrix(); b.matrixWorld.multiplyMatrices(parent.matrixWorld, b.matrix); parent = b;
+        // the springs start from here when a staged way of hanging takes over
+        const c = T.q.copy(j._initialLocalChildPosition).applyMatrix4(b.matrixWorld); j._prevTail.copy(j._currentTail); j._currentTail.copy(c);
+      }
+      for (const ch of parent.children) ch.updateWorldMatrix(false, true);
+    }
+    this.fresh = false;
+  }
 }
 
 export class Rig {
@@ -333,10 +436,11 @@ export class Rig {
     } else {
       this._prevWalkHip = null;
     }
-    if (!sb || dt <= 1 / 50) { v.update(dt); return; }
+    if (!sb || dt <= 1 / 50) { v.update(dt); this._locks?.update(dt); return; }
     v.humanoid.update(); v.lookAt?.update(dt); v.expressionManager?.update(); v.nodeConstraintManager?.update();
     const n = Math.min(6, Math.ceil(dt * 60)); for (let i = 0; i < n; i++) sb.update(dt / n);
     v.materials?.forEach((m) => m.update?.(dt));
+    this._locks?.update(dt);
   }
   _applyMorphs() {
     for (const name in this.morphX) {
@@ -599,6 +703,7 @@ export class Rig {
       v.s.stiffness = v.st; v.s.dragForce = v.df; v.s.gravityPower = v.gp; v.s.gravityDir.copy(v.g);
     }
     this._hairAll = [...all.values()]; this.hairFront = 0; this.hairFrontDir = null;
+    this._locks = new LongHair(this, chains);
   }
   _applyHairBack() {
     const k = clamp(this.hairBack || 0, 0, 1), kf = clamp(this.hairFront || 0, 0, 1);
@@ -2414,7 +2519,7 @@ export class Rig {
     this._inSnapAll = prevInSnap;
     this._snapEpoch = (this._snapEpoch || 0) + 1;
   }
-  resetPhysics() { this.vrm.springBoneManager?.reset(); }
+  resetPhysics() { this.vrm.springBoneManager?.reset(); this._locks?.snap(); }
 }
 
 // the spot of the pen her fingers hold, in the pen's own frame (2.6 cm above the tip)
