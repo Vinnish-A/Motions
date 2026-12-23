@@ -3,6 +3,8 @@
 Programmatic 3D Roblox-Style Narrative Video Generator for `town_rule.mp4` (v4 Voiced & Audio-Synced)
 Synchronizes 4-shot 3D R6 character animation, camera cuts, Roblox chat bubbles, and VHS horror effects
 millisecond-for-millisecond with the mixed voiceover + sound-design master track (`town_rule_master.wav`).
+成片另外垫了 TEMPOREX《Numbers》的前奏：开头 10.2175 秒（四小节）循环，比人声低约 8 分贝，19.56 秒雪花切断时一起停。
+重新渲染画面后要再混一次。
 """
 import json
 import math
