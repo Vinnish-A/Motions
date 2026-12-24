@@ -1693,6 +1693,8 @@ export class Rig {
       return;
     }
     const eyeW = T.v.copy(lPos).add(rPos).multiplyScalar(0.5);
+    const to = this.eyeOv || this.fix.p;
+    this.gazeDrop = Math.atan2(eyeW.y - to.y, Math.hypot(to.x - eyeW.x, to.z - eyeW.z)); // how far below her own eyes the thing is
     const dir = T.v3.copy(this.eyeOv || this.fix.p).add(this.fix.micro).sub(eyeW).applyQuaternion(headQ);
     let yaw = Math.atan2(dir.x, dir.z), pit = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
     if (this.ibWalkout) {
@@ -2292,7 +2294,8 @@ export class Rig {
       this._updateBlink(dt, pose);
       for (const k in s.expr) em.setValue(k, s.expr[k].x);
       // the upper lid follows the eyes down (looking at the page the lids drop; otherwise she stares, all white)
-      const down = clamp(-s.ep.x / 0.2, 0, 1);
+      // only for a thing that lies low: chin up at the lens the eyes also turn down in the head, and they stay open
+      const down = clamp(-s.ep.x / 0.2, 0, 1) * (this.ibWalkout ? 1 : clamp((this.gazeDrop - 0.16) / 0.2, 0, 1));
       // (用户 2026-12-22 定合到八成：合得少，低头时上面露一条眼白、瞳孔压成黑扁条。只靠睫毛线撑住眼形，所以睫毛线描粗了，见 thickLash)
       const lid = clamp(Math.max(s.lid.x, down * 0.8), 0, 0.8);
       const joyGuard = clamp(Math.max(this.morphX.Fcl_EYE_Joy || 0, this.morphX.Fcl_EYE_Joy_L || 0, this.morphX.Fcl_EYE_Joy_R || 0, s.expr.happy.x * 1.05) + (this.morphX.Fcl_EYE_Fun || 0) * 0.45, 0, 0.90);
