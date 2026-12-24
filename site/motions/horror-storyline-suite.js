@@ -4,15 +4,11 @@
 // Includes:
 //   - C01 `rooster_jolt_locked_iris`: shoulders/hand jolt while pupils stay 100% locked on camera center
 //   - C02 `neck_snap_hand_keeps_writing`: right hand continues uninterrupted writing while neck snaps 32° to camera for 1.2s
-//   - C03 `tap_fingers_desk_2tier`: CRITICAL Act 3 Beat 3 — left index & middle fingers tap wood desk y=deskTop
-//         within [-2mm, +3mm] accelerating 1.1 Hz -> 2.8 Hz, emitting `{ phase: 'finger_desk_tap', tier: 1|2 }`
-//         on every exact contact frame; `alwaysInterruptible: true` (<= 0.12s clean hand-action preemption!)
 //   - C04 `twisted_perfunctory_modifier` (& `twisted_perfunctory_demo` clip): attenuates arm excursion toward
 //         torso/neutral by 48%, damps wrist bounce, locks mouth to `Momo_MTH_DetachedSmile` (0.28), and forces
 //         `eyeState = 'anomaly'` zero-blink deadpan camera lock on ANY `variant === 'anomaly'` M01–M108 action!
 //   - C05 `stance_contract_stillness`, C06 `stance_alien_curiosity_tilt` (22°), C07 `stance_shell_rejection_glitch` (3-frame),
 //     C08 `tablemate_closeup_push_cup2` (+[0.12, 0.04]), C09 `day1031_hard_freeze_12s_stare`, plus C10–C14!
-import { tapDesk, seatLegs, restoreLegs } from './tap-rescue.js';
 import * as THREE from 'three';
 import { bodyDirToWorld, bodyLocalToWorld, getBodyLandmarks } from '../skills/gesture-rhythm-lib.js';
 import { handFlat, handPen } from '../stage/actions.js';

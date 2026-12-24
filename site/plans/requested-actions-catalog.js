@@ -762,7 +762,6 @@ export const CUTE_DAILY_ACTION_SPECS = [
 export const HORROR_STORYLINE_ACTION_SPECS = [
   { code: 'C01', id: 'c01_rooster_jolt_locked_iris', clipName: 'rooster_jolt_locked_iris', skillId: 'play_clip', zh: 'C01 诡异鸡鸣肩手惊颤弹起而双瞳100%锁死镜头中央', category: 'horror_storyline', leaveChair: false, putPenDown: false },
   { code: 'C02', id: 'c02_neck_snap_hand_keeps_writing', clipName: 'neck_snap_hand_keeps_writing', skillId: 'play_clip', zh: 'C02 右手流畅演算不停、头颈陡转32°死盯镜头1.2秒', category: 'horror_storyline', leaveChair: false, putPenDown: false },
-  { code: 'C03', id: 'c03_tap_fingers_desk_2tier', clipName: 'tap_fingers_desk_2tier', skillId: 'play_clip', zh: 'C03 停笔左食中指敲击木桌面从1.1Hz加速至2.8Hz（可0.12秒内即时打断）', category: 'horror_storyline', leaveChair: false, putPenDown: true },
   { code: 'C04', id: 'c04_twisted_perfunctory_demo', clipName: 'twisted_perfunctory_demo', skillId: 'play_clip', zh: 'C04 敷衍异变态修饰器：双臂幅度衰减48% + 0.28假笑 + 零眨眼死盯镜头', category: 'horror_storyline', leaveChair: false, putPenDown: true },
   { code: 'C05', id: 'c05_stance_contract_stillness', clipName: 'stance_contract_stillness', skillId: 'play_clip', zh: 'C05 契约死寂定格：呼吸微动彻底归零零眨眼穿透凝视', category: 'horror_storyline', leaveChair: false, putPenDown: false },
   { code: 'C06', id: 'c06_stance_alien_curiosity_tilt', clipName: 'stance_alien_curiosity_tilt', skillId: 'play_clip', zh: 'C06 非人好奇歪头：匀速偏斜22°不眨眼审视屏幕外', category: 'horror_storyline', leaveChair: false, putPenDown: false },

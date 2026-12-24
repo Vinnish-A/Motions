@@ -18,8 +18,8 @@
 开工前先把这三份文件从头读到尾，之后都以它们为准：
 
 1. `docs/outsourcing.md`：外包规范，包括禁令、流程、怎么开 PR、模块写法、验收和风格。
-2. `docs/motion-list.md`：全部 381 个动作的清单，写了出处、她想干什么、起止姿势、现状、优先级，以及第十五节的 35 处衔接。
-3. `site/motions/tap-rescue.js` 和 `site/motions/returned-pen.js`：照着写的范例。
+2. `docs/motion-list.md`：全部 362 个动作的清单，写了出处、她想干什么、起止姿势、现状、优先级，以及第十五节的 30 处衔接。
+3. `site/motions/act5_chin_drop_stand.js` 和 `site/motions/returned-pen.js`：照着写的范例。
 
 ### 最要紧的几条
 
@@ -85,20 +85,17 @@
 
 ## 只发给乙
 
-### 你负责的部分（乙）：第一幕、第三幕、敲桌点播、积分菜单、/200 点播，加上其余待机
+### 你负责的部分（乙）：第一幕、第三幕、积分菜单、/200 点播，加上其余待机
 
 `docs/motion-list.md` 里这些章节归你：
-- 第一、三、七、八、九节；
+- 第一、三、七、八节；
 - 第六节里除了"书写和看本子""坐姿和身体"以外的小节（杯子、视线副屏和手机、打字、聊天手势和表情、日常回应、偶发的"不对劲"版本、异变）；
-- 第十五节衔接的 T16–T26、T29、T31、T32。
+- 第十五节衔接的 T16–T21、T29、T31、T32。
 
 顺序：
-1. 第三幕敲桌：`tap_fingers_desk_2tier`。左手现在被笔筒挡住，玩家在直播间机位里看不见她在敲，要改到看得清。
-2. 第九节的 16 个敲桌点播，加上衔接 T22–T25。规则是：玩家点了什么，她就开个头，停住，看向镜头，喝一口水，放下杯子。只有"扔东西过来"和"把笔扔出来"真的做完。每一段都要能从敲桌的任何一帧切进来。
-3. `act3_wet_merge` 和衔接 T26。
-4. 第一幕：`act1_return_knock_holder_spill`、`hold_hands_out_wait_and_catch`、`upright_holder_pick_one_by_one`、`act1_pen_unreturned_reclaim`、`self_stretch`、`nailoong_belly_laugh`，加上衔接 T16–T21，包括鸡叫刷手机那一串。
-5. `stand_up`、`sit_down` 和衔接 T29。所有站着做的动作都从它们开始，站起来时手要真的压到桌沿。
-6. 你那几节里的 P1，再做 P2。`/200` 点播大部分是 P2，放在最后。
+1. 第一幕：`act1_return_knock_holder_spill`、`hold_hands_out_wait_and_catch`、`upright_holder_pick_one_by_one`、`act1_pen_unreturned_reclaim`、`self_stretch`、`nailoong_belly_laugh`，加上衔接 T16–T21，包括鸡叫刷手机那一串。
+2. `stand_up`、`sit_down` 和衔接 T29。所有站着做的动作都从它们开始，站起来时手要真的压到桌沿。
+3. 你那几节里的 P1，再做 P2。`/200` 点播大部分是 P2，放在最后。
 
 **不要碰的（归甲）**：第二、四、五、十到十三节，第六节的"书写和看本子"和"坐姿和身体"，包括 `write`。你的动作要从写字姿势起步时，直接接现成的 `write`，不要去改它。
 
@@ -115,7 +112,7 @@
 > **开工前先从头读到尾：**
 > 1. `docs/outsourcing.md`：外包规范，包括禁令、流程、怎么开 PR、模块写法、验收和风格。
 > 2. `docs/motion-list.md` 的**第十八节"第二批：她在注意你"**：这是你这次的全部任务。4 个动作的出处、起止姿势、网页传进来的参数、过程、时长、要发的事件和回调、直播间侧屏的位置、额外的验收要求，都写在那一节。
-> 3. 范例：`site/motions/tap-rescue.js`、`site/motions/returned-pen.js`、`site/motions/listen-briefly.js`。参数怎么读，看 `site/stage/actions.js` 里的 `c.opts`；事件怎么发，看 `c.emit`。
+> 3. 范例：`site/motions/act5_chin_drop_stand.js`、`site/motions/returned-pen.js`、`site/motions/listen-briefly.js`。参数怎么读，看 `site/stage/actions.js` 里的 `c.opts`；事件怎么发，看 `c.emit`。
 > 4. 想知道网页拿到你的事件以后做什么，读 Momo 的 `site/js/watching.js`（搜这 4 个 ID）。
 >
 > **做的顺序：** `attention_glance` → `touch_side_monitor` → `hand_below_frame` → `empty_chair_yaw`。
@@ -144,7 +141,7 @@
 > **开工前先从头读到尾：**
 > 1. `docs/outsourcing.md`：外包规范，包括禁令、流程、怎么开 PR、模块写法、验收和风格。
 > 2. `docs/motion-list.md` 的**第十九节"第三批：叫你回来玩"**：这是你这次的全部任务。5 个动作分 5 级，出处、起止姿势、网页传进来的参数、过程、时长、要发的事件、额外的验收要求，都写在那一节。第十八节写了"时长由网页控制"的通用做法，也要读。
-> 3. 范例：`site/motions/tap-rescue.js`、`site/motions/returned-pen.js`、`site/motions/listen-briefly.js`，以及现成的 `chin_rest`、`tablemate_closeup_push_cup2`、`smirk_freeze_iris_lock`、`fourth_wall_lean_close_whisper`（在 `site/motions/` 里搜）。网页现在用这几个代替，你的新动作要比它们更贴合第十九节的描述。参数怎么读，看 `site/stage/actions.js` 里的 `c.opts`；事件怎么发，看 `c.emit`。
+> 3. 范例：`site/motions/act5_chin_drop_stand.js`、`site/motions/returned-pen.js`、`site/motions/listen-briefly.js`，以及现成的 `chin_rest`、`tablemate_closeup_push_cup2`、`smirk_freeze_iris_lock`、`fourth_wall_lean_close_whisper`（在 `site/motions/` 里搜）。网页现在用这几个代替，你的新动作要比它们更贴合第十九节的描述。参数怎么读，看 `site/stage/actions.js` 里的 `c.opts`；事件怎么发，看 `c.emit`。
 > 4. 想知道这一拍的剧情和台词，读 Momo 的 `docs/voice-lines.md` 第四节。
 >
 > **做的顺序：** `qbox_invite_t1` → `qbox_invite_t2` → `qbox_invite_t4` → `qbox_invite_t5` → `qbox_invite_t3`。

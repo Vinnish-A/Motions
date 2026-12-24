@@ -1,5 +1,4 @@
 import { slowHorror } from './slow-horror.js';
-import { tapRescues } from './tap-rescue.js';
 import { responses } from './story-responses.js';
 import { ALIASES, CLIPS } from '../stage/actions.js';
 import attentionGlance from './attention_glance.js';
@@ -23,8 +22,6 @@ import act1PhoneDropStare from './act1_phone_drop_stare.js';
 import act1PhoneLaugh from './act1_phone_laugh.js';
 import act1PhonePickup from './act1_phone_pickup.js';
 import act1PhonePutdown from './act1_phone_putdown.js';
-import act3TapHair from './act3_tap_hair.js';
-import act3TapThrowCup from './act3_tap_throw_cup.js';
 import act4UnderdeskReturn from './act4_underdesk_return.js';
 import act5Age1030 from './act5_age_1030.js';
 import act5ChinDropStand from './act5_chin_drop_stand.js';
@@ -54,7 +51,6 @@ import ibBlackoutCrawlDemandPen from './ib_blackout_crawl_demand_pen.js';
 import ibSpotEscapeBraceFrameExit from './ib_spot_escape_brace_frame_exit.js';
 import leanBackCeiling from './lean_back_ceiling.js';
 import leaveFrame from './leave_frame.js';
-import leftPalmWait from './left_palm_wait.js';
 import mutoCountBack from './muto_count_back.js';
 import mutoFaceInFront from './muto_face_in_front.js';
 import mutoHeadOver from './muto_head_over.js';
@@ -88,7 +84,6 @@ import stanceAlienCuriosityTilt from './stance_alien_curiosity_tilt.js';
 import stanceContractStillness from './stance_contract_stillness.js';
 import stanceShellRejectionGlitch from './stance_shell_rejection_glitch.js';
 import tablemateEvasion3tier from './tablemate_evasion_3tier.js';
-import tapFingersDesk2Tier from './tap_fingers_desk_2tier.js';
 import tapPen from './tap_pen.js';
 import thumbCapTwice from './thumb_cap_twice.js';
 import twistedPerfunctoryDemo from './twisted_perfunctory_demo.js';
@@ -102,7 +97,6 @@ import writeThink from './write_think.js';
 const modules = [
   ...slowHorror,
   ...responses,
-  ...tapRescues,
   attentionGlance,
   listenBriefly,
   danmakuReadReply,
@@ -115,13 +109,9 @@ const modules = [
   act1PhoneLaugh,
   act1PhonePickup,
   act1PhonePutdown,
-  act3TapHair,
-  act3TapThrowCup,
   adjustCollarFocusSettle,
   leaveFrame,
-  leftPalmWait,
   roosterJoltLockedIris,
-  tapFingersDesk2Tier,
   thumbCapTwice,
   twistedPerfunctoryDemo,
   uncaughtPenFadeToBlackout,

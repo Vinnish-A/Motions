@@ -4,46 +4,22 @@
 
 > 新动作按[动作外包规范](outsourcing.md)交给网页端的 Gemini 编写，由我们渲染、验收、接回游戏。
 
-## 本轮优先复核
-
-第三幕[敲桌救芝士与 Ω 入口](../../docs/storyline/act-3-scare-and-tapping.md)的 16 段均从 `tap_fingers_desk_2tier` 接入。下表点击 ID 看条带图。动作和投掷事件已接入，首轮视觉复核后改了扶杯、散笔、椅子和手势。新版尚未获玩家验收。
-
-| ID 与截图 | 第三幕点播要求 | 现状与待办 |
-|---|---|---|
-| [act3_tap_gesture](../review/act3_tap_gesture.png) | 双手抬到胸前，手势只做一半 → 停顿抬眼，右手取把、左手扶杯，小口喝完放回，盯镜头 | 已重拍，待复验接触与收势 |
-| [act3_tap_book](../review/act3_tap_book.png) | 右指触书封 → 停顿抬眼，右手取把、左手扶杯，小口喝完放回，盯镜头 | 已重拍，待复验接触与收势 |
-| [act3_tap_phone](../review/act3_tap_phone.png) | 左指触手机屏幕 → 停顿抬眼，右手取把、左手扶杯，小口喝完放回，盯镜头 | 已重拍，待复验接触与收势 |
-| [act3_tap_headphones](../review/act3_tap_headphones.png) | 左指触耳罩 → 停顿抬眼，右手取把、左手扶杯，小口喝完放回，盯镜头 | 已重拍，待复验接触与收势 |
-| [act3_tap_holder](../review/act3_tap_holder.png) | 左指触笔筒壁 → 停顿抬眼，右手取把、左手扶杯，小口喝完放回，盯镜头 | 已重拍，待复验接触与收势 |
-| [act3_tap_hair](../review/act3_tap_hair.png) | 左手拢到鬓发 → 停顿抬眼，右手取把、左手扶杯，小口喝完放回，盯镜头 | 未过。指尖与鬓发目标仍有间距，需按发束校准 |
-| [act3_tap_stand](../review/act3_tap_stand.png) | 退椅、双手撑桌、离座几厘米再坐回 → 停顿抬眼，右手取把、左手扶杯，小口喝完放回，盯镜头 | 三维椅已动。直播背景未提供椅子位移接口，需主仓配合 |
-| [act3_tap_lean](../review/act3_tap_lean.png) | 前倾一半，再坐直 → 停顿抬眼，右手取把、左手扶杯，小口喝完放回，盯镜头 | 已重拍，待复验接触与收势 |
-| [act3_tap_face](../review/act3_tap_face.png) | 微抬下巴，脸和敲指同时停 → 停顿抬眼，右手取把、左手扶杯，小口喝完放回，盯镜头 | 已重拍，待复验接触与收势 |
-| [act3_tap_voice](../review/act3_tap_voice.png) | 无声张口合唇 → 停顿抬眼，右手取把、左手扶杯，小口喝完放回，盯镜头 | 动作无声。主仓 director.js 另有 breath_in，需确认静音 |
-| [act3_tap_unknown](../review/act3_tap_unknown.png) | 直接停敲冷视 → 停顿抬眼，右手取把、左手扶杯，小口喝完放回，盯镜头 | 已重拍，待复验接触与收势 |
-| [act3_tap_sip](../review/act3_tap_sip.png) | 直接小口喝完，放回杯垫后盯镜头 | 问句由剧情层显示，核对放杯时机 |
-| [act3_tap_throw_holder](../review/act3_tap_throw_holder.png) | 掷筒撞屏，笔撒桌面，旧笔滚到桌沿停住 → 停顿抬眼，右手取把、左手扶杯，小口喝完放回，盯镜头 | 检查旧笔停点及其余笔与手指间距 |
-| [act3_tap_throw_book](../review/act3_tap_throw_book.png) | 掷书撞屏，反弹落桌 → 停顿抬眼，右手取把、左手扶杯，小口喝完放回，盯镜头 | 已重拍，待复验接触与收势 |
-| [act3_tap_throw_cup](../review/act3_tap_throw_cup.png) | 掷杯撞屏落桌，手停半空，盯镜头 | 杯已横倒，液面收起，未模拟洒水 |
-| [act3_double_throw_pen](../review/act3_double_throw_pen.png) | 抽出旧笔，向前抛穿屏幕，由页面接管落到底端 | 已发 pen_cross_screen，需在网页看底端接笔 |
-
 ## 模组、接入和验收
 
 按主仓 docs/tonight.md 第 8 条，试玩、调试和验收统一由 Monet 加载断点。BACKEND-3 上线后，页面用 `?at=节点名`，试玩工具用 `--at 节点名`，修哪个节点就跳到哪个节点验证，禁止从头重玩。
 
-1. 在 `site/motions/` 写独立模块，参考 [tap-rescue.js](../site/motions/tap-rescue.js)。声明唯一 name、zh、group、layer、hands、pen、dur。init 记进场状态，run 按 c.t 驱动 c.P，end 释放占用并处理中断。写清起始姿势、手和道具、事件时点、打断规则。笔筒复用 [PenHolderProp](../site/fixtures/pen-holder-prop.js)。
+1. 在 `site/motions/` 写独立模块，参考 [act5_chin_drop_stand.js](../site/motions/act5_chin_drop_stand.js)。声明唯一 name、zh、group、layer、hands、pen、dur。init 记进场状态，run 按 c.t 驱动 c.P，end 释放占用并处理中断。写清起始姿势、手和道具、事件时点、打断规则。笔筒复用 [PenHolderProp](../site/fixtures/pen-holder-prop.js)。
 2. 在 [index.js](../site/motions/index.js) 导入并加入 modules。跨通道动作放 site/plans，直播间别名看 live-room-suite.js。主仓从 /motions/ 加载。主仓 site/js/director.js 选 ID，积分请求走 WW.action.request，普通演出用 `await WW.action.perform({id})`。WW.bus 发 action:start 和 action:end，按 id 匹配，只有 done 为真才能推进。被打断返回 done 为假。分类归 Mogents，剧情条件归 Monet。
-3. 敲桌停止用 tap_knock_stop。投掷松手发 throw_release，普通物件撞屏发 screen_impact 和一次 thump_low，旧笔只发 pen_cross_screen 穿屏。喝水在同一片段内完成。杯在手中请求取消时先落杯，其他中断由 end 收回未完成的道具状态。
-4. 在 Motions 根目录运行 `python3 tools/review.py act3_tap_stand act3_tap_throw_holder act3_double_throw_pen`。追逐和 314 用 `python3 tools/review_vr.py butoh_limp_drag`。每条独立重置、预热、固定机位，按时序截 8–12 帧到 review/ID.png。看图人和视觉子代理分别记录 ID、秒数、问题。检查准备、承重、接触、视线、节奏、收势和中断。起身先退椅，再压近沿，前移蹬起，站稳才松手。穿模、锁肘、道具自行移动均退回。网页合成、撞击声和屏底落笔在真实页面复验。
+3. 杯在手中请求取消时先落杯，其他中断由 end 收回未完成的道具状态。
+4. 在 Motions 根目录运行 `python3 tools/review.py stand_up sit_down sip`。追逐和 314 用 `python3 tools/review_vr.py butoh_limp_drag`。每条独立重置、预热、固定机位，按时序截 8–12 帧到 review/ID.png。看图人和视觉子代理分别记录 ID、秒数、问题。检查准备、承重、接触、视线、节奏、收势和中断。起身先退椅，再压近沿，前移蹬起，站稳才松手。穿模、锁肘、道具自行移动均退回。网页合成、撞击声和屏底落笔在真实页面复验。
 5. 模型在 site/models，预览场景在 site/fixtures 和 site/room.js，小游戏素材在 assets/momo-games。项目不商用。现有素材，包括梗音频、梗视频、投屏、主仓 site/img 和 site/audio，均保持原文件和引用。需要动时先列清单交 Claude，由用户决定。新增音效可用网上公开素材。
 
 ## HORROR-4 交接
 
-以下四项视觉初审未通过。momo3 已调整动作，链接仍为**调整前的条带图**。新版尚未复验，请从对应的 Monet 节点复拍。
+以下三项视觉初审未通过。momo3 已调整动作，链接仍为**调整前的条带图**。新版尚未复验，请从对应的 Monet 节点复拍。
 
 | ID 与调整前截图 | 出处 | 演出要求 | 现状与复验重点 |
 |---|---|---|---|
-| [act3_wet_merge](../review/act3_wet_merge.png) | 第三幕 · 芝士出事 | 真身湿发滴水，进门后俯身与分身重合 | 看走路时手臂与步态是否协调、水滴方向是否自然、分身是否始终静止 |
 | [act4_underdesk_return](../review/act4_underdesk_return.png) | 第四幕 §3 · 她悄悄回来 | 四指扣住桌沿，露半张脸翻眼，再归座 | 看目光变化、指腹扣桌和落座时的桌椅接触 |
 | [act5_age_1030](../review/act5_age_1030.png) | 第五幕 3.1 | 灯逐盏熄灭，最后只剩黄笔 | 现用台灯和屏幕表现明暗变化。复核湿衣、枯叶和暗处黄笔的轮廓 |
 | [act5_floor3_doors](../review/act5_floor3_doors.png) | 第五幕 3.2 | 死者站在门口转头 | 目前为剪影占位。在真实走廊复核转头是否可见、人物是否能辨认 |
@@ -210,7 +186,6 @@
 | [stretch_forward](../review/stretch_forward.png) | 跨幕 惊跳、疲劳与偶发动作 | 十指交叉，胳膊往前推出去伸一伸 | 退回 · 两腕交叉成 X，没有十指交叉往前推 |
 | [stretch_side](../review/stretch_side.png) | 跨幕 惊跳、疲劳与偶发动作 | 两手举过头顶，往一边侧着拉一拉腰 | 退回 · 躯干没有侧屈，只有头在歪 |
 | [tablemate_closeup_push_cup2](../review/tablemate_closeup_push_cup2.png) | 第五幕 同桌 | 近景同桌推杯：左手轻扶桌面第二只热可可杯壁，缓缓向画面左前同桌席位推出12厘米邀你共饮 | 退回 · 头发盖住脸约 2 秒；手可能从笔筒后面穿过；杯子没被推出去 |
-| [tap_fingers_desk_2tier](../review/tap_fingers_desk_2tier.png) | 跨幕 异变与同桌 | 左手指尖在桌面上有节奏地敲击，越来越急 | 退回 · 左手被笔筒挡住 |
 | [tap_timer](../review/tap_timer.png) | 跨幕 书写、杯子与坐姿待机 | 伸手按一下番茄钟 | 退回 · 握着笔的拳头和计时器重叠 |
 | [taunt_lonely_chuckle](../review/taunt_lonely_chuckle.png) | 跨幕 剧情分支与越框 | 托腮半眯着眼冷笑，手指懒洋洋敲着笔杆：没人理你呀 | 退回 · 不是托腮；右臂锁肘；没有敲笔杆 |
 | [tease_tip_pen_holder](../review/tease_tip_pen_holder.png) | 第一幕 起哄与旧笔 | 直直盯着镜头，慢慢伸出一根手指把笔筒推倒 | 退回 · 整只手把笔筒拽倒；之后五指僵硬张开 |

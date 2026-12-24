@@ -218,7 +218,7 @@ with ThreadingHTTPServer(
                     const writeLeaks = countTabletopLeakPixels();
 
                     p.perf.recover();
-                    p.perf.play('act3_tap_sip');
+                    p.perf.play('sip');
                     motionLab.step(75);
                     const seated = measureCloth();
                     const sipLeaks = countTabletopLeakPixels();

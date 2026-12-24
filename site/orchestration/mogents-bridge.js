@@ -56,7 +56,6 @@ const CLIP_ALIAS_MAP = {
   startle_knock_holder: 'startle_knock_holder_scramble',
   cold_snatch_pen: 'reconnect_cold_snatch_insert',
   fake_drop_pen: 'provoke_fake_drop_pen_refuse',
-  tap_fingers_2tier: 'tap_fingers_desk_2tier',
   push_cup2: 'tablemate_closeup_push_cup2',
   day1031_freeze: 'day1031_hard_freeze_12s_stare',
   taunt_chuckle: 'taunt_lonely_chuckle',

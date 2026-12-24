@@ -1,7 +1,7 @@
 // live-room-suite.js: the storyline clips as the Momo live room plays them, and the catalogue rows for
 // every storyline clip (pen holder, Act 2-5 beats, Ib crawl and walk-out), wherever its code lives.
 //
-// - CATALOGUE: metadata rows (same shape as the T table in stage/actions.js) for the 34 storyline clips.
+// - CATALOGUE: metadata rows (same shape as the T table in stage/actions.js) for the 33 storyline clips.
 //   They go into ACTIONS/META and become each clip's meta, so group/layer/hands/interruptible come from one table.
 // - Clips defined here: provoke_fake_drop_pen_refuse (she nudges the cup and refuses to drop the pen again)
 //   and nailoong_belly_laugh (a seated belly laugh; Motions' M65 is a standing plan).
@@ -9,10 +9,9 @@
 // - installIbHoldHooks(perf): holds the Ib set piece's end states between clips (the frozen demand tableau,
 //   offscreen after the walk-out); any host that plays the Ib pair installs it once after creating its Performer.
 //
-// Events a host can listen to (perf.on): chair, cupslide, desk_bump_jolt, foley {sfx, opts}, tap_knock_hit
-// {tier, count, hz}, tap_knock_stop, tablemate_forced_send {tier}, ib_crawl_mode, ib_blackout_state,
-// ib_occ_drop, ib_frame_overflow, ib_glass_press, ib_bezel_grip, ib_walkout_complete; and on the rig:
-// hero_pen_offscreen {worldX, worldZ} (fixtures/pen-holder-prop.js).
+// Events a host can listen to (perf.on): chair, cupslide, desk_bump_jolt, foley {sfx, opts}, tablemate_forced_send
+// {tier}, ib_crawl_mode, ib_blackout_state, ib_occ_drop, ib_frame_overflow, ib_glass_press, ib_bezel_grip,
+// ib_walkout_complete; and on the rig: hero_pen_offscreen {worldX, worldZ} (fixtures/pen-holder-prop.js).
 import * as THREE from 'three';
 import { TAU } from '../stage/rig.js';
 import { CLIPS, META, ACTIONS, ALIASES, handPen, handFlat, hp } from '../stage/actions.js';
@@ -24,7 +23,7 @@ const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 
 // [name, group, dur, cooldown, who, zh, extra]
 const CATALOGUE = [
-  // ---- 5-act storyline clips (pen holder, cross-screen pen, Act 2 snap, Act 3 2-tier desk tap, Act 5 reconnect & Day 1031)
+  // ---- 5-act storyline clips (pen holder, cross-screen pen, Act 2 snap, Act 5 reconnect & Day 1031)
   ['act1_return_knock_holder_spill', 'director', 3.4, 0, 'dir', '大笑后拉椅坐回桌前，膝盖不小心磕震书桌震倒笔筒，黄圆珠笔滚落屏幕下缘', { interruptible: false, hands: 'both' }],
   ['hold_hands_out_wait_and_catch', 'director', 13, 0, 'dir', '身体微微前倾，双手在画面下沿捧出弧度等你把笔递回来', { interruptible: true, hands: 'both' }],
   ['upright_holder_pick_one_by_one', 'director', 9.6, 0, 'dir', '接住旧圆珠笔扶正笔筒，再把散在桌上的四支笔一支一支捡回笔筒', { interruptible: false, aka: ['catch_and_upright_pick_one_by_one'], hands: 'both' }],
@@ -32,7 +31,6 @@ const CATALOGUE = [
   ['provoke_fake_drop_pen_refuse', 'director', 3.0, 0, 'dir', '看一眼笔筒，轻轻往里推了一点，对着镜头摇摇头不肯再掉', { interruptible: false, hands: 'L' }],
   ['nailoong_belly_laugh', 'chat', 3.2, 45, 'both', '看到搞笑表情包忍不住捧腹憋笑，肩膀一抖一抖', { interruptible: false, aka: ['meme_belly_laugh'], hands: 'both', family: 'laugh' }],
   ['neck_snap_hand_keeps_writing', 'director', 2.2, 0, 'dir', '右手一秒没停地继续写题，脖子却猛地歪过三十二度停住', { layer: 'head', interruptible: false }],
-  ['tap_fingers_desk_2tier', 'director', 30, 0, 'dir', '左手指尖在桌面上有节奏地敲击，越来越急', { interruptible: true, hands: 'L' }],
   ['tease_tip_pen_holder', 'director', 3.6, 0, 'dir', '直直盯着镜头，慢慢伸出一根手指把笔筒推倒', { interruptible: false, hands: 'L' }],
   ['reconnect_cold_snatch_insert', 'director', 3.4, 0, 'dir', '一把抓回递上来的黄圆珠笔，扶起笔筒插进去，冷冷看着你', { interruptible: false, hands: 'both' }],
   ['day1031_hard_freeze_12s_stare', 'director', 12.0, 0, 'dir', '一动不动、不呼吸也不眨眼地盯满十二秒', { interruptible: false, hands: 'both' }],
@@ -169,7 +167,6 @@ export const LIVE_ROOM_ALIASES = {
   wrist_roll_relief_sigh: 'shake_hand', b11_wrist_roll_relief_sigh: 'shake_hand',
   adjust_collar_focus_settle: 'settle_in', b12_adjust_collar_focus_settle: 'settle_in',
   c02_neck_snap_hand_keeps_writing: 'neck_snap_hand_keeps_writing',
-  c03_tap_fingers_desk_2tier: 'tap_fingers_desk_2tier',
   c09_day1031_hard_freeze_12s_stare: 'day1031_hard_freeze_12s_stare',
   d01_taunt_lonely_chuckle: 'taunt_lonely_chuckle',
   d02_smirk_freeze_iris_lock: 'smirk_freeze_iris_lock',

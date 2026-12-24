@@ -29,8 +29,6 @@ setup = """async () => {
  WW.bus={emit:(e,a)=>{if(e==='action:end') eventsSeen.push(a)}};
  WW.stage={
    has:id=>p.perf.has(id), play:(id,o)=>{
-     if(id.startsWith('act3_tap_')||id==='act3_double_throw_pen'||id==='tap_fingers_desk_2tier')
-       return p.perf.play(id,o);
      if(lab.clips.includes(id)) return lab.play(id,o);
      p.perf.recover();
      p.perf.penInHand=id!=='pen_take';
@@ -72,20 +70,9 @@ setup = """async () => {
      const {ensurePenHolderProp}=await import('./fixtures/pen-holder-prop.js');
      ensurePenHolderProp(p.rig,p.perf.env.cfg).commitTippedScattered({spillHeroOffscreen:true});
    }
-   const tap=id.startsWith('act3_tap_')||id==='act3_double_throw_pen';
-   const kind=id.replace(/^act3_(tap_|double_)/,'');
-   const cues=[];
-   if(tap){
-     for(const name of ['tap_knock_stop','sip','foley','motionCue'])
-       p.perf.on(name,a=>cues.push(a.phase||a.sfx||name));
-     p.perf.env.camPos=()=>reviewCamera.position.clone().set(...p.perf.env.cfg.camera.pos);
-     WW.action.perform('act3_tapping',{play:{duration:45}});
-     for(let i=0;i<285;i++)p.update(1/60);
-     if(p.perf.layers.body?.name!=='tap_fingers_desk_2tier')throw Error('missing tapping');
-   }
    const n=eventsSeen.length;
    const side=id==='stand_up'||id==='sit_down';
-   const detail=tap||side||id==='sip'||id==='finger_heart'||id==='act1_return_knock_holder_spill'||id==='hold_hands_out_wait_and_catch'||id==='horror_wraith_stalk'||id==='upright_holder_pick_one_by_one'||id==='volume_reach';
+   const detail=side||id==='sip'||id==='finger_heart'||id==='act1_return_knock_holder_spill'||id==='hold_hands_out_wait_and_catch'||id==='horror_wraith_stalk'||id==='upright_holder_pick_one_by_one'||id==='volume_reach';
    const trace=[];
    const phrase=[],travelFrames={};
    const travel=new Set(['put_pen_if_held','take_pen_if_required','clear_seat_space',
@@ -94,17 +81,7 @@ setup = """async () => {
      const r=p.rig, V=r.mug.position.constructor;
      const elbow=r.jointMetrics();
      const left=r.effectorWorld('L','palm'), right=r.effectorWorld('R','palm');
-     if(tap){
-       const inst=p.perf.layers.body;
-       const side=kind==='book'?'R':'L';
-       const dest=inst?.params?.contact;
-       const lip=r.mug.worldToLocal(r.headWorld(new V(0,.009,.100)));
-       const {h,r:radius}=p.perf.env.cfg.mug;
-       trace.push({L:left.toArray(),R:right.toArray(),
-         gap:Math.hypot(lip.y-h,Math.hypot(lip.x,lip.z)-radius),
-         touch:dest?dest.distanceTo(r.effectorWorld(side,'tip')):null,
-         coaster:r.mug.position.distanceTo(r.mugRest.pos)});
-     }else if(side){
+     if(side){
        const chair=p.world.getObject('chair_01');
        const feet=p.world.legIk.observed;
        trace.push({soles:[feet.L.soleWorld.y,feet.R.soleWorld.y],chair:chair.group.position.z,hip:r.nb('hips').getWorldPosition(new V()).y,
@@ -163,15 +140,6 @@ setup = """async () => {
        act1_return_knock_holder_spill:[0,.27,.62,.76,.95,1.08,1.4,1.70,1.96,2.24,2.9,4.32],
        hold_hands_out_wait_and_catch:[0,.28,.65,1.2,1.96,2.14,2.32,2.94,3.21,3.82,4.14,4.38],
      };
-     if(tap){
-       const d=end/60, a=d-4.92;
-       seconds[id]=kind==='throw_pen'?[0,.42,.83,1.01,1.32,1.61,1.78,1.87,1.97,2.06,2.10,2.24]:
-         kind==='throw_cup'?[0,.47,.94,1.38,1.65,1.86,2.13,2.29,2.45,2.8,3.47,4.22]:
-         kind.startsWith('throw_')?[0,.82,1.34,1.83,2.13,2.28,2.48,2.89,a+.01,a+1.13,a+2.4,d-.02]:
-         kind==='sip'?[0,.34,.73,.98,1.32,1.81,2.28,2.64,3.22,3.81,4.25,4.88]:
-         [...(kind==='stand'?[0,.51,.96,1.42,1.93,2.32]:
-          [0,a*.31,a*.64,a*.79,a-.04,a+.10]),a+.52,a+1.03,a+1.65,a+2.4,a+3.85,d-.02];
-     }
      const stages=estimate.travelFrames;
      const wide=plan && /^M/.test(id) && cat.getRequestedActionSpec(id).leaveChair;
      const pick=(track,k)=>track[Math.round(k*(track.length-1))];
@@ -243,16 +211,8 @@ setup = """async () => {
        eye=[.08,1.68,1.17];focus=[0,1.19,.17];fov=44;
      } else if (id==='tablemate_evasion_3tier') {
        eye=[-.48,1.365,1.45];focus=[0,1.15,.22];fov=45;
-     } else if (id==='tap_fingers_desk_2tier') {
-       eye=[-.50,1.45,1.54];focus=[.09,1.12,.29];fov=42;
      } else if (id.startsWith('stretch')) {
        focus[1]=1.37;fov=46;
-     }
-     if(tap){
-       eye=[0,1.52,1.55];focus=[0,1.196,.275];fov=49;
-       if(kind==='phone'||kind==='headphones'){eye=[.73,1.84,1.38];focus=[.1,1.253,.29];fov=44;}
-       if(['voice','face','unknown','hair','gesture','lean'].includes(kind)){eye=[0,1.48,1.41];focus=[-.032,1.24,.21];fov=40;}
-       if(kind==='stand'){reviewRenderer.localClippingEnabled=false;eye=[-1.55,1.53,-.49];focus=[0,1.157,.065];fov=41;}
      }
      // --stream: Momo's live-room camera (STAGE_CONFIG.camera), 16:9, no per-action framing
      if(window.streamCam){eye=[0,1.52,1.55];focus=[0,1.27,0];fov=30;}
@@ -295,12 +255,6 @@ setup = """async () => {
    }
    await step(10800);
    for(let i=0;i<12;i++)await Promise.resolve();
-   if(tap){
-     const seen=x=>cues.filter(y=>y===x).length;
-     if(seen('tap_knock_stop')!==1||seen('thump_low')!==Number(['throw_holder','throw_cup','throw_book'].includes(kind))||
-       seen('sip')!==Number(!['throw_cup','throw_pen'].includes(kind))||seen('pen_cross_screen')!==Number(kind==='throw_pen'))
-       throw Error(JSON.stringify(cues));
-   }
    const ended=eventsSeen.slice(n).filter(e=>e.id===id);
    if(!result?.done||ended.length!==1||!ended[0].done)
      throw Error(id+JSON.stringify(result)+' at '+tick);
@@ -316,12 +270,6 @@ def render(page, name):
             break
         estimate=data
     trace=data['trace']
-    if name.startswith(('act3_tap_', 'act3_double_throw_pen')):
-        from math import dist
-        print('contact mm, drink frames, max step mm',
-              min([round(r['touch']*1000,1) for r in trace if r['touch']!=None],default=None),
-              sum(r['gap']<.005 for r in trace),
-              [max(round(1000*dist(x[h],y[h])) for x,y in zip(trace,trace[1:])) for h in 'LR'])
     if name in ('stand_up','sit_down'):
         dz=trace[-1]['chair']-trace[0]['chair']
         assert dz*(-1 if name=='stand_up' else 1)>0.24, dz

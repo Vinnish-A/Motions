@@ -23,7 +23,6 @@ def jobs():
     for c in full: yield f'room.{c}', dict(comp=c, n=64)
     for k, v in (('open', 'open'), ('press', 'press')):
         for c in full: yield f'{k}.{c}', dict(comp=c, n=64, crop=CURTAIN, setup=dict(curtain=v))
-    for c in PASSES + ['bulb']: yield f'doorway.{c}', dict(comp=c, n=40, crop=[0, 0, 720, 900], setup=dict(doorway=True))
     for c in PASSES + ['sky:night', 'bulb']: yield f'door.{c}', dict(comp=c, n=48, cam='door', setup=dict(door=0.5))
     for y in YAWS:
         for c in PASSES + ['bulb']: yield f'yaw{y}.{c}', dict(comp=c, n=20, crop=CHAIR, setup=dict(yaw=y * np.pi / 180))

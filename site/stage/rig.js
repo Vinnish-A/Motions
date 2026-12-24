@@ -2403,12 +2403,7 @@ export class Rig {
     if(this.card.visible)this.card.userData.trace(this.penTipWorld());
     // mug
     const mw = clamp(pose.mugHeld, 0, 1);
-    // A cup knocked off its coaster is still a visible 3D prop, even
-    // for hosts which paint the resting mug directly into the background.
-    if (this.tapFallenCup && mw<=.001) {
-      this.mug.position.copy(this.tapFallenCup.pos);
-      this.mug.quaternion.copy(this.tapFallenCup.q);
-    } else if (mw <= 0.001) { this.mug.position.copy(this.mugRest.pos); this.mug.quaternion.copy(this.mugRest.q); }
+    if (mw <= 0.001) { this.mug.position.copy(this.mugRest.pos); this.mug.quaternion.copy(this.mugRest.q); }
     else {
       const mpos = hand.localToWorld(this.mugGrip.pos.clone()); const mq = hand.getWorldQuaternion(new Q()).multiply(this.mugGrip.q);
       const e = ease.sine(mw);
@@ -2420,7 +2415,7 @@ export class Rig {
       this.mug.position.copy(path.base).addScaledVector(delta,path.contact);
       this.mug.quaternion.copy(path.orientation);
     }
-    const onDesk = mw < 0.02 && !this.tapFallenCup;
+    const onDesk = mw < 0.02;
     if (onDesk !== this.mugOnDesk) { this.mugOnDesk = onDesk; this.emit(onDesk ? 'cupdown' : 'cupup', {}); }
     this._updatePhone(pose, dt);
     // page flap

@@ -4,7 +4,7 @@
 
 ## 已有能力
 
-- P2 已经把 35 个剧情片段、它们的别名和 Ib 定格钩子接进了直播间。桌面场景和同桌场景共用同一个 [PenHolderProp](../site/fixtures/pen-holder-prop.js)，`tease_tip_pen_holder` 操作的也是这个笔筒。
+- P2 已经把 33 个剧情片段、它们的别名和 Ib 定格钩子接进了直播间。桌面场景和同桌场景共用同一个 [PenHolderProp](../site/fixtures/pen-holder-prop.js)，`tease_tip_pen_holder` 操作的也是这个笔筒。
 - 写字、快写、翻页、读书、喝可可、伸懒腰、打字和基础的聊天手势，都有共享的内置片段。移植时先核对接触点和旧的触发条件。当前的直播版另外有一个正对镜头的 `faceGaze` 求解，合并时要保留 Motions 里防止被打断仍翻页的保护。
 - `write_listen_briefly`、`volume_reach`、`tease_tip_pen_holder` 是独立的动作模组。编排器还提供注视、脸部 FACS、挥手、点头、路径行走、起立落座、手部接触和道具谓词。
 - 寞寞的新模型已经有三态眼神和九个新增的微表情形态，工作台里可以调 `daily`、`gaze`、`anomaly` 和笑眼分离。游戏这次换用新模型，但旧的表情演出仍然由 Momo 原有的脚本驱动。

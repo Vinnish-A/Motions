@@ -92,23 +92,14 @@ const LIGHTS = {
 };
 
 const winFig = find('window_figure'), peek = find('curtain_hidden_face_rig'), chair = find('study_chair_group');
-const left = room.children.filter((o) => { const b = new THREE.Box3().setFromObject(o), c = b.getCenter(V()); return b.min.y > 0.95 && c.z < -1.2 && c.x < -0.3 && b.max.z < -1.1 && b.getSize(V()).x < 1.3; });
-const doorway = new THREE.Group(); {
-  const m = new THREE.MeshLambertMaterial({ color: 0xb9b2a6 });
-  const add = (w, h, d, x, y, z, mat) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; doorway.add(o); };
-  add(0.78, 2.02, 0.004, 0, 1.01, -1.384, new THREE.MeshBasicMaterial({ color: 0 }));
-  for (const x of [-0.42, 0.42]) add(0.06, 2.09, 0.05, x, 1.045, -1.375, m);
-  add(0.9, 0.06, 0.05, 0, 2.06, -1.375, m); doorway.position.x = -0.8; doorway.visible = false; scene.add(doorway);
-}
 function setup(v = {}) {
-  room.userData.setCurtainHorror('none', 0); chair.visible = true; doorway.visible = false; left.forEach((o) => { if (o !== winFig && o !== peek) o.visible = true; });
+  room.userData.setCurtainHorror('none', 0); chair.visible = true;
   room.userData.resetChairOffset(); room.userData.setDoor(0);
   if (v.curtain === 'open') { room.userData.setCurtainHorror('slit_peek', 1.15); peek.children.forEach((o, i) => { o.visible = i === 0; }); }
   if (v.curtain === 'press') room.userData.setCurtainHorror('cloth_press', 1.25);
   winFig.visible = false;
   if (v.chair === false) chair.visible = false;
   if (v.yaw != null) { const y = v.yaw, z = -0.13; room.userData.setChairOffset(-z * Math.sin(y), 0, z * (1 - Math.cos(y)), y); }
-  if (v.doorway) { left.forEach((o) => { o.visible = false; }); doorway.visible = true; }
   if (v.door) room.userData.setDoor(v.door);
   scene.updateMatrixWorld(true);
 }

@@ -46,7 +46,6 @@ ARGS = {
     'hand_below_frame': ({'hold': 25000}, 4.0),
     'empty_chair_yaw': ({'deg': 15, 'ms': 3000}, None),
     'act5_chin_reach_wait': ({}, 4.0),
-    'left_palm_wait': ({}, 3.0),
     'visitor_stair_turn': ({}, 4.0),
     **{f'qbox_invite_t{i}': ({}, 4.0) for i in range(1, 6)},
 }
@@ -61,8 +60,6 @@ AFTER = {
        for k in ('act1_phone_pickup', 'act1_phone_laugh', 'act1_phone_drop_stare')},
     # the 1030 days stay aged after a full play; the rig keeps clearAge for the host to undo it
     'act5_age_1030': "p.rig.clearAge?.();",
-    # the thrown cup stays on the floor; the next tap_fingers_desk_2tier puts it back the same way
-    'act3_tap_throw_cup': "p.rig.tapFallenCup = null; p.rig.cocoa.visible = true; if (p.rig.tapCocoaSpill) p.rig.tapCocoaSpill.visible = false;",
     # the old pen rolls off frame and the page takes it over; the player handing it back ends the chain
     'tease_tip_pen_holder': "return p.perf.play('reconnect_cold_snatch_insert', {now: true, force: true});",
 }
@@ -278,8 +275,8 @@ def chains(fa, fb):
 def decode(b):
     return Image.open(io.BytesIO(base64.b64decode(b))).convert('RGB')
 
-# Flags the runtime reads with a default (`rig.hairAirK ?? 1`, Momo's setTapTier resets to 1): unset equals the default.
-DEFAULTS = {'rig': {'hairAirK': 1}, 'perf': {'tapTier': 1}}
+# Flags the runtime reads with a default (`rig.hairAirK ?? 1`): unset equals the default.
+DEFAULTS = {'rig': {'hairAirK': 1}, 'perf': {}}
 
 
 def diff_state(a, b):
