@@ -129,6 +129,8 @@ export const GRIPS = {
   goggle:  { th: [0.68, 0.56, 0.44], op: 1.06, ok: 1.25, f: [[1.08, 1.18, 0.72], [0.04, 0.06, 0.03], [0.08, 0.10, 0.05], [0.12, 0.14, 0.06]] },
   loose:   { th: [0.30, 0.30, 0.20], op: 0.20, f: [[0.35, 0.45, 0.25], [0.42, 0.52, 0.30], [0.50, 0.58, 0.32], [0.56, 0.60, 0.34]] },
   point:   { th: [0.50, 0.50, 0.40], op: 0.70, f: [[0.05, 0.05, 0.02], [1.40, 1.50, 0.90], [1.45, 1.55, 0.90], [1.40, 1.50, 0.85]] },
+  sword:   { th: [0.60, 0.62, 0.55], op: 0.95, tight: 1, f: [[0.02, 0.03, 0.02], [0.02, 0.03, 0.02], [1.42, 1.55, 0.90], [1.40, 1.50, 0.85]] }, // 剑指：食指中指并拢伸直
+  peace:   { th: [0.60, 0.62, 0.55], op: 0.95, spread: 0.2, f: [[0.0, 0.02, 0.01], [0.0, 0.02, 0.01], [1.42, 1.55, 0.90], [1.40, 1.50, 0.85]] }, // 比耶
   heart:   { th: [0.12, 0.26, 0.28], op: 0.85, f: [[0.42, 0.54, 0.22], [1.45, 1.55, 0.90], [1.45, 1.55, 0.90], [1.40, 1.50, 0.85]] },
   wave:      { th: [0.16, 0.12, 0.06], op: 0.16, f: [[0.07, 0.09, 0.04], [0.22, 0.23, 0.10], [0.37, 0.37, 0.17], [0.53, 0.51, 0.24]] },
   thumb:   { th: [-0.10, -0.05, 0.0], op: 0.05, f: [[1.45, 1.55, 0.95], [1.50, 1.60, 0.95], [1.50, 1.60, 0.95], [1.45, 1.55, 0.90]] },
@@ -396,11 +398,11 @@ export class Rig {
     this.irisTex0 = this.mats.iris ? { map: this.mats.iris.map, shade: this.mats.iris.shadeMultiplyTexture } : null;
     // toon terminator on the nose: with the default hard ramp a few nose triangles flip to "lit" while the
     // rest of the face is in shade, which reads as a white smear in the close shot. A softer, lit-biased
-    // ramp on the face skin keeps the face one tone.
+    // ramp on the skin keeps the face one tone, and keeps the lamp's warm cheek apart from the cool shadow.
     this.vrm.scene.traverse((o) => {
       if (!o.isMesh) return;
       for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
-        if (m.name === 'Face_00_SKIN' && m.uniforms) { m.uniforms.shadingToonyFactor.value = 0.45; m.uniforms.shadingShiftFactor.value = -0.32; }
+        if (/^(Face|Body)_\d+_SKIN$/.test(m.name) && m.uniforms) { m.uniforms.shadeColorFactor.value.setRGB(0.46, 0.35, 0.40); m.uniforms.shadingShiftFactor.value = -0.16; m.uniforms.shadingToonyFactor.value = 0.46; }
         // the paper-white T-shirt outshone the dim room: a washed grey-white instead
         if (/^Tops/.test(m.name) && m.uniforms && !/Outline/.test(m.name)) { m.uniforms.litFactor.value.multiplyScalar(0.8); m.uniforms.shadeColorFactor.value.multiplyScalar(0.72); }
       }

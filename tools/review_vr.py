@@ -1,4 +1,4 @@
-"""Sample the same 314 IK and corridor bones that the game renders."""
+"""把 314 的舞和走廊里女鬼的动作按游戏里的样子拍成一排图。"""
 from pathlib import Path
 from threading import Thread
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
@@ -20,13 +20,12 @@ class Files(SimpleHTTPRequestHandler):
 setup="""async () => {
  const THREE=await import('three');
  const {driveWraith}=await import('/motions/motions/wraith.js');
- const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
- const {VRMLoaderPlugin}=await import('@pixiv/three-vrm');
- const {SAFE314_DANCE_CAROUSEL:items,applySafeDancePose,wrapExternalThreeVrm}=await import('/js/games/vr/tongzilou-314-and-plan-a.js');
- const {SONGS,beatAt,phraseEnd,secondsAt}=await import('/js/games/vr/tongzilou-314-songs.js');
- const loader=new GLTFLoader().register(p=>new VRMLoaderPlugin(p));
- const vrm=(await loader.loadAsync('/motions/models/momo-aloof.vrm')).userData.vrm;
- const dancer=wrapExternalThreeVrm(THREE,vrm,0);
+ const {loadDancer}=await import('/motions/motions/dance/dancer.js');
+ const {DANCES,driveCarousel}=await import('/motions/motions/dance/index.js');
+ const {SAFE314_DANCE_CAROUSEL:items}=await import('/js/games/vr/tongzilou-314-and-plan-a.js');
+ const {SONGS,beatAt,secondsAt}=await import('/js/games/vr/tongzilou-314-songs.js');
+ const dancer=await loadDancer('/motions/models/momo-aloof.vrm'), vrm=dancer.rig.vrm;
+ dancer.eye.set(.12,1.4,2.48);
  const ghost=makeGhost(THREE);
  const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(47,1.15,.01,40);
  const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
@@ -57,10 +56,10 @@ setup="""async () => {
  window.sample=id=>{
    const item=items.find(i=>i.id===id), w=wraith[id];
    ghost.root.visible=!item; vrm.scene.visible=!!item;
-   // 舞从歌的第一句跳起，跳到第一个够远的句尾
-   const song=item&&SONGS[item.song],from=item&&beatAt(song,0),to=item&&phraseEnd(song,from,5.5*song.bpm/60);
-   const length=item&&secondsAt(song,to);
-   const music=t=>({bar:song.bar,beat:Math.min(to,beatAt(song,t)),from,to,seconds:t,length,turns:Math.max(1,Math.floor((length-.95)/item.once+.15))});
+   // 舞从歌的第一个整句跳起，完整跳一遍
+   const song=item&&SONGS[item.song],from=song?.start,t0=item&&secondsAt(song,from);
+   const length=item&&secondsAt(song,from+DANCES[item.code].beats)-t0;
+   const music=t=>({bar:song.bar,beat:beatAt(song,t0+t),from});
    const frames=[], last=Math.round(60*(item?length:w.dur));
    const m={mode:'away',speed:w?.v||0,x:0,y:0,z:0,yaw:0,onStairs:false,screamPoseTimer:0};
    slab.visible=!!w?.slope; wall.visible=!!w?.wall; floor.visible=!w?.slope;
@@ -71,8 +70,9 @@ setup="""async () => {
    for(let f=0;f<=last;f++){
      const t=f/60,u=f/last;
      if(item){
-       applySafeDancePose(THREE,dancer,item,music(t),f===0);
-       if(f===0)for(let i=0;i<36;i++)vrm.springBoneManager?.update(1/60);
+       if(f===0){dancer.playing=null;dancer.body.from=null;}
+       WW.action.frame('314',item.id,()=>driveCarousel(dancer,item,music(t),f?1/60:0));
+       if(f===0)dancer.still();
      }
      else {
        for(const [k,v] of Object.entries(w.m)) m[k]=typeof v==='function'?v(u):v;

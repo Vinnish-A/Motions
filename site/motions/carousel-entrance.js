@@ -2,7 +2,7 @@
 // 再整个人蹿出来，半空中地板在脚下合上，落地蹲一下，站直。结束的姿势就是第一支舞的起势。
 // 起：她在地板底下，看不见。占用全身和这块地板。被打断时停止取样即可，地板留在哪算哪。
 // 时间线按拍子排，一拍 BEAT 秒；宿主用登场曲放到第几拍乘 BEAT 当 t，按 CUES 配声音和灯光。
-import { drivePose, standing } from './carousel-dance.js';
+import { STAND } from './dance/score.js';
 
 export const entranceId = 'act5_314_entrance';
 export const BEAT = 0.48;   // 《September》每分钟 125 拍
@@ -28,47 +28,43 @@ function rootY(t) {
   return 0;
 }
 
+// 手的位置是离地面中心多少米：往外、往上、往前
 export function entrancePose(t) {
-  const p = standing();
-  const both = (fn) => { fn('L', 1); fn('R', -1); };
+  const both = (hand, foot) => ({ hands: [[{ L: hand, R: hand }, 1]], L: foot, R: foot });
   const u = t - CUES.leap;
   if (u < 0) {
     // 只露头：脸仰着对着玩家，不笑；歪头是一下扳过去的
     const tilt = smooth((t - CUES.tilt) / 0.07) * (1 - smooth((t - CUES.duck) / 0.08));
-    p.headRx = -0.34; p.neckRx = -0.2; p.headRz = 0.5 * tilt; p.neckRz = 0.16 * tilt;
-    p.smileMorph = 0;
-    both((side, s) => { p['hand' + side] = [s * 0.2, 0.82, 0.06]; p['foot' + side] = [s * 0.1, 0, 0]; });
-    return p;
+    return { ...STAND, np: -0.54, nr: 0.6 * tilt, smile: 0,
+      ...both({ f: 'w', p: [0.2, 0.82, 0.06], e: [0.5, -0.6, -0.7], d: null, n: null, g: 'loose' }, { x: 0.1, z: 0, y: 0, yaw: 0.1, pitch: 0, air: 1 }) };
   }
   // 出洞时像根炮弹，到最高处四肢一下张开，落地收成深蹲，再弹直
   const star = smooth((u - 0.34) / 0.16), fall = smooth((t - CUES.land + 0.16) / 0.16);
-  const after = t - CUES.land;
-  p.weight = 1 - smooth((after - 0.24) / 0.3);
-  p.allowStraightArms = true;
-  p.smileMorph = 0.95;
-  p.hipDy = after < 0 ? -0.05 * fall : -0.05 - 0.3 * sin(PI * min(1, (after + 0.02) / 0.36));
-  p.chestRx = 0.26 * fall; p.headRx = -0.12 * star - 0.2 * fall;
-  p.headRz = 0.2 * star * (1 - fall);
-  both((side, s) => {
-    const rocket = [s * 0.17, 0.74, 0.03], open = [s * 0.52, 1.72, 0.1], squat = [s * 0.42, 0.74, 0.24];
-    p['hand' + side] = lerp(lerp(rocket, open, star), squat, fall);
-    p['finger' + side] = lerp(lerp([0, -1, 0], [s * 0.5, 0.85, 0], star), [s * 0.5, -0.5, 0.6], fall);
-    p['palm' + side] = lerp([-s, 0, 0.2], [0, 0, 1], star);
-    p['pole' + side] = lerp([s * 0.7, -0.7, -0.4], [s, -0.2, -0.3], star);
-    p['grip' + side] = star > 0.5 ? 'fan' : 'flat';
-    p['foot' + side] = lerp(lerp([s * 0.07, -0.02, 0], [s * 0.36, 0.17, 0.02], star), [s * 0.25, 0, 0], fall);
-    p['kneePole' + side] = [s * (0.2 + 0.6 * star), 0, 1];
-    p['footPitch' + side] = -0.9 * (1 - star) * (1 - fall);
-  });
-  return p;
+  const after = t - CUES.land, up = smooth((after - 0.2) / 0.34), crouch = fall * (1 - up);
+  const three = (a, b, c, d) => lerp(lerp(lerp(a, b, star), c, fall), d, up);
+  return {
+    ...STAND, smile: 1, mouth: star * (1 - 0.6 * up),
+    y: after < 0 ? -0.05 * fall : -0.05 - 0.32 * sin(PI * min(1, (after + 0.02) / 0.5)),
+    hp: 0.22 * crouch, cp: -0.08 * star * (1 - fall) + 0.5 * crouch, np: -0.12 * star - 0.12 * crouch, nr: 0.2 * star * (1 - fall),
+    upL: 0.2 * star * (1 - fall), upR: 0.2 * star * (1 - fall), kneeL: 0.3 * star * (1 - up), kneeR: 0.3 * star * (1 - up),
+    ...both({
+      f: 'w', p: three([0.17, 0.74, 0.03], [0.56, 1.72, 0.08], [0.46, 0.62, 0.22], [0.24, 0.8, 0.1]),
+      e: three([0.7, -0.7, -0.4], [1, -0.6, -0.3], [1, 0.2, -0.5], [0.5, -0.6, -0.7]),
+      d: three([0, -1, 0], [0.5, 0.85, 0], [0.5, -0.5, 0.6], [0, -1, 0.1]), n: three([-1, 0, 0.2], [0, 0, 1], [0, -0.8, 0.5], [-1, 0, 0.2]),
+      g: up > 0.5 ? 'loose' : star > 0.5 ? 'splay' : 'flat',
+    }, {
+      x: three([0.07], [0.38], [0.25], [0.17])[0], y: three([-0.02], [0.17], [0], [0])[0], z: 0,
+      yaw: 0.15 + 0.35 * star * (1 - up), pitch: 0.9 * (1 - fall), air: 1 - fall,
+    }),
+  };
 }
 
 // 这间屋的地面：中间一块是两扇能掀开的地板，合着的时候和四周是一整片。
-// floor 是地面材质，size 是地面的 [宽, 深]，middle 是地面中心的 z，hole 是洞口中心 [x, z]。
-export function entranceFloor(THREE, { floor, slab, size: [w, d], middle, hole: [hx, hz] }) {
+// floor 是地面材质，size 是地面的 [宽, 深]，near 是靠门那条边的 z，tile 是一张贴图铺多大 [宽, 深]，hole 是洞口中心 [x, z]。
+export function entranceFloor(THREE, { floor, slab, size: [w, d], near, tile, hole: [hx, hz] }) {
   const HW = 0.45, HD = 0.42, THICK = 0.055, PIT = 0.44;
   const root = new THREE.Group();
-  const uv = (x, z) => [x / w + 0.5, 0.5 - (z - middle) / d];
+  const uv = (x, z) => [x / tile[0] + 0.5, 1 - (z - near) / tile[1]];
   function piece(x0, x1, z0, z1) {
     const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
     g.rotateX(-PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
@@ -76,7 +72,7 @@ export function entranceFloor(THREE, { floor, slab, size: [w, d], middle, hole: 
     for (let i = 0; i < pos.count; i++) g.attributes.uv.setXY(i, ...uv(pos.getX(i), pos.getZ(i)));
     const m = new THREE.Mesh(g, floor); m.receiveShadow = true; root.add(m);
   }
-  const L = -w / 2, R = w / 2, N = middle - d / 2, F = middle + d / 2;
+  const L = -w / 2, R = w / 2, N = near, F = near + d;
   piece(L, R, N, hz - HD); piece(L, R, hz + HD, F);
   piece(L, hx - HW, hz - HD, hz + HD); piece(hx + HW, R, hz - HD, hz + HD);
 
@@ -107,7 +103,7 @@ export function entranceFloor(THREE, { floor, slab, size: [w, d], middle, hole: 
     const a = rnd(i, 1) * PI * 2, v = 0.5 + rnd(i, 2) * 1.1, up = 1.9 + rnd(i, 3) * 2.2;
     const x = hx + cos(a) * HW * 0.9, z = hz + sin(a) * HD * 0.9, air = (2 * up) / 9.8;
     const inside = (v0, lo, hi) => max(lo, min(hi, v0));
-    const x1 = inside(x + cos(a) * v * air, -0.62, 1.3), z1 = inside(z + sin(a) * v * air, 0.25, 2.4);
+    const x1 = inside(x + cos(a) * v * air, -0.62, 1.3), z1 = inside(z + sin(a) * v * air, hz - 1.73, hz + 0.42);
     return { from: i % 2 ? CUES.pop : CUES.leap, x, z, x1, z1, up, air, size: 0.018 + rnd(i, 4) * 0.04, spin: 6 + rnd(i, 5) * 12, yaw: a };
   }).map((c) => (abs(c.x1 - hx) < HW && abs(c.z1 - hz) < HD ? { ...c, z1: hz - HD - 0.12 } : c));
 
@@ -136,8 +132,8 @@ export function entranceFloor(THREE, { floor, slab, size: [w, d], middle, hole: 
     const fresh = t == null, a = fresh ? 0 : t === Infinity ? 0 : lift(t);
     const broken = !fresh && t >= CUES.shut;
     flaps.forEach(({ s, hinge }, i) => {
-      hinge.rotation.z = s * a; hinge.position.y = broken ? [0.004, -0.007][i] : 0;
-      hinge.rotation.x = broken ? [0.012, -0.009][i] : 0;
+      hinge.rotation.z = s * a; hinge.position.y = broken ? [-0.003, -0.006][i] : 0;
+      hinge.rotation.x = broken ? [0.006, -0.008][i] : 0;
     });
     shards.forEach((c, i) => {
       const u = fresh ? -1 : t - c.from, k = clamp(u / c.air), f = k * c.air;
@@ -157,8 +153,8 @@ export function entranceFloor(THREE, { floor, slab, size: [w, d], middle, hole: 
   return { root, pose };
 }
 
-export function driveEntrance(THREE, dancer, floor, t, resetSprings, solveLimbIK) {
+export function driveEntrance(dancer, floor, t, dt) {
   floor.pose(t);
   dancer.root.position.y = rootY(t);
-  return drivePose(THREE, dancer, entrancePose(t), 1, resetSprings, solveLimbIK);
+  return dancer.show(entrancePose(t), dt);
 }

@@ -93,19 +93,9 @@
 | [eyes_up_think](../review/eyes_up_think.png) | 跨幕 视线、键盘与聊天手势 | 抬眼往上想了想，嘴抿着 | 退回 · 笔没有悬起来；没有低头落笔；两只眼睛不对称 |
 | [facepalm_soft](../review/facepalm_soft.png) | 跨幕 视线、键盘与聊天手势 | 手指扶着额头，小小叹口气 | 退回 · 动作绑错了，变成看手机 |
 | [fist_pump_small](../review/fist_pump_small.png) | 跨幕 视线、键盘与聊天手势 | 在胸前小小地握一下拳，给你加油 | 退回 · 同上 |
-| [fn_best_mates](../review/fn_best_mates.png) | 第五幕 314 安全屋轮播 | M97 堡垒之夜 · 好哥们彩虹摆 Best Mates | 退回 · 没有抬肘屈腕弹动；手贴着脸 |
-| [fn_floss](../review/fn_floss.png) | 第五幕 314 安全屋轮播 | M92 堡垒之夜 · 牙线舞 Floss | 退回 · 认不出是牙线舞 |
-| [fn_fresh_carlton](../review/fn_fresh_carlton.png) | 第五幕 314 安全屋轮播 | M98 堡垒之夜 · 卡尔顿摇摆 Fresh | 退回 · 手臂扫到脸，可能穿模 |
-| [fn_get_griddy](../review/fn_get_griddy.png) | 第五幕 314 安全屋轮播 | M95 堡垒之夜 · 眼镜步 Get Griddy | 退回 · 手顶着下巴 |
-| [fn_infinite_dab](../review/fn_infinite_dab.png) | 第五幕 314 安全屋轮播 | M105 堡垒之夜 · 无限连环 Dab | 退回 · 双臂抱头遮住脸 |
-| [fn_make_it_rain](../review/fn_make_it_rain.png) | 第五幕 314 安全屋轮播 | M106 堡垒之夜 · 撒钞票 Make It Rain | 退回 · 手臂扫过脸 |
-| [fn_slow_clap_salute](../review/fn_slow_clap_salute.png) | 第五幕 314 安全屋轮播 | M107 堡垒之夜 · 慢鼓掌接敬礼 | 退回 · 敬礼的手在身体侧面；前臂压着脖子 |
-| [fn_take_the_l](../review/fn_take_the_l.png) | 第五幕 314 安全屋轮播 | M94 堡垒之夜 · 嘲讽 L 舞 Take the L | 退回 · 手横在嘴前 |
-| [fn_waterworks_jubilation](../review/fn_waterworks_jubilation.png) | 第五幕 314 安全屋轮播 | M108 堡垒之夜 · 假哭秒变狂喜欢呼 | 退回 · 双手抱在脑后 |
 | [fourth_wall_lean_close_whisper](../review/fourth_wall_lean_close_whisper.png) | 第五幕 同桌 | 俯身撑桌打破第四面墙贴近镜头无声低语 | 退回 · 几乎没有前倾；嘴不动；锁肘；没有退回 |
 | [glance_camera](../review/glance_camera.png) | 跨幕 视线、键盘与聊天手势 | 抬眼看一下镜头，又低下头 | 退回 · 缺收势 |
 | [glance_monitor](../review/glance_monitor.png) | 跨幕 视线、键盘与聊天手势 | 瞟一眼副屏上的弹幕 | 退回 · 像在打瞌睡 |
-| [grand_medley](../review/grand_medley.png) | 第五幕 314 安全屋轮播 | M90 新宝岛 · 王牌大串烧比心 | 退回 · 一束头发竖直朝上；比心像僵尸 |
 | [hair_fiddle](../review/hair_fiddle.png) | 跨幕 书写、杯子与坐姿待机 | 手指绕着一缕头发玩 | 退回 · 手碰不到头发；和台灯重叠 |
 | [hair_tuck](../review/hair_tuck.png) | 跨幕 书写、杯子与坐姿待机 | 把头发别到耳朵后面 | 退回 · 手指僵硬，压过了眼角 |
 | [hands_together](../review/hands_together.png) | 跨幕 视线、键盘与聊天手势 | 双手合十说谢谢 | 退回 · 十指交叉，不是合十 |
@@ -121,10 +111,8 @@
 | [lean_monitor](../review/lean_monitor.png) | 跨幕 视线、键盘与聊天手势 | 凑近副屏眯着眼看 | 退回 · 只转了头 |
 | [look_window](../review/look_window.png) | 跨幕 视线、键盘与聊天手势 | 扭头看看窗外的雨 | 退回 · 没有回到纸上 |
 | [look_window_long](../review/look_window_long.png) | 跨幕 视线、键盘与聊天手势 | 托着脸盯着窗外的雨看了好一会儿 | 退回 · 手悬在太阳穴旁边 7 秒 |
-| [mengnan_c_debut](../review/mengnan_c_debut.png) | 第五幕 314 安全屋轮播 | M87 新宝岛 · 猛男C位甩肚 | 退回 · 没有遮脸，没有挺腹 |
 | [gonjiam_whisper_spasm](../review/gonjiam_whisper_spasm.png) | 第五幕 筒子楼追逐 | 真门前靠耳碎念 | 存疑 · 动作辨识度 |
 | [leave_frame](../review/leave_frame.png) | 第四幕 空椅及跨幕离席 | 退出直播范围 | 存疑 · 动作辨识度 |
-| [fn_boogie_down](../review/fn_boogie_down.png) | 第五幕 314 安全屋轮播 | M100 堡垒之夜 · 复古迪斯科 Boogie Down | 存疑 · 动作辨识度 |
 | [nailoong_belly_laugh](../review/nailoong_belly_laugh.png) | 第一幕 起哄与旧笔 | 看到搞笑表情包忍不住捧腹憋笑，肩膀一抖一抖 | 退回 · 手捂的是眼睛和鼻梁，看着像捂脸哭；没有前折，没有抖肩；1.72s 手指贴进脸里 |
 | [nb_cross](../review/nb_cross.png) | 跨幕 书写、杯子与坐姿待机 | 划叉 | 退回 · 笔尖几乎不动 |
 | [nod](../review/nod.png) | 跨幕 视线、键盘与聊天手势 | 点点头 | 退回 · 头一直往下压，没有抬起来，也没看镜头 |
@@ -166,7 +154,6 @@
 | [sip_read](../review/sip_read.png) | 跨幕 书写、杯子与坐姿待机 | 端起杯子喝一口，眼睛还在本子上 | 退回 · 杯子贴到了嘴上，和 sip_read 一样 |
 | [small_laugh](../review/small_laugh.png) | 跨幕 视线、键盘与聊天手势 | 没出声地笑了一下，肩膀抖了抖 | 退回 · 脸被头发遮住，看不到笑 |
 | [smirk_freeze_iris_lock](../review/smirk_freeze_iris_lock.png) | 跨幕 剧情分支与越框 | 嘴角笑意三帧归零，低头抬眼死死锁住镜头 | 退回 · 没有"低头抬眼"，定住的是普通的脸 |
-| [social_shake_laser_rain](../review/social_shake_laser_rain.png) | 第五幕 314 安全屋轮播 | M82 社会摇 · 激光雨高频卡点 | 退回 · 手臂姿势一直不变，前臂贴脸，可能穿模 |
 | [neck_roll_full](../review/neck_roll_full.png) | 跨幕 惊跳、疲劳与偶发动作 | 闭着眼，慢慢把脖子转一整圈 | 存疑 · 看不到仰头那半圈；眼睛半睁。 |
 | [neck_snap_hand_keeps_writing](../review/neck_snap_hand_keeps_writing.png) | 跨幕 异变与同桌 | 右手一秒没停地继续写题，脖子却猛地歪过三十二度停住 | 存疑 · 头只歪了 15–20°，不到 32°；表情偏可爱。 |
 | [notebook_page_turn_smooth](../review/notebook_page_turn_smooth.png) | 跨幕 日常回应 | 右手提笔悬停让位，左手捏起右页书角优雅翻过一页并沿中缝轻轻抹平 | 存疑 · 0.30–1.22s 左臂伸直去够页角；之后是点纸，不是沿中缝抹平。 |
@@ -179,8 +166,6 @@
 | [stand_up](../review/stand_up.png) | 第四幕 空椅及跨幕离席 | 给自己腾地方 | 退回 · 双臂笔直前伸、悬在纸面上方，手没压在近侧桌沿；5.03s 膝盖已经伸直，躯干还水平趴着 |
 | [startle_knock_holder_scramble](../review/startle_knock_holder_scramble.png) | 第一幕 起哄与旧笔 | 惊颤碰晃笔筒双掌按桌拦笔缩肩 | 退回 · 没有受惊回缩，像是主动去碰倒的；锁肘 |
 | [stifle_yawn_pat_cheeks](../review/stifle_yawn_pat_cheeks.png) | 跨幕 日常回应 | 困意袭来左手掩口憋住一个小哈欠，眼角微眯后双手张开轻轻拍了拍两边脸颊给自己提神 | 退回 · 双手悬在头两侧，像投降 |
-| [street_dab_groove](../review/street_dab_groove.png) | 第五幕 314 安全屋轮播 | M76 街舞律动接经典 Dab 定格 | 退回 · 读不出 Dab；从弓步一下回到直立 |
-| [street_thomas_groove](../review/street_thomas_groove.png) | 第五幕 314 安全屋轮播 | M71 街舞摇滚下潜回旋步 | 退回 · 人悬空坐着，没有手撑地 |
 | [stretch](../review/stretch.png) | 跨幕 起坐、点播和接笔 | /150 放松久坐的肩背 | 退回 · 收势时手腕下垂，像提线木偶 |
 | [stretch_far](../review/stretch_far.png) | 跨幕 惊跳、疲劳与偶发动作 | 伸懒腰，胳膊伸得太高了，脖子往后仰得太过，停在那儿 | 退回 · 同上 |
 | [stretch_forward](../review/stretch_forward.png) | 跨幕 惊跳、疲劳与偶发动作 | 十指交叉，胳膊往前推出去伸一伸 | 退回 · 两腕交叉成 X，没有十指交叉往前推 |
@@ -211,7 +196,6 @@
 | [write_card](../review/write_card.png) | 跨幕 书写、杯子与坐姿待机 | 一笔一笔写得很认真，写完吹一吹墨 | 退回 · 没有卡片，没有吹墨 |
 | [yawn_cover](../review/yawn_cover.png) | 跨幕 书写、杯子与坐姿待机 | 捂着嘴打了个哈欠 | 退回 · 手捂的是眼睛 |
 | [yawn_stifle](../review/yawn_stifle.png) | 跨幕 惊跳、疲劳与偶发动作 | 憋住一个哈欠，嘴抿着，眼睛有点湿 | 退回 · 手没抬起来 |
-| [zombie_thriller_dance](../review/zombie_thriller_dance.png) | 第五幕 314 安全屋轮播 | M84 Thriller · 迈克尔僵尸舞 | 退回 · 像 Dab，不像 Thriller |
 | [stance_shell_rejection_glitch](../review/stance_shell_rejection_glitch.png) | 第三幕 惊吓与异变 | 躯壳排异三帧骨骼抽动瞬间归零 | 存疑 · 动作辨识度 |
 | [tap_pen](../review/tap_pen.png) | 跨幕 书写、杯子与坐姿待机 | 拿笔在本子上轻轻点几下 | 存疑 · 动作辨识度 |
 | [tuck_hair_pearl_pin](../review/tuck_hair_pearl_pin.png) | 跨幕 日常回应 | 停笔微侧头，右手食中指避开右鬓珍珠发卡轻柔地将垂落的鬓发拢到右耳后 | 存疑 · 动作辨识度 |
