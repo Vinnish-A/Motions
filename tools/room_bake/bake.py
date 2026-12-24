@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 CACHE = Path(__file__).resolve().parent / '.cache'
 OUT = ROOT / 'assets/momo-games/img/room'
 PASSES = ['amb', 'front', 'lamp', 'bounce', 'mon', 'spill', 'win']
+SUN = ['sun', 'patch']               # the sunset the run opens on
 CURTAIN = [440, 0, 360, 700]        # what a moved curtain can change
 CHAIR = [560, 200, 800, 700]        # what the chair and its shadow can change
 YAWS = [round(-28 + 4 * i) for i in range(24)]   # degrees, for the empty chair
@@ -20,12 +21,13 @@ YAWS = [round(-28 + 4 * i) for i in range(24)]   # degrees, for the empty chair
 
 def jobs():
     full = PASSES + ['sky:night', 'sky:dusk', 'sky:day', 'bulb']
-    for c in full: yield f'room.{c}', dict(comp=c, n=64)
+    for c in full + SUN + ['sky:sunset', 'sky:twilight']: yield f'room.{c}', dict(comp=c, n=64)
+    for c in SUN + ['sky:sunset', 'sky:twilight']: yield f'open.{c}', dict(comp=c, n=64, crop=CURTAIN, setup=dict(curtain='open'))
     for k, v in (('open', 'open'), ('press', 'press')):
         for c in full: yield f'{k}.{c}', dict(comp=c, n=64, crop=CURTAIN, setup=dict(curtain=v))
     for c in PASSES + ['sky:night', 'bulb']: yield f'door.{c}', dict(comp=c, n=48, cam='door', setup=dict(door=0.5))
     for y in YAWS:
-        for c in PASSES + ['bulb']: yield f'yaw{y}.{c}', dict(comp=c, n=20, crop=CHAIR, setup=dict(yaw=y * np.pi / 180))
+        for c in PASSES + SUN + ['bulb']: yield f'yaw{y}.{c}', dict(comp=c, n=20, crop=CHAIR, setup=dict(yaw=y * np.pi / 180))
 
 
 class Quiet(http.server.SimpleHTTPRequestHandler):

@@ -94,5 +94,21 @@
     ]
    }
   }
+ },
+ "afternoon": {
+  "plates": {
+   "1": "room_afternoon_c1.jpg"
+  },
+  "outs": {
+   "1": "room_afternoon_c1_out.jpg"
+  }
+ },
+ "twilight": {
+  "plates": {
+   "1": "room_twilight_c1.jpg"
+  },
+  "outs": {
+   "1": "room_twilight_c1_out.jpg"
+  }
  }
 }

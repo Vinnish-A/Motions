@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-from bake import CACHE, OUT, CHAIR, CURTAIN, YAWS, PASSES
+from bake import CACHE, OUT, CHAIR, CURTAIN, YAWS, PASSES, SUN
 
 W, H = 1920, 1080
 SRC = Path(__file__).resolve().parent / 'people'      # cut-outs the room is dressed with
@@ -15,6 +15,12 @@ tint = lambda h, k: lin(hexc(h)) / lin(hexc(h)).max() * k
 LOOK = {
     'night': dict(amb=tint('#a9b4cc', .74), front=tint('#c3c4d0', .24), lamp=tint('#ffd9a8', .60), bounce=tint('#ffd2a0', .62), mon=tint('#9db9ff', .085), spill=tint('#7f9cff', .060), win=tint('#8ea9dc', .030), sky=('night', 1.0), bulb=tint('#ffe3b8', 1.6)),
     'dusk': dict(amb=tint('#bcc4d6', 1.35), front=tint('#c8cad6', .5), lamp=tint('#ffdcae', .52), bounce=tint('#ffd6a8', .26), mon=tint('#a8c0ff', .07), spill=tint('#8ea6ff', .045), win=tint('#c4c2cf', .30), sky=('dusk', .62), bulb=tint('#ffe6c0', 1.6)),
+    # tonight's opening: the sun setting into the rain. Warm only where the sun reaches; everything else keeps its own colour, shadows lean blue-violet
+    'afternoon': dict(amb=tint('#cbc6d2', 1.7), front=tint('#ecdfd0', .8), lamp=tint('#ffd9a8', .34), bounce=tint('#ffd2a0', .18), mon=tint('#a8c0ff', .05), spill=tint('#9fb0e8', .03), win=tint('#ffc190', 1.0), sun=tint('#ffad5c', 5.4), patch=tint('#ffb068', 1.7), sky=('sunset', 1.55), bulb=tint('#ffe6bc', 1.2)),
+    'afternoon_out': dict(amb=tint('#a9abca', .66), front=tint('#b8b4c4', .18), mon=tint('#a8c0ff', .08), spill=tint('#9fb0e8', .06), win=tint('#ffb98c', .36), sun=tint('#ffa454', 3.6), patch=tint('#ffa65e', 1.1), sky=('sunset', 1.15)),
+    # on the way to night: the sun is gone, what is left is pink going violet
+    'twilight': dict(amb=tint('#a6a2cc', 1.12), front=tint('#c4bccc', .42), lamp=tint('#ffd9a8', .5), bounce=tint('#ffd2a0', .4), mon=tint('#9db9ff', .07), spill=tint('#8ea2f4', .045), win=tint('#e8a4bc', .5), sun=tint('#ff9c8c', 1.0), patch=tint('#ff9a94', .42), sky=('twilight', 1.05), bulb=tint('#ffe3b8', 1.4)),
+    'twilight_out': dict(amb=tint('#8a8cc0', .5), front=tint('#9c9cc4', .13), mon=tint('#96b0ff', .1), spill=tint('#86a0ff', .075), win=tint('#d898b8', .28), sun=tint('#ff9490', .6), patch=tint('#ff9494', .26), sky=('twilight', .8)),
     'day': dict(amb=tint('#dfe3ea', 2.9), front=tint('#e8e6e4', 1.45), mon=tint('#b4c8ff', .05), win=tint('#e2e8f0', 1.05), sky=('day', 1.0), bulb=tint('#d8d4cc', .5)),
     'out': dict(amb=tint('#7088b8', .34), front=tint('#8494c0', .10), mon=tint('#86a8ff', .11), spill=tint('#6f92ff', .085), win=tint('#86a4e0', .055), sky=('night', .85)),
     'dusk_out': dict(amb=tint('#8094bc', .5), front=tint('#93a0c4', .12), mon=tint('#90acff', .10), spill=tint('#7f9aff', .07), win=tint('#aab0c8', .16), sky=('dusk', .38)),
@@ -26,7 +32,7 @@ def load(n):
     return cache[n]
 def mixed(prefix, look, sky=None):
     L, out = LOOK[look], 0
-    for k in PASSES + ['bulb']:
+    for k in PASSES + SUN + ['bulb']:
         if k in L: out = out + load(f'{prefix}.{k}') * L[k]
     s = load(f'{prefix}.sky:{L["sky"][0]}') if sky is None else sky
     return out + s * L['sky'][1]
@@ -58,7 +64,7 @@ def main():
     edge = M['curtain'][0] + 4
     for k in (1, 3): M['window']['panes_poly'][k] = [[min(x, edge), y] for x, y in M['window']['panes_poly'][k]]
     M['window']['glass_bbox'] = [0, 0, edge, max(y for q in M['window']['panes_poly'] for _, y in q)]
-    for name, look in (('room_night', 'night'), ('room_dusk', 'dusk'), ('room_day', 'day'), ('room_night_out', 'out'), ('room_dusk_out', 'dusk_out'), ('room_endcard', 'endcard')):
+    for name, look in (('room_night', 'night'), ('room_dusk', 'dusk'), ('room_afternoon', 'afternoon'), ('room_afternoon_out', 'afternoon_out'), ('room_twilight', 'twilight'), ('room_twilight_out', 'twilight_out'), ('room_day', 'day'), ('room_night_out', 'out'), ('room_dusk_out', 'dusk_out'), ('room_endcard', 'endcard')):
         pics[name] = save(grade(mixed('room', look)), name + '.jpg')
     save(pics['room_day'], 'room_endcard_day.jpg')
     save(grade(mixed('door', 'night')), 'room_night_door.jpg')
@@ -90,8 +96,12 @@ def main():
         lay = Image.new('RGBA', (W, H)); lay.paste(f, at); lay.putalpha(Image.fromarray((np.asarray(lay.getchannel('A')) * (np.asarray(mask) / 255.0) * (load('room.sky:day').max(2) > 1e-4)).astype('u1')))
         b = lay.getbbox(); lay.crop(b).save(OUT / f'creep/fig_window_{t}.png'); figs[t]['window'] = dict(file=f'fig_window_{t}.png', rect=list(b))
 
+    # act two only ever finds the curtain pulled open while it is still light
+    for t in ('afternoon', 'twilight'):
+        for o in ('', '_out'): save(crop_in(pics[f'room_{t}{o}'], 'open', t + o), f'creep/room_{t}_c1{o}.jpg')
+
     # the chair alone, at every angle it turns through
-    for t, look in (('night', 'night'), ('dusk', 'dusk'), ('day', 'day')):
+    for t, look in (('night', 'night'), ('dusk', 'dusk'), ('afternoon', 'afternoon'), ('twilight', 'twilight'), ('day', 'day')):
         cw, ch = CHAIR[2] // 2, CHAIR[3] // 2; sheet = Image.new('RGB', (cw * 6, ch * 4))
         sky = np.zeros((CHAIR[3], CHAIR[2], 3), 'f4')
         for i, y in enumerate(YAWS): sheet.paste(Image.fromarray(grade(mixed(f'yaw{y}', look, sky=sky))).resize((cw, ch), Image.LANCZOS), (i % 6 * cw, i // 6 * ch))
@@ -110,6 +120,7 @@ def main():
         lay.putalpha(Image.fromarray((np.asarray(lay.getchannel('A')) * (np.asarray(hide) / 255.0)).astype('u1')))
         b = lay.getbbox(); lay.crop(b).save(OUT / f'creep/fig_corner_{t}.png'); figs[t]['corner'] = dict(file=f'fig_corner_{t}.png', rect=list(b))
         old[t]['figs'] = figs[t]
+    for t in ('afternoon', 'twilight'): old[t] = dict(plates={'1': f'room_{t}_c1.jpg'}, outs={'1': f'room_{t}_c1_out.jpg'})
     old['note'] = 'baked by tools/room_bake; states: 1 curtain pulled open, 2 face pressed into it, 5 also someone behind the glass; rect = [x0, y0, x1, y1] in picture px'
     (OUT / 'creep/creep.json').write_text(json.dumps(old, ensure_ascii=False, indent=1) + '\n')
     M = {'note': 'written by tools/room_bake/bake.py mix from site/room.js; px at 1920x1080', **{k: r1(v) if not isinstance(v, dict) else {a: r1(b) for a, b in v.items()} for k, v in M.items()},

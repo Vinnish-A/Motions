@@ -4,15 +4,15 @@ export function roomLayer(){
   const bg=WW.stage.host.querySelector('img'),room=bg.parentNode,el=document.createElement('canvas');
   el.width=1024;el.height=576;
   Object.assign(el.style,{position:'absolute',left:'0',top:'0',width:'100%',height:'100%',pointerEvents:'none'});
-  room.insertBefore(el,room.querySelectorAll('img')[1]||null);
+  room.insertBefore(el,room.querySelector('[data-out]'));
   const g=el.getContext('2d');g.scale(2,2);
   return {el,g,bg};
 }
 // Her chair turned by `yaw` radians, from the baked sheet (tools/room_bake: the same room and the same light at 24
 // angles, room.json chair_sheet). dent 0..1: the back cushion sinks in as if somebody sat there.
 const RECT=[560,200,800,700],YAW0=-28,STEP=4,COUNT=24,COLS=6,sheets=new Map();
-function sheet(bg){
-  const url=bg.src.replace(/(?:creep\/)?room_(night|dusk|day)[^/]*$/,'room_$1_chair.jpg');
+function sheet(bg,light){
+  const url=bg.src.replace(/(?:creep\/)?room_(night|dusk|afternoon|day)[^/]*$/,(_,t)=>`room_${light||t}_chair.jpg`);
   if(!sheets.has(url)){const im=new Image();im.src=url;sheets.set(url,im);}
   return sheets.get(url);
 }
@@ -24,6 +24,14 @@ export function drawChair(g,bg,yaw,dent){
   const put=(n,a)=>{c.globalAlpha=a;c.drawImage(im,n%COLS*w,Math.floor(n/COLS)*h,w,h,0,0,RECT[2],RECT[3]);};
   c.globalCompositeOperation='source-over';
   put(i,1);if(at>i)put(i+1,at-i);
+  const dark=WW.stage.dark;            // while the afternoon outside turns into night, the chair is lit by both
+  if(dark<1){
+    for(const [light,a] of [['twilight',Math.min(1,dark*2)],['night',Math.max(0,dark*2-1)]]){
+      const over=sheet(bg,light);
+      const lay=(n,a)=>{c.globalAlpha=a;c.drawImage(over,n%COLS*w,Math.floor(n/COLS)*h,w,h,0,0,RECT[2],RECT[3]);};
+      if(over.naturalWidth&&a){lay(i,a);if(at>i)lay(i+1,(at-i)*a);}
+    }
+  }
   c.globalAlpha=1;
   if(dent>0){
     // shoulders, then the narrower back below them; the cushion bulges a little under it
