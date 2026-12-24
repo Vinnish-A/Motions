@@ -59,9 +59,12 @@ function body(rig) {
       const s = side === 'R' ? 1 : -1;
       [['index', .9, 1], ['mid', 1, .2], ['ring', 1.05, -.5], ['little', 1.15, -1.3]].forEach(([n, k, w]) => {
         ch.setBoneCharEuler(n + '1' + side, 0, s * w * spread, s * curl * k * .7);
-        ch.setBoneCharEuler(n + '2' + side, 0, 0, s * curl * k * 1.25);
+        ch.setBoneCharEuler(n + '2' + side, 0, 0, s * curl * k * 1.05);
+        ch.setBoneCharEuler(n + '3' + side, 0, 0, s * curl * k * .75);
       });
       ch.setBoneCharEuler('thumb1' + side, .15, s * (.05 + spread * .5), s * (.2 + curl * .3));
+      ch.setBoneCharEuler('thumb2' + side, 0, -s * curl * .4, s * curl * .35);
+      ch.setBoneCharEuler('thumb3' + side, 0, -s * curl * .6, s * curl * .4);
     }
   };
 }
@@ -205,7 +208,7 @@ const POSES = {
       const to = p.eye.clone().add(V(s * .18, (side === 'R' ? .02 : -.17) + .06 * c, -.16));
       const max = .425; if (to.distanceTo(sh) > max) to.sub(sh).setLength(max).add(sh);
       const fold = sh.clone().add(V(s * .1, -.22, .14));
-      p.arm(side, fold.lerp(to, go), V(s * .1, .95, .42 - .2 * c), V(-s * .1, -.35, .95), .3 + .6 * c, .3, V(s, -.6, -.1));
+      p.arm(side, fold.lerp(to, go), V(s * .1, .95, .42 - .2 * c), V(-s * .1, -.35, .95), .22 + .36 * c, .34, V(s, -.6, -.1));
     }
     S.want.jaw = go; S.want.whisper = .2;
   },

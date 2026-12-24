@@ -919,6 +919,7 @@ def sculpt_long_wet_black_hair(
     hair_tris: np.ndarray,
     skin2_joint_names: list[str],
     face_front: "FaceFront",
+    tower: bool = False,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """
     Transform `Hair_00_HAIR` into clumped, uneven, waist/chest-length wet black ghost hair:
@@ -986,7 +987,7 @@ def sculpt_long_wet_black_hair(
         strand_specs.append(("back", float(bx), 1.50, bz, float(rng.uniform(0.62, 0.76)), 0.016, idx_s + 40))
 
     for kind, x0, y0, z0, length, w_half, seed_i, strand in (
-        (*spec, strand) for spec in strand_specs for strand in split_lock(spec[0], spec[5], spec[6])
+        (*spec, strand) for spec in strand_specs for strand in split_lock(spec[0], spec[5], spec[6], tower)
     ):
         n_segs = {"front": 24, "side": 18, "back": 14}[kind]
         v_start = base_v_offset + len(extra_pos)
@@ -1038,7 +1039,7 @@ def sculpt_long_wet_black_hair(
                     skin_z = face_front.over(center[0], center[1]) + 0.0020 + strand["lift"]
                     center[2] = max(skin_z, center[2] * (1.0 - cling) + skin_z * cling) if center[1] > 1.36 else (
                         center[2] * (1.0 - cling) + skin_z * cling)
-                hw = max(0.00009, strand["half"] * (1.0 - along ** strand["tip"]) * min(1.0, 0.25 + along * 5.0))
+                hw = max(0.00009, strand["half"] * (1.0 - along ** strand["tip"]) * min(1.0, (0.02 if tower else 0.25) + along * 5.0))
 
             # Skinning: Head above y=1.35 -> smooth transition to Neck/UpperChest/Chest below y=1.35
             if y >= 1.36:
@@ -1082,11 +1083,25 @@ def sculpt_long_wet_black_hair(
     return all_pos, all_nrm, all_uv, all_jnt, all_wgt, all_tris
 
 
-def split_lock(kind: str, w_half: float, seed: int) -> list[dict | None]:
-    """一绺湿发里的每一根：在绺里的位置、粗细、多长、从哪儿岔开。背后那几条不拆。"""
+def split_lock(kind: str, w_half: float, seed: int, tower: bool) -> list[dict | None]:
+    """
+    一绺湿发里的每一根：在绺里的位置、粗细、多长、从哪儿岔开。背后那几条不拆。
+    tower 是筒子楼用的粗发束：那里她总在几步以外，发丝比一个像素还细，只会碎成黑点。
+    """
     if kind == "back":
         return [None]
     rng = np.random.default_rng(4100 + seed)
+    if tower:
+        reach, w = rng.uniform(0.010, 0.024), max(w_half, 0.0042)
+        out = [{"at": at, "root": 0.0, "half": w * half, "end": end * rng.uniform(0.94, 1.0), "fork": fork * reach,
+                "fork_t": rng.uniform(0.40, 0.62), "curl": 0.0, "freq": 0.0, "phase": 0.0, "lift": 0.00045 * k,
+                "u": rng.uniform(0.02, 0.90), "span": 0.05, "tip": 4.5}
+               for k, (at, half, end, fork) in enumerate(((0.0, 0.58, 0.92, 0.0), (-0.62, 0.40, 0.80, -1.0), (0.58, 0.44, 1.0, 1.0)))]
+        for i in range(5):      # 盖在上面的几根，近看还是头发；不伸出垫底的那片，远了也不碎
+            base = out[i % 3]
+            out.append({**base, "at": base["at"] + rng.uniform(-0.3, 0.3), "root": rng.uniform(0.0, 0.05), "half": max(0.0011, w * 0.16),
+                        "end": base["end"] * 0.93, "lift": 0.0014 + 0.0003 * i, "u": rng.uniform(0.02, 0.96), "span": 0.012, "tip": 2.6})
+        return out
     body, fine = (12, 6) if kind == "front" else (18, 6)
     fork_at, fork_t = rng.uniform(-0.4, 0.4), rng.uniform(0.32, 0.62)
     reach = rng.uniform(0.012, 0.030)
@@ -1445,6 +1460,28 @@ def paint_wet_black_hair_textures(
     return to_raven(hair_img), to_raven(hair_back_img), out_spe
 
 
+def finger_joints(gltf: dict, bones: list[dict]) -> list[dict]:
+    """楼里通用的那副骨架，无名指和小指只有一节，别的手指少最末一节。她要张手抓人，每根手指三节都补齐。"""
+    node = {n["name"]: n for n in gltf["nodes"] if "name" in n}
+    at = {b["name"]: i for i, b in enumerate(bones)}
+    world = {b["name"]: b["wq"] for b in bones}
+    out = []
+    for side in "LR":
+        for short, long in (("thumb", "Thumb"), ("index", "Index"), ("mid", "Middle"), ("ring", "Ring"), ("little", "Little")):
+            for k in (2, 3):
+                name = f"{short}{k}{side}"
+                if name in at:
+                    continue
+                src, up = node[f"J_Bip_{side}_{long}{k}"], f"{short}{k - 1}{side}"
+                q = src.get("rotation", [0.0, 0.0, 0.0, 1.0])
+                (ax, ay, az, aw), (bx, by, bz, bw) = world[up], q
+                world[name] = [aw * bx + ax * bw + ay * bz - az * by, aw * by - ax * bz + ay * bw + az * bx,
+                               aw * bz + ax * by - ay * bx + az * bw, aw * bw - ax * bx - ay * by - az * bz]
+                at[name] = len(bones) + len(out)
+                out.append({"name": name, "parent": at[up], "t": src["translation"], "q": q, "wq": world[name]})
+    return out
+
+
 def export_tongzilou_wraith_bundle(
     tower_html: Path,
     gltf: dict,
@@ -1454,14 +1491,14 @@ def export_tongzilou_wraith_bundle(
 ) -> None:
     """
     Pack `momo-wraith` into the compact quantized binary `MOMO_WRAITH_BUNDLE` format consumed by
-    `tongzilou.html`, mapping each primitive's skin joints onto the 49 runtime bones.
+    `tongzilou.html`, mapping each primitive's skin joints onto the shared 49 runtime bones plus her missing finger joints.
     """
     html = tower_html.read_bytes().decode("utf-8")
     m = re.search(r"const MOMO_VRM_BUNDLE = (\{.*?\});", html)
     if not m:
         raise RuntimeError("Could not locate MOMO_VRM_BUNDLE in reference tongzilou.html")
     ref_bundle = json.loads(m.group(1))
-    bones_49 = ref_bundle["bones"]
+    bones_49 = ref_bundle["bones"] + finger_joints(gltf, ref_bundle["bones"])
     b49_idx = {b["name"]: i for i, b in enumerate(bones_49)}
 
     # Map VRM node names -> 49-bone runtime indices
@@ -1490,19 +1527,19 @@ def export_tongzilou_wraith_bundle(
         "J_Roll_L_Hand": b49_idx["handL"],
         "J_Bip_L_Thumb1": b49_idx["thumb1L"],
         "J_Bip_L_Thumb2": b49_idx["thumb2L"],
-        "J_Bip_L_Thumb3": b49_idx["thumb2L"],
+        "J_Bip_L_Thumb3": b49_idx["thumb3L"],
         "J_Bip_L_Index1": b49_idx["index1L"],
         "J_Bip_L_Index2": b49_idx["index2L"],
-        "J_Bip_L_Index3": b49_idx["index2L"],
+        "J_Bip_L_Index3": b49_idx["index3L"],
         "J_Bip_L_Middle1": b49_idx["mid1L"],
         "J_Bip_L_Middle2": b49_idx["mid2L"],
-        "J_Bip_L_Middle3": b49_idx["mid2L"],
+        "J_Bip_L_Middle3": b49_idx["mid3L"],
         "J_Bip_L_Ring1": b49_idx["ring1L"],
-        "J_Bip_L_Ring2": b49_idx["ring1L"],
-        "J_Bip_L_Ring3": b49_idx["ring1L"],
+        "J_Bip_L_Ring2": b49_idx["ring2L"],
+        "J_Bip_L_Ring3": b49_idx["ring3L"],
         "J_Bip_L_Little1": b49_idx["little1L"],
-        "J_Bip_L_Little2": b49_idx["little1L"],
-        "J_Bip_L_Little3": b49_idx["little1L"],
+        "J_Bip_L_Little2": b49_idx["little2L"],
+        "J_Bip_L_Little3": b49_idx["little3L"],
         "J_Bip_R_Shoulder": b49_idx["shoulderR"],
         "J_Bip_R_UpperArm": b49_idx["upperArmR"],
         "J_Roll_R_UpperArm": b49_idx["upperArmR"],
@@ -1515,19 +1552,19 @@ def export_tongzilou_wraith_bundle(
         "J_Roll_R_Hand": b49_idx["handR"],
         "J_Bip_R_Thumb1": b49_idx["thumb1R"],
         "J_Bip_R_Thumb2": b49_idx["thumb2R"],
-        "J_Bip_R_Thumb3": b49_idx["thumb2R"],
+        "J_Bip_R_Thumb3": b49_idx["thumb3R"],
         "J_Bip_R_Index1": b49_idx["index1R"],
         "J_Bip_R_Index2": b49_idx["index2R"],
-        "J_Bip_R_Index3": b49_idx["index2R"],
+        "J_Bip_R_Index3": b49_idx["index3R"],
         "J_Bip_R_Middle1": b49_idx["mid1R"],
         "J_Bip_R_Middle2": b49_idx["mid2R"],
-        "J_Bip_R_Middle3": b49_idx["mid2R"],
+        "J_Bip_R_Middle3": b49_idx["mid3R"],
         "J_Bip_R_Ring1": b49_idx["ring1R"],
-        "J_Bip_R_Ring2": b49_idx["ring1R"],
-        "J_Bip_R_Ring3": b49_idx["ring1R"],
+        "J_Bip_R_Ring2": b49_idx["ring2R"],
+        "J_Bip_R_Ring3": b49_idx["ring3R"],
         "J_Bip_R_Little1": b49_idx["little1R"],
-        "J_Bip_R_Little2": b49_idx["little1R"],
-        "J_Bip_R_Little3": b49_idx["little1R"],
+        "J_Bip_R_Little2": b49_idx["little2R"],
+        "J_Bip_R_Little3": b49_idx["little3R"],
         "J_Bip_L_UpperLeg": b49_idx["upperLegL"],
         "J_Roll_L_UpperLeg": b49_idx["upperLegL"],
         "J_Aim_L_UpperLeg": b49_idx["upperLegL"],
@@ -1967,6 +2004,9 @@ def build_wraith(src_path: Path, out_path: Path, tower_html: Path | None = None)
     # 5. Optional Export: Compact 49-Bone Runtime Bundle for `tongzilou.html`
     # ------------------------------------------------------------------
     if tower_html:
+        th_pos, th_nrm, th_uv, th_jnt, th_wgt, th_tris = sculpt_long_wet_black_hair(
+            h_pos, h_nrm, h_uv, h_jnt, h_wgt, h_tris, skin2_names, face_front, tower=True
+        )
         hb_pos = read_accessor(gltf, bin_buf, hback_pr["attributes"]["POSITION"])
         hb_uv = read_accessor(gltf, bin_buf, hback_pr["attributes"]["TEXCOORD_0"])
         hb_jnt = read_accessor(gltf, bin_buf, hback_pr["attributes"]["JOINTS_0"])
@@ -2052,12 +2092,12 @@ def build_wraith(src_path: Path, out_path: Path, tower_html: Path | None = None)
                 "name": "Hair_00_HAIR",
                 "group": "hair",
                 "tex": "hair",
-                "pos": wh_pos,
-                "nrm": wh_nrm,
-                "uv": wh_uv,
-                "jnt": wh_jnt,
-                "wgt": wh_wgt,
-                "tris": wh_tris,
+                "pos": th_pos,
+                "nrm": th_nrm,
+                "uv": th_uv,
+                "jnt": th_jnt,
+                "wgt": th_wgt,
+                "tris": th_tris,
                 "skin_names": skin2_names,
             }
         )

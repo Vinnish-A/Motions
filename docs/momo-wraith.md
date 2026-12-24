@@ -31,6 +31,7 @@
 
 ```bash
 # 筒子楼不读 vrm，女鬼写死在页面的 MOMO_WRAITH_BUNDLE 那一行里：--tower 重新导出并只换那一行
+# 导出的这份和 vrm 有两处不同：头发换成粗发束（那里隔着几步，细发丝会碎成黑点），每根手指三节骨头都补齐
 python3 tools/build_momo_wraith.py --tower ../site/dev/tongzilou.html
 python3 tools/build.py
 python3 tools/smoke.py
