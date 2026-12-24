@@ -317,12 +317,8 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     ink.prefill();
 
     perf.on('pagelift', ({ dir }) => {
-      rig.pageBlank();
-      if (dir > 0) {
-        ink.stampOnto(rig.pageCanvas.getContext('2d'), rig.pageCanvas.width, rig.pageCanvas.height, ...rig.pageSize);
-        rig.pageTex.needsUpdate = true;
-        ink.clear();
-      }
+      if (dir > 0) { perf.leaf.takeInk(ink); ink.clear(); } // her ink goes over with the page
+      else { perf.leaf.blank(); rig.pageBlank(); }
     });
     perf.on('pageland', ({ dir }) => {
       if (dir < 0) {

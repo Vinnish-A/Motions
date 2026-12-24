@@ -2,6 +2,7 @@
 // the handwriting generator, the never-looping idle brain, and the performer that layers them.
 import * as THREE from 'three';
 import { makePose, copyPose, ease, TAU, EYES_ALONE } from './rig.js';
+import { Leaf, curve, PINCH, HOLD, LEAF_END } from './page.js';
 
 const V3 = THREE.Vector3, Q = THREE.Quaternion;
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
@@ -326,7 +327,7 @@ const HEADPTS = { mouth: [0, 0.02, 0.085], chin: [0, -0.008, 0.07], eyeL: [0.031
 const hp = (c, k, dx = 0, dy = 0, dz = 0) => { const p = HEADPTS[k]; return c.head(p[0] + dx, p[1] + dy, p[2] + dz); };
 
 // ---------------------------------------------------------------------------
-// Clips. Each: { pen: 'need'|'free'|'any', mug?:true, dur(rng,opts), run(c), end?(c) }
+// Clips. Each: { pen: 'need'|'free'|'aside'|'any' (aside: not in her hand and off the book), mug?:true, dur(rng,opts), run(c), end?(c) }
 // run() writes targets into c.P, which already holds the base posture.
 // ---------------------------------------------------------------------------
 const CLIPS = {};
@@ -411,40 +412,90 @@ def('click_pen', { pen: 'need', dur: () => 1.1, run(c) {
   c.P.R.fingers = [0.5 * (press(0.42) + press(0.62)), 0, 0, 0, 0];
   c.emit(0.42, 'penclick', {}); c.emit(0.62, 'penclick', {});
 }, end(c) { c.P.R.fingers = null; } });
-function flipPage(c, dir, q = 1) {
-  // dir +1: her right page over to the left (next page); -1: back. q: speed (the notebook's flips are quicker)
-  const T = (x) => x / q, d = c.dur, t = c.t;
-  const hand = dir > 0 ? c.P.R : c.P.L, other = dir > 0 ? c.P.L : c.P.R, side = dir > 0 ? 'R' : 'L';
-  const edge = c.nbPt(-dir*.182,-.084,.008);
-  const from=c.saved('from',()=>hand.pos.clone());
-  const reach=c.w(0,T(.60),ease.io), flip=c.w(T(.7),T(1.75),ease.io);
-  const back=c.w(T(1.3),d,ease.io);
-  const hinge=c.nbPt(0,-.084,0);
-  // she lets go once the page is past upright and it falls over by itself; following it down would drag her arm across her front
-  const held=.6-Math.log(1+Math.exp((.6-flip)*14))/14;
-  const onFlip=c.nbPt(-dir*.182*Math.cos(Math.PI*held),-.084,.008+.182*Math.sin(Math.PI*held));
-  const point=from.clone().lerp(onFlip,reach).lerp(from,back);
-  point.y+=.043*Math.sin(Math.PI*reach)+.063*Math.sin(Math.PI*back);
-  handFlat(hand,point,side);
-  hand.eff='tip'; hand.grip='relaxed'; hand.hl=.018/q;
-  hand.d1.set(.30*dir,-.25,.92).normalize();
-  const clear=c.env4(0,T(.5),T(1.9),d);
-  const park=c.nbPt(.195*dir,-.19,.032);
-  other.pos.lerp(park,clear);
-  other.pos.y+=.04*Math.sin(Math.PI*clear);
-  other.d1.lerp(new V3(.40*dir,-.10,.91),clear).normalize();
-  c.P.lean.y+=dir*.26*Math.sin(Math.PI*flip);
-  c.P.lean.x+=.15*flip*(1-back);
-  c.P.page = t < T(0.7) ? (dir > 0 ? 0 : 1) : t > T(1.75) ? (dir > 0 ? 1 : 0) : (dir > 0 ? flip : 1 - flip);
-  c.P.pageDir = dir;
-  c.P.gaze.copy(t < T(0.7) ? edge : c.nbPt(-dir*.182*Math.cos(Math.PI*flip),-.084,.008+.182*Math.sin(Math.PI*flip)).lerp(hinge, 0.4));
-  c.P.lean.z += dir * -0.03 * c.env4(T(0.2), T(0.8), T(1.6), T(2.2));
-  c.emit(T(0.7), 'pagelift', { dir }); c.emit(T(1.22), 'page', { dir }); c.emit(T(1.75), 'pageland', { dir });
+// before a page goes over the pen leaves the book: it lies on the desk beside her right page, slanting the way she holds it,
+// within reach of a bent arm (farther up the hand stops short of it) and clear of the corner she takes the page by
+def('pen_aside', { pen: 'need', dur: () => 0.84, run(c) {
+  const from = c.saved('from', () => c.P.R.pos.clone());
+  c.at(0, () => { // (it is still in her fingers: only where it will lie changes)
+    const nb = c.cfg.notebook, r = c.rig.penRest; c.perf.penAside = true;
+    r.pos.copy(c.nbPt(-nb.w / 2 - 0.050, -0.044)); r.pos.y = c.cfg.desk.top + c.perf.penHome.pos.y - nb.top; r.q.setFromEuler(new THREE.Euler(Math.PI / 2, 0, 2.50 + nb.rotY));
+  });
+  const rest = c.rig.penRest.pos;
+  const h = c.P.R, k = c.w(0, 0.46, ease.io), p = from.clone().lerp(rest, k), open = c.w(0.54, 0.84, ease.io); p.y += 0.022 * Math.sin(Math.PI * k);
+  handPen(h, p); c.P.penHeld = 1 - c.w(0.24, 0.52);
+  if (c.t >= 0.54) { // the pen lies: the fingers open as the hand comes up off it, from where the hand really is (over a pen it is not quite where it is asked)
+    const a = c.saved('off', () => { const b = c.rig.nb('rightHand'), q = b.getWorldQuaternion(new THREE.Quaternion()); return { pos: b.getWorldPosition(new V3()), f: new V3(-1, 0, 0).applyQuaternion(q), p: new V3(0, -1, 0).applyQuaternion(q) }; });
+    handFlat(h, rest.clone().add(new V3(-0.02, 0.058, -0.03)), 'R'); const b = handAsWrist(c.rig, 'R', h);
+    h.pos.copy(a.pos).lerp(b.pos, open); h.eff = 'wrist'; h.d1.copy(a.f).lerp(b.f, open).normalize(); h.d2.copy(a.p).lerp(b.p, open).normalize();
+    h.grip = 'pen'; h.grip2 = 'relaxed'; h.gmix = open; h.straight = true;
+  }
+  c.P.lean.x += 0.22; c.P.lean.y -= 0.06; c.P.shR.y += 0.20; // she reaches over with the shoulder: a straight arm stops short of the pen
+  c.P.gaze.copy(rest);
+}, end(c) { c.perf.penInHand = !(c.P.penHeld < 0.5 || c.t >= c.dur); } });
+
+// and back from there to where she writes: over the pen, then across the page, the hand turning in with the forearm
+def('pen_back', { pen: 'free', dur: () => 1.4, run(c) {
+  const h = c.P.R, rest = c.saved('rest', () => c.rig.penRest.pos.clone()), from = c.saved('from', () => h.pos.clone());
+  if (c.t < 0.26) { handFlat(h, from.clone().lerp(rest.clone().add(new V3(-0.02, 0.035, -0.02)), c.w(0, 0.26, ease.io)), 'R'); h.grip = 'pinch'; c.P.penHeld = 0; }
+  else {
+    const tip = c.W.toWorld(c.W.cur), u = c.w(0.55, 1.3); tip.y += 0.008;
+    handPen(h, tip.lerp(rest.clone().add(new V3(0.02, 0.02, 0.05)), 1 - u)); h.d1.x += 0.3 * (1 - c.w(0.6, 1.4)); h.hl = 0.012; c.P.penHeld = 1;
+  }
+  c.P.lean.x += 0.18; c.P.lean.y -= 0.03; c.P.shR.y += 0.16; c.P.gaze.copy(rest);
+}, end(c) { c.perf.penInHand = c.P.penHeld > 0.5 || c.t >= c.dur; } });
+
+// The page goes over between her finger and thumb (page.js holds the paper). dir +1: her right page over to the left, with
+// her right hand; -1: back, with her left. Times are for a turn of FLIP seconds and scale with the clip's length.
+const FLIP = 2.5;
+const flipLeaf = curve([0.40, 0.62, 0.86, 1.04, 1.20, 1.36, 1.54, 1.76], [0, 1, 2, 3, 4, 5, 6, LEAF_END + 0.6]);
+function flipPage(c, dir) {
+  const q = FLIP / c.dur, t = c.t * q, w = (a, b, e = ease.sine) => e(clamp((t - a) / (b - a), 0, 1));
+  const side = dir > 0 ? 'R' : 'L', m = dir > 0 ? 1 : -1, h = c.P[side], other = dir > 0 ? c.P.L : c.P.R, leaf = c.perf.leaf, nb = c.cfg.notebook;
+  const k = flipLeaf(t), far = dir > 0 ? 0 : 0.13; // going back she takes it further over: her left hand comes into the hand cam's picture only past the fold
+  leaf.turn = t >= 0.40 && t < 1.78 ? { dir, k, hold: w(0.44, 0.60) * (1 - w(1.12 + far, 1.24 + far)) } : null;
+  const world = (x, y, z) => { const cs = Math.cos(nb.rotY), sn = Math.sin(nb.rotY); return new V3(x * cs + z * sn, y, -x * sn + z * cs); }; // book frame direction -> world
+  // the pinching hand: reaching down from above, fingers away from her and turning in as the arm crosses; it rolls with the paper
+  const E = leaf.holdAt(Math.min(k, dir > 0 ? 3.7 : 4.5), dir), cross = clamp(0.5 + dir * E.x / (2 * 0.2), 0, 1); // 0 at the outer edge, 0.5 at the spine
+  const roll = clamp((90 - E.angle * 57.3) * (k < 1 ? 0.25 + 0.75 * k : 1), -40, 24) / 57.3;
+  const f = world(m * (0.10 + 1.3 * cross), -0.22 + 1.1 * cross, 0.97).normalize(), p = new V3(0, -1, 0).applyAxisAngle(f, -m * roll);
+  // (the wrist goes where the hand as it now stands needs it: the forearm does not always let it roll as far as asked)
+  const hand = c.rig.nb(side === 'R' ? 'rightHand' : 'leftHand').getWorldQuaternion(new THREE.Quaternion());
+  const at = (x, y, z) => c.nbPt(x, z, y).sub(new V3(PINCH.x * m, PINCH.y, PINCH.z).applyQuaternion(hand));
+  const pinch = { pos: at(E.x, E.y + 0.013 * (1 - Math.min(1, k)) + 0.032 * w(1.13 + far, 1.28 + far), E.z), f, p };
+  // she lets go past the middle and stays above the leaf while it falls; then flat, once along the fold to press it down
+  const base = handAsWrist(c.rig, side, h), flat = { ...h, pos: new V3(), d1: new V3(), d2: new V3(), pole: new V3() };
+  const rub = w(1.74, 2.06), high = 0.027 + 0.098 * (1 - w(1.46, 1.74)) + 0.02 * w(2.02, 2.2);
+  handFlat(flat, c.nbPt(dir * (0.030 - 0.080 * rub), -0.066 - 0.012 * rub, high), side, -1.1 + 0.1 * rub);
+  const stroke = handAsWrist(c.rig, side, flat);
+  // from where the hand was, to the paper, over, down flat, home
+  const go = w(0, 0.44, ease.io), off = w(1.22 + far, 1.60 + far * 0.7, ease.sine), home = w(1.98, FLIP, ease.io), P = base.pos.clone(), F = base.f.clone(), D = base.p.clone();
+  const to = (g, u) => { P.lerp(g.pos, u); F.lerp(g.f, u).normalize(); D.lerp(g.p, u).normalize(); };
+  to(pinch, go); to(stroke, off); to(base, home);
+  P.y += 0.035 * Math.sin(Math.PI * go) + 0.018 * Math.sin(Math.PI * home);
+  if (home < 1) {
+    h.pos.copy(P); h.eff = 'wrist'; h.straight = true; h.a1 = 'f'; h.d1.copy(F); h.a2 = 'p'; h.d2.copy(D); h.hl = 0.012 / Math.max(1, q);
+    h.pole.lerp(new V3(-0.52 * m, -0.62, -0.5), go * (1 - home));
+    const shut = w(0.42, 0.58) * (1 - w(1.13 + far, 1.27 + far)), pin = w(0.05, 0.36) * (1 - w(1.24 + far, 1.52 + far));
+    h.fingers = null; h.grip = off > 0 ? 'flat' : 'relaxed';
+    if (home > 0) { h.grip2 = 'relaxed'; h.gmix = home; }
+    if (pin >= 1) { h.grip = 'page_open'; h.grip2 = 'page'; h.gmix = shut; }
+    else if (pin > 0) { h.grip2 = 'page_open'; h.gmix = pin; }
+    c.P.hl.finger = 0.035;
+  }
+  // the other hand draws back off the paper for as long as the leaf is in the air
+  const clear = w(0.05, 0.48, ease.io) * (1 - w(1.68, 2.16, ease.io));
+  other.pos.lerp(c.nbPt(dir * 0.262, -0.165, 0.052), clear); other.pos.y += 0.02 * Math.sin(Math.PI * clear); other.d1.lerp(new V3(0.06 * dir, -0.10, 0.95), clear).normalize();
+  const over = w(0.62, 1.20) * (1 - w(1.80, 2.4));
+  c.P.lean.y += dir * 0.27 * over; c.P.lean.x += 0.10 * w(0.1, 0.6) * (1 - w(1.6, FLIP)); c.P.lean.z -= dir * 0.02 * over;
+  c.P.gaze.copy(t < 0.62 ? c.nbPt(-dir * 0.18, HOLD.z, 0.01) : t < 1.5 ? c.nbPt(E.x * 0.7, -0.05, E.y * 0.6) : c.nbPt(-0.06, -0.05, 0));
+  c.emit(0.40 / q, 'pagelift', { dir }); // (the frame the leaf appears: what is on it has to be there)
+  c.emit(1.14 / q, 'page', { dir }); c.emit(1.76 / q, 'pageland', { dir });
 }
-def('page_turn', { pen:'free', dur: () => 2.6, run: (c) => flipPage(c, 1), end(c) { if (c.completed !== false) c.W.newPage(); } });
+const flipDur = (d) => (r, o) => d / (o?.pace || 1); // opts.pace: how much quicker (leafing through several pages)
+def('page_turn', { pen: 'aside', dur: () => FLIP, run: (c) => flipPage(c, 1), end(c) { if (c.completed !== false) c.W.newPage(); } });
 // the notebook under the hand cam: quicker turns (the diary goes back page after page), and her pen scratching lines out
-def('page_back_q', { pen:'free', dur: () => 1.55, run(c) { flipPage(c, -1, 1.9); } });
-def('page_turn_q', { pen:'free', dur: () => 1.4, run: (c) => flipPage(c, 1, 1.9), end(c) { if (c.completed !== false) c.W.newPage(); } });
+def('page_back_q', { pen: 'aside', fixedDuration: true, dur: flipDur(1.9), run: (c) => flipPage(c, -1) });
+def('page_turn_q', { pen: 'aside', fixedDuration: true, dur: flipDur(1.9), run: (c) => flipPage(c, 1), end(c) { if (c.completed !== false) c.W.newPage(); } });
 // opts.path: [[a, b], ...] world points, one pair per line, left to right as she reads; opts.onK(i, k) as the scratch goes
 def('nb_cross', { pen: 'need', dur: (r, o) => 0.3 + (o?.path?.length || 2) * 0.6, run(c) {
   const path = c.opts.path?.length?c.opts.path:[
@@ -851,17 +902,26 @@ def('chin_rest_read', { pen: 'need', dur: (r, o) => (o.ms ? o.ms / 1000 : r.rang
   const lineDur = 2.2, u = (c.t % lineDur) / lineDur; c.P.gaze.copy(W.linePoint(Math.floor(u * 5) / 5 * W.lineLen, (Math.floor(c.t / lineDur) + 2) % 10, 0));
   c.P.headFollow = 0.21; c.P.lid = 0.18 * k;
 } });
+// 手从桌面抬到耳边、再放回去：手腕走一条线，手掌匀着转，胳膊肘不会甩出去
+function toEar(c, from, tip, k) {
+  const L = c.P.L, R = c.rig;
+  const at = (eff, pos, f, p) => {
+    L.eff = eff; L.pos.copy(pos); L.d1.copy(f).normalize(); L.d2.copy(p).normalize();
+    return [R._handFrameQuat('L', L, new Q()), R.wristFor('L', L)];
+  };
+  L.a1 = 'f'; L.a2 = 'p';
+  const [q, w] = at('palm', from, new V3(-0.25, -0.05, 1), new V3(0, -1, 0));
+  const [qe, we] = at('tip', tip, new V3(-0.18, 0.74, -0.52), new V3(-0.88, -0.18, 0.28));
+  q.slerp(qe, k); L.eff = 'wrist'; L.pos.copy(w.lerp(we, k));
+  L.d1.set(1, 0, 0).applyQuaternion(q); L.d2.set(0, -1, 0).applyQuaternion(q);
+  L.grip = k > 0.45 ? 'wave' : 'flat'; L.pole.set(0.36, -0.88, 0.18);
+}
 def('hair_tuck', { dur: (r) => r.range(2.3, 2.9), run(c) {
   const d = c.dur, P = c.P; const t = c.t;
   const from = c.saved('l', () => P.L.pos.clone());
   const a = hp(c, 'templeL', 0.016, -0.004, 0.032), b = hp(c, 'earL', 0.022, -0.006, -0.024);
   const reach = c.w(0, 0.75, ease.reach), slide = c.w(0.75, 1.35, ease.io), back = c.w(1.45, d, ease.io);
-  const p = t < 0.75 ? from.clone().lerp(a, reach) : t < 1.45 ? a.clone().lerp(b, slide) : b.clone().lerp(from, back);
-  const k = t < 0.75 ? reach : t < 1.45 ? 1 : 1 - back;
-  P.L.pos.copy(p); P.L.eff = k > 0.25 ? 'tip' : 'palm';
-  P.L.a1 = 'f'; P.L.d1.set(-0.25, -0.05, 1).lerp(new V3(-0.18, 0.74, -0.52), k).normalize();
-  P.L.a2 = 'p'; P.L.d2.set(0, -1, 0).lerp(new V3(-0.88, -0.18, 0.28), k).normalize();
-  P.L.grip = k > 0.45 ? 'wave' : 'flat'; P.L.pole.set(0.36, -0.88, 0.18);
+  toEar(c, from, a.lerp(b, slide), t < 0.75 ? reach : 1 - back);
   const e = c.env4(0.3, 0.9, 1.3, 1.9);
   P.head.z -= 0.1 * e; P.head.y -= 0.08 * e; P.lean.z -= 0.03 * e;
   c.perf.hairPush = t > 0.6 && t < 1.5 ? 1 : 0;
@@ -1485,16 +1545,13 @@ def('window_linger', { dur: (r) => r.range(4.8, 6.2), run(c) {
 def('tuck_hidden', { dur: (r) => r.range(6, 7.2), run(c) {
   const d = c.dur, P = c.P, L = P.L, t = c.t;
   const from = c.saved('l', () => L.pos.clone());
-  const hide = c.r('hide', 3.0, 4.0), t1 = 0.85, t2 = 1.45, t3 = t2 + hide;
+  const hide = c.r('hide', 3.0, 4.0), t1 = 0.85, t2 = 1.45, t3 = Math.min(t2 + hide, d - 1.5);   // 收手至少 1.5 秒，不甩回来
   // the hand of hair_tuck, only it stays behind the ear
   const temple = hp(c, 'templeL', 0.016, -0.004, 0.032), ear = hp(c, 'earL', 0.022, -0.006, -0.024);
   const reach = c.w(0, t1, ease.reach), slide = c.w(t1, t2, ease.io), back = c.w(t3, d, ease.sine);
-  const k = t < t1 ? reach : t < t3 ? 1 : 1 - clamp((back - 0.36) / 0.64, 0, 1);
-  L.pos.copy(t < t1 ? from.clone().lerp(temple, reach) : t < t3 ? temple.clone().lerp(ear, slide) : back < 0.36 ? ear.clone().lerp(temple, ease.sine(back / 0.36)) : temple.clone().lerp(from, ease.sine((back - 0.36) / 0.64)));
-  L.eff = k > 0.25 ? 'tip' : 'palm';
-  L.a1 = 'f'; L.d1.set(-0.25, -0.05, 1).lerp(new V3(-0.18, 0.74, -0.52), k).normalize();
-  L.a2 = 'p'; L.d2.set(0, -1, 0).lerp(new V3(-0.88, -0.18, 0.28), k).normalize();
-  L.grip = k > 0.45 ? 'wave' : 'flat'; L.pole.set(0.36, -0.88, 0.18);
+  // 先从耳后滑回鬓角，再放下来
+  const off = clamp(back / 0.36, 0, 1), down = clamp((back - 0.36) / 0.64, 0, 1);
+  toEar(c, from, temple.lerp(ear, t < t3 ? slide : 1 - ease.sine(off)), t < t1 ? reach : 1 - ease.io(down));
   const look = c.env4(0.1, 0.8, t3 + 0.2, d - 0.3, ease.io, ease.io);
   P.gaze.lerp(c.env.points.monitor, look); P.headFollow=mix(P.headFollow,.16,look);P.lean.y+=.05*look;if(look>.02)P.eyeSoft=EYES_ALONE;
   P.head.z -= 0.05 * c.env4(0.3, 0.9, t3, t3 + 0.6);
@@ -1720,6 +1777,8 @@ export class Performer {
     //   hairBack(lean) -> the back-hair value; rigUpdate(P, dt) -> true if it updated the rig itself; reset() on recover().
     this.hooks = {};
     this.P = makePose();
+    this.leaf = new Leaf(rig, env.cfg.notebook); // the page while it turns
+    this.penHome = { pos: rig.penRest.pos.clone(), q: rig.penRest.q.clone() }; this.penAside = false; // penAside: it lies beside the book (pen_aside) until she takes it again
     this.writer = new Writer(env.cfg.notebook, rng);
     this.layers = { body: null, head: null };
     this.queue = [];
@@ -1756,12 +1815,13 @@ export class Performer {
     Object.assign(P.hl, { body: 0.32, head: 0.2, hand: 0.13, finger: 0.07, sh: 0.2, expr: 0.25, pole: 0.3, gazeHead: 0.16 });
     P.page = -1; P.pageDir = 1; P.mugHeld = 0; P.mugTip = 0; P.L.straight = P.R.straight = false; P.cupPath=null; P.penMotion=null;
     const c = Math.cos(nb.rotY), s = Math.sin(nb.rotY);
-    const lp = (lx, lz, h) => new V3(nb.x + lx * c + lz * s, nb.top + h, nb.z - lx * s + lz * c);
+    const lp = (lx, lz, h, out = new V3()) => out.set(nb.x + lx * c + lz * s, nb.top + h, nb.z - lx * s + lz * c);
     // her left hand on the page: the elbow out, so forearm and hand come in over the book in one line; the fingers curved and never quite still
     const ft = this.time; handFlat(P.L, lp(0.085, -0.085, 0.024), 'L', -0.5); P.L.pole.set(0.72, -0.62, -0.3); P.L.d1.y = -0.16; P.L.d2.set(-0.12, -1, -0.1);
     P.L.grip = 'rest'; P.L.hl = 0; P.L.fingers = [0, 1, 2, 3, 4].map((i) => 0.05 * Math.sin(ft * 0.43 + i * 0.7) * Math.sin(ft * 0.17 + i * 0.3));
     if (this.penInHand) { handPen(P.R, this.writer.toWorld({ ...this.writer.cur, h: Math.max(0.008, this.writer.cur.h) })); P.penHeld = 1; }
     else { handFlat(P.R, this.rig.penRest.pos.clone().add(new V3(-0.02, 0.03, -0.03)), 'R'); P.R.grip = 'relaxed'; P.penHeld = 0; }
+    if (this.penAside && !this.penInHand) { lp(-0.275, -0.085, 0.064 + cfg.desk.top - nb.top, P.R.pos); lp(0.135, -0.1, 0.046, P.L.pos); } // leafing: both hands rest at the edges, off what is written
     P.R.hl = 0; P.R.fingers = null;
     P.R.grip2=P.L.grip2=null; P.R.gmix=P.L.gmix=0;
     P.gaze.copy(this.penInHand ? this.writer.toWorld(this.writer.cur) : lp(-0.06, -0.08, 0)); P.gaze.y = nb.top;
@@ -1791,9 +1851,11 @@ export class Performer {
     });
   }
   _start(layer, item, fromIdle = false) {
+    if (item.name === 'pen_take' && this.penAside) item = { ...item, name: 'pen_back' };
     const def = CLIPS[item.name];
     if (layer === 'body') {
-      if (def.pen === 'need' && !this.penInHand) { const pre = new Inst(this, 'pen_take', {}, fromIdle); pre.then = item; this.layers.body = pre; return; }
+      if (def.pen === 'need' && !this.penInHand) { const pre = new Inst(this, this.penAside ? 'pen_back' : 'pen_take', {}, fromIdle); pre.then = item; this.layers.body = pre; return; }
+      if (def.pen === 'aside' && !this.penAside) { const pre = new Inst(this, this.penInHand ? 'pen_aside' : 'pen_take', {}, fromIdle); pre.then = item; this.layers.body = pre; return; }
       if (def.pen === 'free' && this.penInHand) { const pre = new Inst(this, 'pen_put', {}, fromIdle); pre.then = item; this.layers.body = pre; return; }
     }
     const inst = new Inst(this, item.name, item.opts, fromIdle); inst.resolve = item.resolve;
@@ -1907,7 +1969,8 @@ export class Performer {
     if (this.paused) { this._applyGaze(0); this.rig.update(P, dt, { bodyDt: 0 }); return; }
     // freezeBody(): the body, head, breath and hands stop dead; only the eyes keep moving
     if (this.bodyFrozen) { this._applyGaze(0); P.fixate = 'lock'; P.blink = false; P.eyesWide = true; this.rig.update(P, dt, { bodyDt: 0, headDt: 0 }); return; }
-    this.time += dt;
+    this.time += dt; this.leaf.turn = null;
+    if (this.penAside && this.penInHand && this.rig._penW >= 0.999 && this.layers.body?.name !== 'pen_aside') { this.penAside = false; this.rig.penRest.pos.copy(this.penHome.pos); this.rig.penRest.q.copy(this.penHome.q); }
     const sp = this.special;
     if (sp?.type === 'peek') return this._peekFrame(dt);
     if (sp?.type === 'freeze' || sp?.type === 'slump' || this.rig.frozen) { this.typer.on = false; this.rig.update(P, dt); return; }
@@ -2053,6 +2116,7 @@ export class Performer {
     P.R.key = P.L.key = this._handKey;
     if (this.penHand === 'L') this._penMirror(P);
     if (!this.hooks?.rigUpdate?.(P, dt)) this.rig.update(P, dt); // host hook: e.g. a frozen tableau updates without time
+    this.leaf.follow();
     if (this._hairReset) { this._hairReset = false; this.rig.resetPhysics?.(); } // a snapped pose would fling the hair
   }
   _adv(inst, dt) {
@@ -2406,7 +2470,7 @@ export class Performer {
     else { P.blink = true; P.fixate = 'auto'; P.still = 1 - k; P.breath = mix(0.25, 1, k); P.noise = k; }
     this.env.onPeekFrame?.(k, sp);
     this.writer.update(dt, false);
-    this.rig.update(P, dt);
+    this.rig.update(P, dt); this.leaf.follow();
     if (sp.t >= sp.dur && !sp.resolved) { sp.resolved = true; sp.resolve?.({ name: sp.back ? 'unpeek' : 'peek', done: true }); }
     if (sp.back && sp.t >= sp.dur) { this.special = null; this.softUntil = this.time + 0.6; }
   }
@@ -2448,7 +2512,7 @@ export class Performer {
     const def = CLIPS[name];
     this.idleOn = false;
     if (def) {
-      this.penInHand = def.pen === 'free' ? false : def.pen === 'need' || def.meta.layer === 'head' ? true : this.penInHand;
+      this.penInHand = def.pen === 'free' || def.pen === 'aside' ? false : def.pen === 'need' || def.meta.layer === 'head' ? true : this.penInHand;
       this._fillBase(this.P); this.rig.snapAll(this.P);
       const layer = def.meta.layer === 'head' ? 'head' : 'body';
       if (layer === 'head') this.layers.body = new Inst(this, 'write', { ms: 1e6 }, false);

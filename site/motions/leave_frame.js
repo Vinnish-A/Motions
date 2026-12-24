@@ -406,14 +406,13 @@ export default {
     c.P.R.fingers = null;
     c.rig.hairAirK = p._hairAirK ?? 0.25;
     c.rig._seatedDeskGuard = p._seatedDeskGuard ?? true;
-    for (const [b, q] of p._legQuats || []) {
-      if (b && q && !c.completed) b.quaternion.copy(q);
-    }
-    if (!c.completed) {
-      c.env.setChairOffset?.(0, 0, 0, 0);
-      if (p._scenePos) c.rig.vrm.scene.position.copy(p._scenePos);
-      if (p._sceneRotY != null) c.rig.vrm.scene.rotation.y = p._sceneRotY;
-      if (p._hadPen) c.perf.penInHand = true;
-    }
+    // 走出去以后人就不画了，身子放回椅子的位置：下一个动作（从桌下起来、坐着写字）都从椅子算起。
+    // 不放回来，后面整幕都演在画面右边一米多的地方，椅子一直空着。
+    for (const [b, q] of p._legQuats) if (b) b.quaternion.copy(q);
+    c.env.setChairOffset?.(0, 0, 0, 0);
+    c.rig.vrm.scene.position.copy(p._scenePos);
+    c.rig.vrm.scene.rotation.y = p._sceneRotY;
+    if (c.completed) c.rig.vrm.scene.visible = false;
+    else if (p._hadPen) c.perf.penInHand = true;
   },
 };

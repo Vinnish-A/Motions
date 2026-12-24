@@ -12,22 +12,12 @@ const smooth = (t) => {
 };
 const lerp = (a, b, t) => a.map((x, i) => mix(x, b[i], t));
 
-export function carouselPose(item, seconds) {
-  // Leave the last 0.9 seconds for the dismount. Stop the music-driven
-  // oscillators on the accent, so the held limb doesn't change sides on exit.
-  const length = item.dur - 0.9;
-  const t = min(length, max(0, seconds));
-  const u = t / length;
-  const beat = (t * item.bpm) / 60;
-  const phase = Math.PI * beat;
-  const sway = sin(phase),
-    pulse = sin(phase) ** 2;
-  const release = smooth((seconds - length) / 0.9);
-  const weight = smooth(t / 0.33) * (1 - release);
-  const p = {
-    weight,
-    hipDx: 0.065 * sway,
-    hipDy: -0.05 - 0.045 * pulse,
+// 双脚分开踩实、双手在体侧的站姿。每支舞和登场动作都从这里改。
+export function standing() {
+  return {
+    weight: 1,
+    hipDx: 0,
+    hipDy: 0,
     hipDz: 0,
     spinYaw: 0,
     hipsRx: 0,
@@ -37,7 +27,7 @@ export function carouselPose(item, seconds) {
     spineRy: 0,
     spineRz: 0,
     chestRx: 0,
-    chestRy: 0.14 * sway,
+    chestRy: 0,
     chestRz: 0,
     neckRx: 0,
     neckRy: 0,
@@ -71,6 +61,27 @@ export function carouselPose(item, seconds) {
     gripL: 'cascade',
     gripR: 'cascade',
     smileMorph: 0.33,
+  };
+}
+
+export function carouselPose(item, seconds) {
+  // Leave the last 0.9 seconds for the dismount. Stop the music-driven
+  // oscillators on the accent, so the held limb doesn't change sides on exit.
+  const length = item.dur - 0.9;
+  const t = min(length, max(0, seconds));
+  const u = t / length;
+  const beat = (t * item.bpm) / 60;
+  const phase = Math.PI * beat;
+  const sway = sin(phase),
+    pulse = sin(phase) ** 2;
+  const release = smooth((seconds - length) / 0.9);
+  const weight = smooth(t / 0.33) * (1 - release);
+  const p = {
+    ...standing(),
+    weight,
+    hipDx: 0.065 * sway,
+    hipDy: -0.05 - 0.045 * pulse,
+    chestRy: 0.14 * sway,
   };
   const both = (fn) => {
     fn('L', 1);
@@ -543,7 +554,10 @@ function elbowAngle(a, b, distance, straight) {
 }
 
 export function driveCarousel(THREE, dancer, item, seconds, resetSprings, solveLimbIK) {
-  const p = carouselPose(item, seconds);
+  return drivePose(THREE, dancer, carouselPose(item, seconds), seconds, resetSprings, solveLimbIK);
+}
+
+export function drivePose(THREE, dancer, p, seconds, resetSprings, solveLimbIK) {
   const { Vector3: V, Quaternion: Q, Euler } = THREE;
   const { armU, armL, legU, legL, baseAnkleY } = dancer.limbDims;
   const w = p.weight;
