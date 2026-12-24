@@ -165,6 +165,13 @@ class Writer {
     this.cur = { s: this.col, t: this.line * this.pitch + 0.004, h: 0.012 };
     this.speed = 1; this.down = false; this.mode = 'write';
     this.charsSinceWord = 0; this.wordLen = rng.int(2, 6);
+    this.textOf = null; // (line) => what she is working out on that line: the line is as long as that, and she thinks between lines
+  }
+  _end() {
+    if (this.lineEnd != null) return this.lineEnd; // the hand cam's notebook has measured the text it shows
+    if (!this.textOf) return this.lineLen;
+    let w = 0.002; for (const ch of this.textOf(this.line)) w += ch > '\u2e80' ? 0.006 : 0.003;
+    return clamp(w, 0.006, this.lineLen);
   }
   toWorld(p, out = new V3()) {
     const nb = this.nb, c = Math.cos(nb.rotY), s = Math.sin(nb.rotY);
@@ -217,14 +224,14 @@ class Writer {
     } else if (R.chance(0.25)) {
       this._push({ s: this.col, t: t0 + 0.003, h: 0.004 }, R.range(0.05, 0.14), 'hold');
     }
-    if (this.col > (this.lineEnd ?? this.lineLen)) this._newLine(); // lineEnd: the hand cam's notebook ends a line where its text ends
+    if (this.col > this._end()) this._newLine();
   }
   _newLine() {
     const R = this.rng;
     this.col = R.range(0, 0.004); this.line++;
     if (this.line >= this.maxLines) { this.pageFull = true; this.line = R.int(0, 3); }
     this._push({ s: this.col, t: this.line * this.pitch + 0.003, h: 0.009 }, R.range(0.5, 0.7), 'carry', 0.01); // the whole hand travels back, not a flick
-    this._push({ s: this.col, t: this.line * this.pitch + 0.003, h: 0.006 }, R.range(0.1, 0.4), 'hold');
+    this._push({ s: this.col, t: this.line * this.pitch + 0.003, h: 0.006 }, !this.textOf || this.pageFull ? R.range(0.1, 0.4) : R.chance(0.35) ? R.range(14, 32) : R.range(3, 9), 'hold');
   }
   _genDoodle() {
     // a little flower in the margin: five petal loops and a stem
@@ -411,9 +418,11 @@ function flipPage(c, dir, q = 1) {
   const edge = c.nbPt(-dir*.182,-.084,.008);
   const from=c.saved('from',()=>hand.pos.clone());
   const reach=c.w(0,T(.60),ease.io), flip=c.w(T(.7),T(1.75),ease.io);
-  const back=c.w(T(1.79),d,ease.io);
+  const back=c.w(T(1.3),d,ease.io);
   const hinge=c.nbPt(0,-.084,0);
-  const onFlip=c.nbPt(-dir*.182*Math.cos(Math.PI*flip),-.084,.008+.182*Math.sin(Math.PI*flip));
+  // she lets go once the page is past upright and it falls over by itself; following it down would drag her arm across her front
+  const held=.6-Math.log(1+Math.exp((.6-flip)*14))/14;
+  const onFlip=c.nbPt(-dir*.182*Math.cos(Math.PI*held),-.084,.008+.182*Math.sin(Math.PI*held));
   const point=from.clone().lerp(onFlip,reach).lerp(from,back);
   point.y+=.043*Math.sin(Math.PI*reach)+.063*Math.sin(Math.PI*back);
   handFlat(hand,point,side);
@@ -428,7 +437,7 @@ function flipPage(c, dir, q = 1) {
   c.P.lean.x+=.15*flip*(1-back);
   c.P.page = t < T(0.7) ? (dir > 0 ? 0 : 1) : t > T(1.75) ? (dir > 0 ? 1 : 0) : (dir > 0 ? flip : 1 - flip);
   c.P.pageDir = dir;
-  c.P.gaze.copy(t < T(0.7) ? edge : onFlip.clone().lerp(hinge, 0.4));
+  c.P.gaze.copy(t < T(0.7) ? edge : c.nbPt(-dir*.182*Math.cos(Math.PI*flip),-.084,.008+.182*Math.sin(Math.PI*flip)).lerp(hinge, 0.4));
   c.P.lean.z += dir * -0.03 * c.env4(T(0.2), T(0.8), T(1.6), T(2.2));
   c.emit(T(0.7), 'pagelift', { dir }); c.emit(T(1.22), 'page', { dir }); c.emit(T(1.75), 'pageland', { dir });
 }
@@ -559,6 +568,8 @@ def('cup2_sip', { pen: 'any', dur: () => 4.72, run(c) {
 }, end(c) { const cup = c.rig.cup2; if (cup && cup.visible) { cup.position.y = c.cfg.desk.top; cup.quaternion.identity(); if (cup.userData.shadow) cup.userData.shadow.visible = true; } } });
 
 function grabOri(h) { h.a1 = 't'; h.d1.set(0, 1, 0); h.a2 = 'p'; h.d2.set(0.55, 0, 0.83); h.pole.set(-0.40, -0.78, -0.46); }
+// her hand goes round behind the mug, never over the cocoa
+function round(pos, k) { const s = Math.sin(Math.PI * k); pos.x -= 0.05 * s; pos.y += 0.02 * s; pos.z -= 0.1 * s; }
 function sipLike(c, kind) {
   const d = c.dur, t = c.t, P = c.P, R = P.R;
   const rest = c.rig.mugRest.pos.clone().add(new V3(0, c.cfg.mug.h * 0.5, 0));
@@ -572,7 +583,7 @@ function sipLike(c, kind) {
   const drink = kind === 'check' ? mouth.clone().add(new V3(0.0, -0.12, 0.12)) : kind === 'never' ? mouth.clone().add(new V3(0.004, -0.085, 0.14)) : mouth.clone().add(new V3(0.004, -0.03, 0.05));
   if (kind === 'never') hold.add(new V3(0, -0.035, 0.07));
   R.eff = 'mug'; R.grip = 'mug';
-  if (t < tGrab) { const k = c.w(0.14, tGrab, ease.reach); R.pos.lerpVectors(from, rest, k); R.pos.y += 0.035*Math.sin(Math.PI*k); grabOri(R); R.grip = k > 0.75 ? 'mug' : 'relaxed'; P.mugHeld = 0; }
+  if (t < tGrab) { const k = c.w(0.14, tGrab, ease.reach); R.pos.lerpVectors(from, rest, k); round(R.pos, k); grabOri(R); R.grip = k > 0.75 ? 'mug' : 'relaxed'; P.mugHeld = 0; }
   else if (t < tLift) {
     const k = c.w(tGrab + 0.12, tLift, ease.io); P.mugHeld = c.w(tGrab, tGrab + 0.12);
     const target = kind === 'blow' ? blowPt : drink;
@@ -607,7 +618,10 @@ function sipLike(c, kind) {
     R.d1.set(0, Math.cos(0.18*(1-k)), -Math.sin(0.18*(1-k)));
     R.d2.lerp(new V3(0.95, 0, 0.3), 1-k).normalize();
     P.mugHeld = 1; }
-  else { const k = c.w(tRel, d, ease.sine); P.mugHeld = 1 - c.w(tRel, tRel + 0.1); R.pos.lerpVectors(rest, rest.clone().add(new V3(-0.04, 0.03, -0.05)), k); grabOri(R); R.grip = 'relaxed'; }
+  else { const k = c.w(tRel, d, ease.sine); P.mugHeld = 1 - c.w(tRel, tRel + 0.1); R.pos.lerpVectors(rest, rest.clone().add(new V3(-0.03, 0.05, -0.13)), k); grabOri(R); R.grip = 'relaxed'; }
+  // the forearm comes up from below: the hand tips up on the mug with it, the wrist stays in line
+  P.mugTip = 0.5 * c.env4(tGrab + 0.12, tLift, tDown, tRel, ease.io, ease.io);
+  R.d1.applyAxisAngle(R.d2.normalize(), -P.mugTip);
   const reachK = c.env4(0.2, tGrab, tGrab + 0.3, tLift) + c.env4(tDown, tRel - 0.1, tRel, d);
   P.hip.x -= 0.032 * reachK; P.lean.z += 0.09 * reachK; P.lean.x += 0.06 * reachK; P.lean.y -= 0.12 * reachK; P.shR.y += 0.07 * reachK;
   // read: the eyes stay on her left page, line by line, while she drinks
@@ -644,14 +658,19 @@ export function shortSip(c,never=false) {
   P.cupPath={base,orientation,lip,contact:sip*lift};
   P.mugHeld=hold;
   const handFrame=tilt.clone().multiply(new Q().setFromAxisAngle(new V3(0,1,0),yaw+cfg.mug.handleYaw-Math.PI));
-  const grasp=new V3(-0.089,0.050-0.023*lift,-0.045+0.009*lift).applyQuaternion(handFrame).add(base);
+  // the forearm comes up from below: the hand tips up on the cup with it, or the wrist has to fold sideways
+  const tip2=new Q().setFromAxisAngle(new V3(1,0,0),-0.5*lift);
+  const grasp=new V3(-0.089,0,-0.045+0.009*lift).applyQuaternion(tip2).add(new V3(0,0.050-0.023*lift,0)).applyQuaternion(handFrame).add(base);
   const origin=c.saved('origin',()=>rig.wristFor('R',R));
+  // from the way her hand really lies: thumb up is a quarter turn of the forearm away, never a turn of the wrist
+  const turn=c.saved('turn',()=>rig.nb('rightHand').getWorldQuaternion(new Q()));
+  const held=handFrame.clone().multiply(tip2).multiply(new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(0,0,-1),new V3(-1,0,0),new V3(0,1,0))));
+  const way=turn.clone().slerp(held,reach).premultiply(new Q().setFromAxisAngle(new V3(0,1,0),0.25*Math.sin(Math.PI*reach)));
   R.eff='wrist'; R.a1='t'; R.a2='p';
   R.pos.lerpVectors(origin,grasp,reach);
   R.pos.y+=0.087*Math.sin(Math.PI*reach);
   R.pos.z-=0.095*Math.sin(Math.PI*reach);
-  R.d1.set(0,0.04,1).lerp(axis,reach).normalize();
-  R.d2.set(0,-1,0).lerp(new V3(1,0,0).applyQuaternion(handFrame),reach).normalize();
+  R.d1.set(0,0,1).applyQuaternion(way); R.d2.set(0,-1,0).applyQuaternion(way);
   R.pole.set(-0.69-0.35*lift,-0.83+0.31*lift,-0.25);
   R.grip='rest';R.grip2='mug';R.gmix=hold;
   R.hl=0.012;
@@ -688,7 +707,7 @@ def('hold_mug', { pen: 'free', mug: true, dur: (r, o) => (o.ms ? o.ms / 1000 : r
   const from = c.saved('from', () => P.R.pos.clone());
   const hold=new V3(-.025,1.155,.295);
   P.R.eff = 'mug'; P.R.grip = 'mug';
-  if (t < 0.85) { P.R.pos.lerpVectors(from, rest, c.w(0, 0.85, ease.reach)); grabOri(P.R); P.mugHeld = 0; }
+  if (t < 0.85) { const k = c.w(0, 0.85, ease.reach); P.R.pos.lerpVectors(from, rest, k); round(P.R.pos, k); grabOri(P.R); P.mugHeld = 0; }
   else if (t < d - 1.4) {
     P.mugHeld = c.w(0.85, 0.97); const k = c.w(0.95, 1.9, ease.io); P.R.pos.lerpVectors(rest, hold, k); grabOri(P.R); P.R.d2.lerp(new V3(0.9, 0, 0.4), k).normalize();
     const mugC = c.rig.mug.localToWorld(new V3(0, c.cfg.mug.h * 0.5, 0));
@@ -697,7 +716,7 @@ def('hold_mug', { pen: 'free', mug: true, dur: (r, o) => (o.ms ? o.ms / 1000 : r
     P.lean.x -= 0.05 * k; P.head.x += 0.05 * k;
     c.emit(d * 0.55, 'sip', {});
   } else if (t < d - 0.6) { P.mugHeld = 1; P.R.pos.lerpVectors(hold, rest, c.w(d - 1.4, d - 0.6, ease.io)); grabOri(P.R); }
-  else { P.mugHeld = 1 - c.w(d - 0.6, d - 0.5); P.R.pos.lerpVectors(rest, rest.clone().add(new V3(-0.04, 0.03, -0.05)), c.w(d - 0.6, d)); grabOri(P.R); P.R.grip = 'relaxed'; }
+  else { P.mugHeld = 1 - c.w(d - 0.6, d - 0.5); P.R.pos.lerpVectors(rest, rest.clone().add(new V3(-0.03, 0.05, -0.13)), c.w(d - 0.6, d)); grabOri(P.R); P.R.grip = 'relaxed'; }
   P.gaze.copy(t > 2 && t < d - 2 ? c.rig.mug.position.clone().add(new V3(0,.065,0)) : rest);
   if (P.gaze.equals(rest)) P.head.x -= 0.26;
   P.headFollow = 0.9; P.hl.gazeHead = 0.08; P.hl.head = 0.1; P.expr.relaxed = 0.2 * c.env4(1.5, 2.5, d - 2, d - 1);
@@ -1139,7 +1158,7 @@ def('shh_finger', { dur: (r) => r.range(1.6, 2.0), run(c) {
 } });
 def('point_monitor', { dur: (r) => r.range(1.3, 1.7), run(c) {
   const mon = c.env.points.monitor; const dir = mon.clone().sub(new V3(0.2, 1.2, 0.15)).normalize();
-  gestureL(c, new V3(0.2, 1.2, 0.17), dir, new V3(0, -1, 0.1), 'point', 'monitor', (k) => { c.P.lean.y += 0.08 * k; c.P.expr.happy = 0.12 * k; });
+  gestureL(c, new V3(0.2, 1.2, 0.17), dir, new V3(0, -1, 0.1), 'point', 'monitor', (k) => { c.P.L.straight = true; c.P.lean.y += 0.08 * k; c.P.expr.happy = 0.12 * k; });
 } });
 def('facepalm_soft', { dur: (r) => r.range(2.0, 2.5), run(c) {
   const fh = hp(c, 'forehead', 0.01, 0, 0.02);
@@ -1203,7 +1222,7 @@ def('pen_lip_tap', { pen: 'need', dur: (r) => r.range(2.2, 3.4), run(c) {
   const lip=c.head(-.019,.009,.114-.014*tap); // the cap just off the lower lip, to her right
   R.pos.lerpVectors(from, lip, k); R.eff = 'cap';
   R.d1.lerp(new V3(-.26,-.61,.75),k).normalize(); R.d2.lerp(new V3(0.8, -0.25, -0.55), k).normalize(); // the pen tilted, not upright
-  R.pole.lerp(new V3(-0.62, -0.75, 0.2), k).normalize(); R.grip = 'penrest'; R.hl = 0.05; // elbow off the ribs: no sleeve seam
+  R.pole.lerp(new V3(-0.62, -0.75, 0.2), k).normalize(); R.grip = 'penrest'; R.hl = 0.05; R.straight = true; // elbow off the ribs: no sleeve seam
   const W = c.W, page = W.linePoint(W.col, W.line, 0); page.x += Math.sin(c.t * 1.1) * 0.01;
   P.gaze.copy(page); P.headFollow=mix(P.headFollow,.24,k);
   P.lean.x += 0.03 * k; P.head.z += c.r('tilt', 0.02, 0.05) * k; P.head.x += 0.02 * k - 0.008 * tap;
@@ -1465,32 +1484,24 @@ def('window_linger', { dur: (r) => r.range(4.8, 6.2), run(c) {
 } });
 def('tuck_hidden', { dur: (r) => r.range(6, 7.2), run(c) {
   const d = c.dur, P = c.P, L = P.L, t = c.t;
-  c.rig._allowNearFaceFlex = true;
-  const from = c.saved('l', () => c.rig.wristFor('L', L));
-  const fromD1 = c.saved('ld1', () => L.d1.clone());
-  const fromD2 = c.saved('ld2', () => L.d2.clone());
+  const from = c.saved('l', () => L.pos.clone());
   const hide = c.r('hide', 3.0, 4.0), t1 = 0.85, t2 = 1.45, t3 = t2 + hide;
-  const headP = c.rig.nb('head').getWorldPosition(new V3());
-  const out=c.head(.17,-.039,.104);
-  const b=c.head(.14,-.039,.045);
-  const reach = c.w(0, t1, ease.io), slide = c.w(t1, t2, ease.io), back = c.w(t3, d, ease.io);
-  const envW = t < t1 ? reach : t < t3 ? 1 : 1 - back;
-  const p = t < t1 ? from.clone().lerp(out, reach) : t < t3 ? out.clone().lerp(b, slide)
-    : back < 0.42 ? b.clone().lerp(out, ease.io(back / 0.42)) : out.clone().lerp(from, ease.io((back - 0.42) / 0.58));
-  L.pos.copy(p);
-  L.eff = 'wrist';
-  L.a1 = 'f'; L.d1.copy(fromD1).lerp(new V3(-0.22, 0.82, -0.52), envW).normalize();
-  L.a2 = 'p'; L.d2.copy(fromD2).lerp(new V3(-0.92, -0.22, 0.30), envW).normalize();
-  L.grip = envW > 0.35 ? 'wave' : 'relaxed';
-  L.pole.set(0.42, -0.70, -0.56);
-  L.hl = 0.065;
+  // the hand of hair_tuck, only it stays behind the ear
+  const temple = hp(c, 'templeL', 0.016, -0.004, 0.032), ear = hp(c, 'earL', 0.022, -0.006, -0.024);
+  const reach = c.w(0, t1, ease.reach), slide = c.w(t1, t2, ease.io), back = c.w(t3, d, ease.sine);
+  const k = t < t1 ? reach : t < t3 ? 1 : 1 - clamp((back - 0.36) / 0.64, 0, 1);
+  L.pos.copy(t < t1 ? from.clone().lerp(temple, reach) : t < t3 ? temple.clone().lerp(ear, slide) : back < 0.36 ? ear.clone().lerp(temple, ease.sine(back / 0.36)) : temple.clone().lerp(from, ease.sine((back - 0.36) / 0.64)));
+  L.eff = k > 0.25 ? 'tip' : 'palm';
+  L.a1 = 'f'; L.d1.set(-0.25, -0.05, 1).lerp(new V3(-0.18, 0.74, -0.52), k).normalize();
+  L.a2 = 'p'; L.d2.set(0, -1, 0).lerp(new V3(-0.88, -0.18, 0.28), k).normalize();
+  L.grip = k > 0.45 ? 'wave' : 'flat'; L.pole.set(0.36, -0.88, 0.18);
   const look = c.env4(0.1, 0.8, t3 + 0.2, d - 0.3, ease.io, ease.io);
   P.gaze.lerp(c.env.points.monitor, look); P.headFollow=mix(P.headFollow,.16,look);P.lean.y+=.05*look;if(look>.02)P.eyeSoft=EYES_ALONE;
   P.head.z -= 0.05 * c.env4(0.3, 0.9, t3, t3 + 0.6);
   if (t > t2 && t < t3) { P.still = 1; P.blink = false; P.fixate = 'lock'; P.breath = 0.2; }
   c.perf.hairPush = t > 0.6 && t < t3 ? 1 : 0; c.perf.writeActive = false;
   hfx(c, t2, 'tuck_hidden', 'hidden', { kind: 'drop', ms: Math.round(Math.min(2.6, hide - 0.4) * 1000) }); hfx(c, t3, 'tuck_hidden', 'back');
-}, end(c) { c.rig._allowNearFaceFlex = false; } });
+} });
 
 // ----- director: stares -----
 function stareRun(c, silent) {
@@ -1743,7 +1754,7 @@ export class Performer {
     for (const k in P.expr) P.expr[k] = 0;
     P.lid = 0.08; P.mouth = 0; P.breath = 1; P.noise = 1; P.blink = true; P.still = 0; P.eyesWide = false;
     Object.assign(P.hl, { body: 0.32, head: 0.2, hand: 0.13, finger: 0.07, sh: 0.2, expr: 0.25, pole: 0.3, gazeHead: 0.16 });
-    P.page = -1; P.pageDir = 1; P.mugHeld = 0; P.cupPath=null; P.penMotion=null;
+    P.page = -1; P.pageDir = 1; P.mugHeld = 0; P.mugTip = 0; P.L.straight = P.R.straight = false; P.cupPath=null; P.penMotion=null;
     const c = Math.cos(nb.rotY), s = Math.sin(nb.rotY);
     const lp = (lx, lz, h) => new V3(nb.x + lx * c + lz * s, nb.top + h, nb.z - lx * s + lz * c);
     // her left hand on the page: the elbow out, so forearm and hand come in over the book in one line; the fingers curved and never quite still

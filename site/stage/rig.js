@@ -86,7 +86,7 @@ export function makePose() {
     R: makeHand('R'), L: makeHand('L'),
     expr: { happy: 0, relaxed: 0, sad: 0, surprised: 0, angry: 0 }, lid: 0, mouth: 0,
     breath: 1, noise: 1, blink: true,
-    penHeld: 1, mugHeld: 0, page: -1, pageDir: 1,
+    penHeld: 1, mugHeld: 0, mugTip: 0, page: -1, pageDir: 1,
     phoneHeld: 0, phoneMix: 0, // phone: 0 on the desk .. 1 in the left hand; mix: 0 pinched by the edges .. 1 lying in the palm
     hl: { body: 0.32, head: 0.2, hand: 0.13, finger: 0.07, sh: 0.2, expr: 0.25, pole: 0.3 },
     still: 0, // 0..1, kills micro-noise and secondary motion (stare)
@@ -99,11 +99,11 @@ export function copyPose(d, s) {
   for (const k of ['R', 'L']) {
     const a = d[k], b = s[k];
     a.pos.copy(b.pos); a.eff = b.eff; a.a1 = b.a1; a.d1.copy(b.d1); a.a2 = b.a2; a.d2.copy(b.d2); a.pole.copy(b.pole);
-    a.grip = b.grip; a.grip2 = b.grip2; a.gmix = b.gmix; a.fingers = b.fingers ? b.fingers.slice() : null; a.hl = b.hl;
+    a.grip = b.grip; a.grip2 = b.grip2; a.gmix = b.gmix; a.fingers = b.fingers ? b.fingers.slice() : null; a.hl = b.hl; a.straight = b.straight;
   }
   for (const k in s.expr) d.expr[k] = s.expr[k];
   d.lid = s.lid; d.mouth = s.mouth; d.breath = s.breath; d.noise = s.noise; d.blink = s.blink;
-  d.penMotion=s.penMotion; d.penHeld = s.penHeld; d.mugHeld = s.mugHeld; d.cupPath=s.cupPath; d.page = s.page; d.pageDir = s.pageDir; d.phoneHeld = s.phoneHeld; d.phoneMix = s.phoneMix;
+  d.penMotion=s.penMotion; d.penHeld = s.penHeld; d.mugHeld = s.mugHeld; d.mugTip = s.mugTip; d.cupPath=s.cupPath; d.page = s.page; d.pageDir = s.pageDir; d.phoneHeld = s.phoneHeld; d.phoneMix = s.phoneMix;
   Object.assign(d.hl, s.hl); d.still = s.still;
   return d;
 }
@@ -2405,7 +2405,9 @@ export class Rig {
     const mw = clamp(pose.mugHeld, 0, 1);
     if (mw <= 0.001) { this.mug.position.copy(this.mugRest.pos); this.mug.quaternion.copy(this.mugRest.q); }
     else {
-      const mpos = hand.localToWorld(this.mugGrip.pos.clone()); const mq = hand.getWorldQuaternion(new Q()).multiply(this.mugGrip.q);
+      // mugTip: how far her hand tips up round the mug (rad); the mug itself stays level
+      const tip = new Q().setFromAxisAngle(new V3(0, -1, 0), pose.mugTip || 0), C = this.mugCenterHand;
+      const mpos = hand.localToWorld(this.mugGrip.pos.clone().sub(C).applyQuaternion(tip).add(C)); const mq = hand.getWorldQuaternion(new Q()).multiply(tip).multiply(this.mugGrip.q);
       const e = ease.sine(mw);
       this.mug.position.lerpVectors(this.mugRest.pos, mpos, e); this.mug.quaternion.slerpQuaternions(this.mugRest.q, mq, e);
     }
