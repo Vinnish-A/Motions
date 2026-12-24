@@ -67,7 +67,6 @@ def main():
     for name, look in (('room_night', 'night'), ('room_dusk', 'dusk'), ('room_afternoon', 'afternoon'), ('room_afternoon_out', 'afternoon_out'), ('room_twilight', 'twilight'), ('room_twilight_out', 'twilight_out'), ('room_day', 'day'), ('room_night_out', 'out'), ('room_dusk_out', 'dusk_out'), ('room_endcard', 'endcard')):
         pics[name] = save(grade(mixed('room', look)), name + '.jpg')
     save(pics['room_day'], 'room_endcard_day.jpg')
-    save(grade(mixed('door', 'night')), 'room_night_door.jpg')
 
     # the curtain and the window while nobody looks
     pane = M['window']['panes_poly'][3]; px0, px1 = pane[0][0], min(pane[1][0], edge); base_y = pane[2][1]

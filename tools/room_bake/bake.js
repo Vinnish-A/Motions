@@ -89,8 +89,6 @@ const skies = { night: sky('night'), dusk: sky('dusk'), sunset: sky('sunset'), t
 
 const stream = new THREE.PerspectiveCamera(30, 16 / 9, 0.03, 30);
 stream.position.set(...cfg.camera.pos); stream.lookAt(...cfg.camera.look); stream.updateMatrixWorld();
-const doorCam = new THREE.PerspectiveCamera(40, 16 / 9, 0.03, 30);
-doorCam.position.set(-1.62, 1.62, 1.3); doorCam.lookAt(0.95, 0.98, -0.42); doorCam.updateMatrixWorld();
 
 // lights
 const dir = new THREE.DirectionalLight(0xffffff, 1), spot = new THREE.SpotLight(0xffffff, 1, 0, 1.4, 0.35, 2);
@@ -154,7 +152,6 @@ function setup(v = {}) {
   winFig.visible = false;
   if (v.chair === false) chair.visible = false;
   if (v.yaw != null) { const y = v.yaw, z = -0.13; room.userData.setChairOffset(-z * Math.sin(y), 0, z * (1 - Math.cos(y)), y); }
-  if (v.door) room.userData.setDoor(v.door);
   scene.updateMatrixWorld(true);
 }
 const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -163,10 +160,10 @@ function shoot(cam, crop, jx, jy, rt, buf) {
   const [x, y, w, h] = crop; cam.setViewOffset(W, H, x + jx, y + jy, w, h); cam.updateProjectionMatrix();
   renderer.setRenderTarget(rt); renderer.render(scene, cam); renderer.readRenderTargetPixels(rt, 0, 0, w, h, buf);
 }
-window.bake = ({ comp, setup: v, crop = [0, 0, W, H], n = 48, cam = 'stream' }) => {
+window.bake = ({ comp, setup: v, crop = [0, 0, W, H], n = 48 }) => {
   setup(v); dir.visible = spot.visible = false; sashFor(comp); glass.material.map = null; glass.material.color.set(0); glass.material.needsUpdate = true;
   for (const b of basics) b.m.color.set(0);
-  const [, , w, h] = crop, C = cam === 'door' ? doorCam : stream;
+  const [, , w, h] = crop, C = stream;
   const rt = new THREE.WebGLRenderTarget(w, h, { type: THREE.FloatType, colorSpace: THREE.LinearSRGBColorSpace }), buf = new Float32Array(w * h * 4), acc = new Float32Array(w * h * 3);
   const em = /^sky:/.test(comp) ? comp.slice(4) : null;
   if (em) { glass.material.map = skies[em]; glass.material.color.set(0xffffff); glass.material.needsUpdate = true; }

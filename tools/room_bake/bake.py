@@ -25,7 +25,6 @@ def jobs():
     for c in SUN + ['sky:sunset', 'sky:twilight']: yield f'open.{c}', dict(comp=c, n=64, crop=CURTAIN, setup=dict(curtain='open'))
     for k, v in (('open', 'open'), ('press', 'press')):
         for c in full: yield f'{k}.{c}', dict(comp=c, n=64, crop=CURTAIN, setup=dict(curtain=v))
-    for c in PASSES + ['sky:night', 'bulb']: yield f'door.{c}', dict(comp=c, n=48, cam='door', setup=dict(door=0.5))
     for y in YAWS:
         for c in PASSES + SUN + ['bulb']: yield f'yaw{y}.{c}', dict(comp=c, n=20, crop=CHAIR, setup=dict(yaw=y * np.pi / 180))
 

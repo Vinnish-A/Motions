@@ -56,7 +56,7 @@ from pathlib import Path
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
-from scipy.ndimage import gaussian_filter
+from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 from scipy.spatial import cKDTree
 
 from glb_io import (
@@ -140,8 +140,8 @@ def append_new_texture(gltf: dict, bin_buf: bytearray, pil_img: Image.Image, nam
     return len(gltf["textures"]) - 1
 
 
-def compute_welded_normals(pos: np.ndarray, tris: np.ndarray) -> np.ndarray:
-    q = np.round(pos * 10000.0).astype(np.int64)
+def compute_welded_normals(pos: np.ndarray, tris: np.ndarray, weld: np.ndarray | None = None) -> np.ndarray:
+    q = np.round((pos if weld is None else weld) * 10000.0).astype(np.int64)
     _, inv = np.unique(q, axis=0, return_inverse=True)
     v0 = pos[tris[:, 0]]
     v1 = pos[tris[:, 1]]
@@ -155,6 +155,162 @@ def compute_welded_normals(pos: np.ndarray, tris: np.ndarray) -> np.ndarray:
     lengths = np.linalg.norm(vn, axis=1, keepdims=True)
     vn = np.where(lengths > 1e-10, vn / np.maximum(lengths, 1e-10), np.array([[0.0, 0.0, 1.0]]))
     return vn.astype(np.float32)
+
+
+def append_delta(gltf: dict, bin_buf: bytearray, delta: np.ndarray, box: bool) -> int:
+    """表情的位移只存动了的那些顶点。"""
+    moved = np.where(np.abs(delta).max(axis=1) > 1e-5)[0]
+    if len(moved) > len(delta) * 0.7:
+        return append_accessor(gltf, bin_buf, delta, 5126, "VEC3", include_minmax=box)
+    acc = {"componentType": 5126, "count": len(delta), "type": "VEC3"}
+    if box:
+        acc["min"], acc["max"] = ([float(v) for v in f(axis=0)] for f in (delta.min, delta.max))
+    if len(moved):
+        acc["sparse"] = {
+            "count": len(moved),
+            "indices": {"bufferView": append_buffer_view(gltf, bin_buf, moved.astype(np.uint16).tobytes()), "componentType": 5123},
+            "values": {"bufferView": append_buffer_view(gltf, bin_buf, delta[moved].astype(np.float32).tobytes())},
+        }
+    gltf["accessors"].append(acc)
+    return len(gltf["accessors"]) - 1
+
+
+def refine_primitive(gltf: dict, bin_buf: bytearray, pr: dict, pick) -> None:
+    """把 `pick(三角形重心)` 选中的三角形一分为四，新顶点落在原来网格线的弯度上（四点插值），原顶点不动。
+
+    新顶点只是旧顶点的固定线性组合，所以每个表情都用同一组权重，眼皮、虹膜的轮廓张合时都是圆的。
+    没选中的邻居沿着被切开的边一起切，不留裂缝。"""
+    pos = read_accessor(gltf, bin_buf, pr["attributes"]["POSITION"]).astype(np.float64)
+    tris = read_accessor(gltf, bin_buf, pr["indices"]).reshape(-1, 3).astype(np.int64)
+    _, first, weld = np.unique(np.round(pos * 1e5).astype(np.int64), axis=0, return_index=True, return_inverse=True)
+    wp, wt = pos[first], weld[tris]
+    edge = lambda a, b: (min(a, b), max(a, b))
+    uses: Counter = Counter(edge(t[i], t[(i + 1) % 3]) for t in wt for i in range(3))
+    near: dict[int, set[int]] = {}
+    for a, b in uses:
+        near.setdefault(a, set()).add(b)
+        near.setdefault(b, set()).add(a)
+
+    def beyond(a: int, b: int):
+        """网格线从 b 走到 a 以后接着往哪走；开口边只沿着开口走。"""
+        d = wp[a] - wp[b]
+        size = np.linalg.norm(d)
+        best, best_cos = None, 0.72
+        for c in near[a]:
+            if c == b or (uses[edge(a, b)] == 1 and uses[edge(a, c)] != 1):
+                continue
+            e = wp[c] - wp[a]
+            cos = float(d @ e) / (size * np.linalg.norm(e) + 1e-12)
+            if cos > best_cos:
+                best, best_cos = c, cos
+        return (best, size / np.linalg.norm(wp[best] - wp[a])) if best is not None else None
+
+    split = {edge(t[i], t[(i + 1) % 3]) for t, c in zip(wt, pos[tris].mean(axis=1)) if pick(c) for i in range(3)}
+    curve = {}
+    for a, b in split:
+        w = {a: 0.5, b: 0.5}
+        for u, v in ((a, b), (b, a)):
+            on = beyond(u, v)
+            if on:   # -1/16 *（u 处的二阶差分），外面那一段按长度折算
+                c, k = on
+                for i, x in ((c, k), (u, -1.0 - k), (v, 1.0)):
+                    w[i] = w.get(i, 0.0) - x / 16.0
+        curve[(a, b)] = w
+
+    mids: dict[tuple[int, int], int] = {}
+    pairs = []
+    out = []
+
+    def mid(a: int, b: int) -> int:
+        key = edge(a, b)
+        if key not in mids:
+            mids[key] = len(pos) + len(pairs)
+            pairs.append(key)
+        return mids[key]
+
+    for t, w in zip(tris, wt):
+        m = [mid(t[i], t[(i + 1) % 3]) if edge(w[i], w[(i + 1) % 3]) in split else None for i in range(3)]
+        a, b, c = t
+        n = sum(x is not None for x in m)
+        if n == 3:
+            out += [(a, m[0], m[2]), (m[0], b, m[1]), (m[2], m[1], c), (m[0], m[1], m[2])]
+        elif n == 0:
+            out.append((a, b, c))
+        else:
+            while m[0] is None or (n == 2 and m[1] is None):   # 转到切开的边排在前面
+                a, b, c, m = b, c, a, m[1:] + m[:1]
+            if n == 1:
+                out += [(a, m[0], c), (m[0], b, c)]
+            else:
+                out += [(m[0], b, m[1]), (a, m[0], m[1]), (a, m[1], c)]
+
+    ia, ib = np.array(pairs).T
+    rows = [curve[edge(weld[a], weld[b])] for a, b in pairs]
+
+    def bend(values: np.ndarray) -> np.ndarray:
+        values = values.astype(np.float64)
+        return np.vstack([values, [sum(values[first[i]] * w for i, w in row.items()) for row in rows]]).astype(np.float32)
+
+    def halve(values: np.ndarray) -> np.ndarray:
+        return np.vstack([values, (values[ia] + values[ib]) * 0.5]).astype(np.float32)
+
+    joints = read_accessor(gltf, bin_buf, pr["attributes"]["JOINTS_0"])
+    weights = read_accessor(gltf, bin_buf, pr["attributes"]["WEIGHTS_0"]).astype(np.float64)
+    new_j, new_w = [], []
+    for a, b in pairs:
+        acc: dict[int, float] = {}
+        for v in (a, b):
+            for j, w in zip(joints[v], weights[v]):
+                acc[int(j)] = acc.get(int(j), 0.0) + float(w) * 0.5
+        top = sorted(acc.items(), key=lambda x: -x[1])[:4]
+        top += [(0, 0.0)] * (4 - len(top))
+        total = sum(w for _, w in top)
+        new_j.append([j for j, _ in top])
+        new_w.append([w / total for _, w in top])
+    normal = halve(read_accessor(gltf, bin_buf, pr["attributes"]["NORMAL"]))
+    normal /= np.linalg.norm(normal, axis=1, keepdims=True)
+
+    put = lambda arr, kind, comp=5126, box=False: append_accessor(gltf, bin_buf, arr, comp, kind, include_minmax=box)
+    pr["attributes"] = {
+        "POSITION": put(bend(pos), "VEC3", box=True),
+        "NORMAL": put(normal, "VEC3"),
+        "TEXCOORD_0": put(halve(read_accessor(gltf, bin_buf, pr["attributes"]["TEXCOORD_0"])), "VEC2"),
+        "JOINTS_0": put(np.vstack([joints, new_j]).astype(np.uint16), "VEC4", 5123),
+        "WEIGHTS_0": put(np.vstack([weights, new_w]).astype(np.float32), "VEC4"),
+    }
+    for target in pr["targets"]:
+        target["POSITION"] = append_delta(gltf, bin_buf, bend(read_accessor(gltf, bin_buf, target["POSITION"])), True)
+        if "NORMAL" in target:
+            target["NORMAL"] = append_delta(gltf, bin_buf, halve(read_accessor(gltf, bin_buf, target["NORMAL"])), False)
+    pr["indices"] = put(np.array(out, dtype=np.uint32).reshape(-1), "SCALAR", 5125)
+
+
+def smooth(x, a: float, b: float):
+    t = np.clip((np.asarray(x, dtype=np.float64) - a) / (b - a), 0.0, 1.0)
+    return t * t * (3.0 - 2.0 * t)
+
+
+def position_map(uv: np.ndarray, tris: np.ndarray, pos: np.ndarray, width: int, height: int) -> np.ndarray:
+    """每个贴图像素落在脸上哪一点（米）；岛外的像素取最近的岛内点，边上不漏底色。"""
+    out = np.full((height, width, 3), np.nan, dtype=np.float32)
+    px = np.stack([uv[:, 0] * width - 0.5, uv[:, 1] * height - 0.5], axis=1)
+    for t in tris[np.argsort(pos[tris][:, :, 2].max(axis=1))]:      # 叠在一起的，前面的盖后面的
+        (x0, y0), (x1, y1), (x2, y2) = px[t]
+        det = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2)
+        if abs(det) < 1e-9:
+            continue
+        xs = np.arange(max(0, math.floor(min(x0, x1, x2))), min(width - 1, math.ceil(max(x0, x1, x2))) + 1)
+        ys = np.arange(max(0, math.floor(min(y0, y1, y2))), min(height - 1, math.ceil(max(y0, y1, y2))) + 1)
+        if not len(xs) or not len(ys):
+            continue
+        gx, gy = np.meshgrid(xs, ys)
+        a = ((y1 - y2) * (gx - x2) + (x2 - x1) * (gy - y2)) / det
+        b = ((y2 - y0) * (gx - x2) + (x0 - x2) * (gy - y2)) / det
+        c = 1.0 - a - b
+        ok = (a > -1e-3) & (b > -1e-3) & (c > -1e-3)
+        out[gy[ok], gx[ok]] = a[ok, None] * pos[t[0]] + b[ok, None] * pos[t[1]] + c[ok, None] * pos[t[2]]
+    idx = distance_transform_edt(np.isnan(out[:, :, 0]), return_distances=False, return_indices=True)
+    return out[idx[0], idx[1]]
 
 
 def rasterize_vertex_weights_to_uv(
@@ -762,12 +918,14 @@ def sculpt_long_wet_black_hair(
     hair_wgt: np.ndarray,
     hair_tris: np.ndarray,
     skin2_joint_names: list[str],
+    face_front: "FaceFront",
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     """
     Transform `Hair_00_HAIR` into clumped, uneven, waist/chest-length wet black ghost hair:
     - Stretches existing side & back hair downward (`y -> 0.80m`) and pulls front bangs unevenly down over forehead/eyes.
-    - Appends 32 bespoke multi-segment tapered wet hair ribbons hanging over 65% of her face (with eerie eye slits!)
-      and draping down her chest & back, smoothly skinned across `Head -> Neck -> UpperChest -> Chest`.
+    - Hangs wet locks over 65% of her face (with eerie eye slits!) and down her chest & back, smoothly skinned
+      across `Head -> Neck -> UpperChest -> Chest`. 挡脸和两鬓的每一绺都由几十根单独的发丝拼成，发尾参差、分叉，
+      贴着脸面垂下去；背后的仍是整条。
     """
     j_map = {name: i for i, name in enumerate(skin2_joint_names)}
     j_head = j_map["J_Bip_C_Head"]
@@ -802,6 +960,7 @@ def sculpt_long_wet_black_hair(
     extra_jnt = []
     extra_wgt = []
     extra_tris = []
+    extra_nrm = {}
     base_v_offset = len(pos)
 
     rng = np.random.default_rng(1031)
@@ -826,12 +985,16 @@ def sculpt_long_wet_black_hair(
         bz = -math.sqrt(max(0.002, 0.112 ** 2 - float(bx) ** 2)) - 0.006
         strand_specs.append(("back", float(bx), 1.50, bz, float(rng.uniform(0.62, 0.76)), 0.016, idx_s + 40))
 
-    n_segs = 14
-    for kind, x0, y0, z0, length, w_half, seed_i in strand_specs:
+    for kind, x0, y0, z0, length, w_half, seed_i, strand in (
+        (*spec, strand) for spec in strand_specs for strand in split_lock(spec[0], spec[5], spec[6])
+    ):
+        n_segs = {"front": 24, "side": 18, "back": 14}[kind]
         v_start = base_v_offset + len(extra_pos)
         sway_phase = seed_i * 1.37
         for si in range(n_segs + 1):
             t = si / n_segs
+            if strand:      # 一绺里的发丝在同样的高度上转弯，互不穿插；长短靠两头收
+                t = min(max(t, strand["root"]), strand["end"])
             y = y0 - length * t
             # Organic curve hugging face/chest/back without intersecting head/chest skin!
             sway_x = (0.0095 * math.sin(t * 5.6 + sway_phase) + 0.0042 * math.cos(t * 11.4 - sway_phase)) * (t ** 0.85)
@@ -849,7 +1012,7 @@ def sculpt_long_wet_black_hair(
                 shoulder_push = 0.025 * np.clip((1.36 - y) / 0.14, 0.0, 1.0)
                 x = x0 + math.copysign(shoulder_push, x0) + sway_x
                 z = z0 + 0.035 * np.clip((1.30 - y) / 0.25, 0.0, 1.0)
-                n_dir = np.array([math.copysign(1.0, x0), 0.0, 0.25])
+                n_dir = np.array([math.copysign(0.75, x0), 0.0, 0.66])
             else:
                 back_push = -0.028 * np.clip((1.34 - y) / 0.22, 0.0, 1.0)
                 x = x0 * (1.0 + 0.12 * t) + sway_x
@@ -862,6 +1025,20 @@ def sculpt_long_wet_black_hair(
             # Taper into sharp wet clumped needle tip
             taper = (1.0 - (t ** 1.45)) * (0.85 + 0.15 * math.sin(t * math.pi))
             hw = max(0.00018, w_half * taper)
+
+            center = np.array([x, y, z], dtype=np.float64)
+            if strand:
+                along = (t - strand["root"]) / (strand["end"] - strand["root"])
+                off = strand["at"] * w_half * (1.0 - 0.62 * t ** 1.6)
+                off += strand["fork"] * max(0.0, t - strand["fork_t"]) ** 1.3
+                off += strand["curl"] * math.sin(t * strand["freq"] + strand["phase"]) * t
+                center += tangent_w * off + n_dir * (strand["lift"] + 0.0012 * (1.0 - strand["at"] ** 2))
+                if kind == "front":      # 从眼睛那一带起贴着脸，过了下巴再松开
+                    cling = float(smooth(1.525 - center[1], 0.0, 0.07) * smooth(center[1], 1.315, 1.375))
+                    skin_z = face_front.over(center[0], center[1]) + 0.0020 + strand["lift"]
+                    center[2] = max(skin_z, center[2] * (1.0 - cling) + skin_z * cling) if center[1] > 1.36 else (
+                        center[2] * (1.0 - cling) + skin_z * cling)
+                hw = max(0.00009, strand["half"] * (1.0 - along ** strand["tip"]) * min(1.0, 0.25 + along * 5.0))
 
             # Skinning: Head above y=1.35 -> smooth transition to Neck/UpperChest/Chest below y=1.35
             if y >= 1.36:
@@ -878,12 +1055,14 @@ def sculpt_long_wet_black_hair(
             ws = sum(jw_w) or 1.0
             jw_w = [w / ws for w in jw_w]
 
-            center = np.array([x, y, z], dtype=np.float64)
-            u_base = ((seed_i * 0.13) % 0.82) + 0.05
+            u_base = strand["u"] if strand else ((seed_i * 0.13) % 0.82) + 0.05
             for side_idx, sgn in enumerate((-1.0, 1.0)):
                 pt = center + tangent_w * (sgn * hw)
+                if strand:      # 两边的法线往外翻，一根发丝看着是圆的
+                    round_n = n_dir + tangent_w * (sgn * 0.6)
+                    extra_nrm[base_v_offset + len(extra_pos)] = round_n / np.linalg.norm(round_n)
                 extra_pos.append(pt)
-                extra_uv.append([u_base + side_idx * 0.06, 0.06 + 0.88 * t])
+                extra_uv.append([u_base + side_idx * (strand["span"] if strand else 0.06), 0.06 + 0.88 * t])
                 extra_jnt.append(jw_j)
                 extra_wgt.append(jw_w)
 
@@ -894,12 +1073,78 @@ def sculpt_long_wet_black_hair(
             extra_tris.append([r0 + 1, r1 + 1, r1])
 
     all_pos = np.vstack([pos, np.array(extra_pos, dtype=np.float64)]).astype(np.float32)
-    all_uv = np.vstack([hair_uv, np.array(extra_uv, dtype=np.float32)]).astype(np.float32)
+    all_uv = np.vstack([hair_uv * [2.0, 1.0], np.array(extra_uv, dtype=np.float32)]).astype(np.float32)
     all_jnt = np.vstack([jnt, np.array(extra_jnt, dtype=np.uint16)]).astype(np.uint16)
     all_wgt = np.vstack([wgt, np.array(extra_wgt, dtype=np.float32)]).astype(np.float32)
     all_tris = np.vstack([hair_tris, np.array(extra_tris, dtype=np.uint32)]).astype(np.uint32)
     all_nrm = compute_welded_normals(all_pos, all_tris)
+    all_nrm[list(extra_nrm)] = np.array(list(extra_nrm.values()), dtype=np.float32)
     return all_pos, all_nrm, all_uv, all_jnt, all_wgt, all_tris
+
+
+def split_lock(kind: str, w_half: float, seed: int) -> list[dict | None]:
+    """一绺湿发里的每一根：在绺里的位置、粗细、多长、从哪儿岔开。背后那几条不拆。"""
+    if kind == "back":
+        return [None]
+    rng = np.random.default_rng(4100 + seed)
+    body, fine = (12, 6) if kind == "front" else (18, 6)
+    fork_at, fork_t = rng.uniform(-0.4, 0.4), rng.uniform(0.32, 0.62)
+    reach = rng.uniform(0.012, 0.030)
+    # 里层三片宽的垫底，远看是实的一绺；外面盖着一根根的发丝
+    out = [{"at": at, "root": 0.035, "half": w_half * 0.40, "end": end, "fork": side * reach * 0.8, "fork_t": fork_t,
+            "curl": 0.0, "freq": 0.0, "phase": 0.0, "lift": -0.0003 - 0.00012 * k, "u": rng.uniform(0.02, 0.90), "span": 0.06, "tip": 1.3}
+           for k, (at, end, side) in enumerate(((-0.52, 0.86, -1.0), (0.50, 0.92, 1.0), (0.0, 0.80, 0.0)))]
+    for i in range(body + fine):
+        thin = i >= body
+        at = rng.uniform(-1.25, 1.25) if thin else (i + rng.uniform(0.1, 0.9)) / body * 2.0 - 1.0
+        out.append({
+            "at": at,
+            "root": rng.uniform(0.0, 0.11) if kind == "front" else rng.uniform(0.0, 0.07),      # 发根参差，混进头顶的头发里
+            "half": rng.uniform(0.00017, 0.00026) if thin else w_half / body * rng.uniform(1.5, 2.6),
+            "end": rng.uniform(0.45, 1.0) if thin else rng.uniform(0.66, 1.0),
+            "fork": (1.0 if at > fork_at else -1.0) * reach * rng.uniform(0.5, 1.2),
+            "fork_t": fork_t + rng.uniform(-0.06, 0.06),
+            "curl": rng.uniform(0.0012, 0.0040) if thin else rng.uniform(0.0, 0.0009),
+            "freq": rng.uniform(5.0, 11.0),
+            "phase": rng.uniform(0.0, math.tau),
+            "lift": (i * 7 % (body + fine)) * 0.00012,      # 一根一层，互不穿插
+            "u": rng.uniform(0.02, 0.96),
+            "span": 0.012,
+            "tip": 2.6,
+        })
+    return out
+
+
+class FaceFront:
+    """从正前方看她的脸：每个 (x, y) 上皮肤有多靠前，头发挡住了哪里。"""
+
+    X0, Y0, PER_M = -0.115, 1.620, 5000.0
+
+    def __init__(self, pos: np.ndarray, tris: np.ndarray):
+        self.w, self.h = int(0.230 * self.PER_M), int(0.290 * self.PER_M)
+        uv = np.stack([(pos[:, 0] - self.X0) * self.PER_M / self.w, (self.Y0 - pos[:, 1]) * self.PER_M / self.h], axis=1)
+        z = position_map(uv, tris, pos, self.w, self.h)[:, :, 2]
+        self.z = np.maximum(z, gaussian_filter(z, 0.004 * self.PER_M))
+
+    def sample(self, grid: np.ndarray, x, y) -> np.ndarray:
+        c = np.stack([(self.Y0 - np.asarray(y, float)) * self.PER_M - 0.5, (np.asarray(x, float) - self.X0) * self.PER_M - 0.5])
+        return map_coordinates(grid, c.reshape(2, -1), order=1, mode="nearest").reshape(np.shape(x))
+
+    def over(self, x: float, y: float) -> float:
+        return float(self.sample(self.z, x, y))
+
+    def hair_shadow(self, pos: np.ndarray, tris: np.ndarray) -> np.ndarray:
+        """头发压在脸上的影子：紧挨着发丝一圈实的，再往外一层虚的。"""
+        im = Image.new("L", (self.w, self.h), 0)
+        draw = ImageDraw.Draw(im)
+        px = np.stack([(pos[:, 0] - self.X0) * self.PER_M, (self.Y0 - pos[:, 1]) * self.PER_M], axis=1)
+        front = tris[pos[tris][:, :, 2].min(axis=1) > 0.02]
+        mid = pos[front].mean(axis=1)
+        close = 1.0 - smooth(mid[:, 2] - self.sample(self.z, mid[:, 0], mid[:, 1]), 0.004, 0.022)
+        for k in np.argsort(close):
+            draw.polygon([tuple(px[i]) for i in front[k]], fill=int(255 * close[k]))
+        m = np.asarray(im, dtype=np.float32) / 255.0
+        return np.clip(0.35 * gaussian_filter(m, 0.0008 * self.PER_M) + 0.65 * gaussian_filter(m, 0.0034 * self.PER_M), 0.0, 1.0)
 
 
 def paint_wraith_skin_and_face(
@@ -911,6 +1156,8 @@ def paint_wraith_skin_and_face(
     body_pos: np.ndarray,
     body_uv: np.ndarray,
     body_tris: np.ndarray,
+    face_front: FaceFront,
+    hair_shadow: np.ndarray,
 ) -> tuple[Image.Image, Image.Image, Image.Image]:
     """
     Paint waxy cadaver-pale skin with 3D-accurate sunken bruised eye sockets, Gonjiam dark tear smudges,
@@ -981,6 +1228,13 @@ def paint_wraith_skin_and_face(
     fg = fg * (1.0 - uv_crust * 0.86) + 14.0 * uv_crust * 0.86
     fb = fb * (1.0 - uv_crust * 0.86) + 16.0 * uv_crust * 0.86
 
+    # 头发贴着皮肤的地方留一道影子
+    at = position_map(face_uv, face_tris, face_pos, fw, fh)
+    under = face_front.sample(hair_shadow, at[:, :, 0], at[:, :, 1]) * smooth(at[:, :, 2], 0.015, 0.045)
+    fr *= 1.0 - under * 0.54
+    fg *= 1.0 - under * 0.51
+    fb *= 1.0 - under * 0.46
+
     out_face = Image.fromarray(
         np.stack([np.clip(fr, 0, 255), np.clip(fg, 0, 255), np.clip(fb, 0, 255), f_arr[:, :, 3]], axis=-1).astype(
             np.uint8
@@ -1043,67 +1297,119 @@ def paint_wraith_skin_and_face(
     return out_face, out_body, face_rough_img
 
 
-def paint_gonjiam_eyes_and_mouth(
-    iris_img: Image.Image, white_img: Image.Image, mouth_img: Image.Image
-) -> tuple[Image.Image, Image.Image, Image.Image]:
-    """Flood iris into obsidian-black Gonjiam void, web sclera with dark capillaries, and darken mouth interior."""
-    # 1. Obsidian-black flooded Gonjiam iris (dilated dark necrotic ring, zero bright amber/catchlight)
-    iw, ih = iris_img.size
-    yy, xx = np.mgrid[0:ih, 0:iw].astype(np.float32)
-    i_arr = np.array(iris_img.convert("RGBA"), dtype=np.float32)
-    nx = (xx - iw * 0.5) / (iw * 0.5)
-    ny = (yy - ih * 0.5) / (ih * 0.5)
-    rad = np.sqrt(nx * nx + ny * ny)
-    edge_ring = np.clip((rad - 0.68) / 0.30, 0.0, 1.0)
-    ir = 4.0 + edge_ring * 14.0
-    ig = 5.0 + edge_ring * 11.0
-    ib = 7.0 + edge_ring * 12.0
-    out_iris = Image.fromarray(
-        np.stack([ir, ig, ib, i_arr[:, :, 3]], axis=-1).clip(0, 255).astype(np.uint8), mode="RGBA"
-    )
+EYE_X, EYE_Y = 0.0413, 1.4428          # 虹膜中心
+IRIS_RX, IRIS_RY = 0.0116, 0.0133     # 虹膜半径
+IRIS_UV = (0.7483, 0.5095, 0.1085, 0.2457)   # 虹膜在贴图上的中心和半径
 
-    # 2. Muddy greyed sclera with dark-crimson ruptured capillaries bleeding toward center
-    ww, wh = white_img.size
-    w_arr = np.array(white_img.convert("RGBA"), dtype=np.float32)
-    wluma = 0.299 * w_arr[:, :, 0] + 0.587 * w_arr[:, :, 1] + 0.114 * w_arr[:, :, 2]
-    wr = wluma * 0.52 + 22.0
-    wg = wluma * 0.47 + 18.0
-    wb = wluma * 0.46 + 18.0
-    out_white = Image.fromarray(
-        np.stack([wr, wg, wb, w_arr[:, :, 3]], axis=-1).clip(0, 255).astype(np.uint8), mode="RGBA"
-    )
-    draw = ImageDraw.Draw(out_white)
+
+def shape_eyes(gltf: dict, bin_buf: bytearray, iris: dict, white: dict) -> None:
+    """虹膜往里凹成一口井，中间盖着一层湿的角膜；眼白的法线按眼球的弧面走。"""
+    pos = read_accessor(gltf, bin_buf, iris["attributes"]["POSITION"]).astype(np.float64)
+    side = np.sign(pos[:, 0])
+    dx = (pos[:, 0] - side * EYE_X) / IRIS_RX
+    dy = (pos[:, 1] - EYE_Y) / IRIS_RY
+    r = np.hypot(dx, dy)
+    pos[:, 2] -= 0.0045 * (1.0 - np.clip(r, 0.0, 1.0) ** 2)
+    nrm = np.stack([dx * 0.95, dy * 0.95, np.ones_like(r)], axis=1)      # 角膜是鼓的，反光只有一小点
+    nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
+    iris["attributes"]["POSITION"] = append_accessor(gltf, bin_buf, pos.astype(np.float32), 5126, "VEC3", include_minmax=True)
+    iris["attributes"]["NORMAL"] = append_accessor(gltf, bin_buf, nrm.astype(np.float32), 5126, "VEC3")
+
+    pos = read_accessor(gltf, bin_buf, white["attributes"]["POSITION"]).astype(np.float64)
+    side = np.sign(pos[:, 0])
+    nrm = np.stack([(pos[:, 0] - side * EYE_X) / 0.026 + side * 0.12, (pos[:, 1] - EYE_Y) / 0.026, np.ones(len(pos))], axis=1)
+    nrm /= np.linalg.norm(nrm, axis=1, keepdims=True)
+    white["attributes"]["NORMAL"] = append_accessor(gltf, bin_buf, nrm.astype(np.float32), 5126, "VEC3")
+
+
+def grow_veins(seed: int, per_mm: float = 40.0) -> np.ndarray:
+    """眼白上的血丝：从眼角和眼皮底下长出来，在球面上弯着往虹膜爬，越走越细，沿路分岔。画布以虹膜为中心，+x 朝太阳穴。"""
+    rng = np.random.default_rng(seed)
+    ball = 0.030
+    half = 0.030
+    size = int(half * 2000 * per_mm)
+    im = Image.new("L", (size, size), 0)
+    draw = ImageDraw.Draw(im)
+    unit = lambda v: v / np.linalg.norm(v)
+    px = lambda q: ((q[0] * ball + half) * 1000 * per_mm, (half - q[1] * ball) * 1000 * per_mm)
+
+    def grow(q: np.ndarray, heading: float, width: float, deep: int) -> None:
+        turn = 0.0
+        for _ in range(110):
+            home = unit(np.array([0.0, 0.0, 1.0]) - q * q[2])      # 沿球面朝虹膜中心的方向
+            across = np.cross(q, home)
+            turn = turn * 0.86 + rng.normal(0.0, 0.17)
+            heading = heading * 0.97 + turn * 0.35
+            q2 = unit(q + (home * math.cos(heading) + across * math.sin(heading)) * 0.011)
+            if math.hypot(q2[0] * ball / IRIS_RX, q2[1] * ball / IRIS_RY) < 1.0 or width < 0.028:
+                return
+            tone = int(255 * min(1.0, 0.42 + width * 2.6))
+            draw.line([px(q), px(q2)], fill=tone, width=max(1, round(width * per_mm)))
+            r = width * per_mm / 2
+            if r > 1.5:
+                x, y = px(q2)
+                draw.ellipse((x - r, y - r, x + r, y + r), fill=tone)
+            q = q2
+            width *= 0.976
+            if deep < 3 and rng.random() < 0.075:
+                side = 1 if rng.random() < 0.5 else -1
+                grow(q, heading + side * rng.uniform(0.45, 1.1), width * rng.uniform(0.45, 0.75), deep + 1)
+
+    roots = [rng.normal(0.0, 0.5) for _ in range(9)] + [math.pi + rng.normal(0.0, 0.5) for _ in range(9)]
+    roots += [rng.uniform(0.0, math.tau) for _ in range(12)]
+    for ang in roots:
+        x, y = 0.004 + math.cos(ang) * 0.0215, math.sin(ang) * 0.0155
+        grow(unit(np.array([x / ball, y / ball, math.sqrt(1.0 - (x * x + y * y) / ball ** 2)])),
+             rng.normal(0.0, 0.5), rng.uniform(0.13, 0.34), 0)
+    return gaussian_filter(np.asarray(im, dtype=np.float32) / 255.0, 0.7)
+
+
+def paint_gonjiam_eyes_and_mouth(
+    white_uv: np.ndarray, white_tris: np.ndarray, white_pos: np.ndarray, mouth_img: Image.Image,
+    face_front: FaceFront, hair_shadow: np.ndarray,
+) -> tuple[Image.Image, Image.Image, Image.Image]:
+    """黑眼是一口往里陷的井，眼白混浊充血，嘴里发黑。"""
+    w, h = 2048, 1024
     rng = np.random.default_rng(402)
-    cx, cy = ww * 0.5, wh * 0.5
-    for _ in range(58):
-        ang = float(rng.uniform(0, math.tau))
-        r0 = float(rng.uniform(ww * 0.08, ww * 0.22))
-        r1 = float(rng.uniform(ww * 0.28, ww * 0.48))
-        pts = []
-        for s in range(6):
-            u = s / 5.0
-            rr = r0 + (r1 - r0) * u
-            ja = ang + float(rng.normal(0, 0.07)) * u
-            pts.append((cx + math.cos(ja) * rr, cy + math.sin(ja) * rr * (wh / ww)))
-        draw.line(pts, fill=(48, 12, 14, 190), width=max(1, ww // 256))
-    # Dark flooded shadow halo around iris center so iris edge bleeds seamlessly into sclera
-    halo = Image.new("RGBA", (ww, wh), (0, 0, 0, 0))
-    hd = ImageDraw.Draw(halo)
-    for k in range(18, 0, -1):
-        rk = int(ww * 0.26 * (k / 18.0))
-        alpha_k = int(210 * ((1.0 - k / 19.0) ** 1.5))
-        hd.ellipse((int(cx - rk), int(cy - rk), int(cx + rk), int(cy + rk)), fill=(6, 6, 8, alpha_k))
-    out_white = Image.alpha_composite(out_white, halo.filter(ImageFilter.GaussianBlur(radius=max(2, ww // 64))))
+
+    # 1. 虹膜：边上一圈暗褐，丝丝缕缕往里收，收到全黑
+    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
+    cu, cv, ru, rv = IRIS_UV
+    dx, dy = ((xx + 0.5) / w - cu) / ru, ((yy + 0.5) / h - cv) / rv
+    r, ang = np.hypot(dx, dy), np.arctan2(dy, dx)
+    ring = gaussian_filter(rng.normal(0.0, 1.0, 2400), 5.0, mode="wrap") * 4.0 + gaussian_filter(rng.normal(0.0, 1.0, 2400), 26.0, mode="wrap") * 6.0
+    fibre = np.interp(ang, np.linspace(-math.pi, math.pi, 2400), ring) + 0.6 * np.sin(r * 19.0 + ang * 3.0)
+    wall = smooth(r, 0.42, 0.86) * (1.0 - 0.72 * smooth(r, 0.86, 1.0)) * np.clip(1.0 + 0.25 * fibre, 0.3, 1.8)
+    out_iris = np.stack([2.0 + 11.0 * wall, 2.0 + 8.0 * wall, 3.0 + 8.0 * wall], axis=-1)
+
+    # 2. 眼白
+    at = position_map(white_uv, white_tris.reshape(-1, 3), white_pos, w, h)
+    side = np.sign(at[:, :, 0])
+    ex, ey = at[:, :, 0] * side - EYE_X, at[:, :, 1] - EYE_Y
+    lid = np.hypot((ex - 0.004) / 0.0195, ey / 0.0140)
+    iris = np.hypot(ex / IRIS_RX, ey / IRIS_RY)
+    noise = gaussian_filter(rng.normal(0.0, 1.0, (h, w)).astype(np.float32), 14.0) * 40.0
+    light = (1.0 + 0.05 * noise) * (1.0 - 0.72 * smooth(lid, 0.70, 1.12)) * (1.0 - 0.45 * smooth(ey, 0.004, 0.0135))
+    light *= 1.0 - 0.92 * (1.0 - smooth(iris, 0.97, 1.20))
+    red = np.clip(0.28 * smooth(np.hypot((ex - 0.004) / 0.0195, ey / 0.030), 0.45, 1.0) + 0.05 * noise, 0.0, 0.5)
+    rgb = np.stack([186.0 - 20.0 * red, 172.0 - 112.0 * red, 164.0 - 108.0 * red], axis=-1)
+    vein = np.zeros((h, w), dtype=np.float32)
+    for s, seed in ((1, 71), (-1, 72)):
+        canvas = grow_veins(seed)
+        n = canvas.shape[0]
+        got = map_coordinates(canvas, [(0.030 - ey) / 0.060 * n, (ex + 0.030) / 0.060 * n], order=1)
+        vein = np.where(side == s, got, vein)
+    vein = np.clip(vein, 0.0, 1.0)[:, :, None] * 0.88
+    rgb = rgb * (1.0 - vein) + np.array([92.0, 12.0, 14.0]) * vein
+    shade = face_front.sample(hair_shadow, at[:, :, 0], at[:, :, 1])
+    out_white = rgb * light[:, :, None] * (1.0 - 0.45 * shade[:, :, None])
 
     # 3. Darkened clotted inner mouth cavity (eliminates bright pink tongue & white anime teeth)
     m_arr = np.array(mouth_img.convert("RGBA"), dtype=np.float32)
-    mr = m_arr[:, :, 0] * 0.16 + 10.0
-    mg = m_arr[:, :, 1] * 0.10 + 5.0
-    mb = m_arr[:, :, 2] * 0.11 + 6.0
-    out_mouth = Image.fromarray(
-        np.stack([mr, mg, mb, m_arr[:, :, 3]], axis=-1).clip(0, 255).astype(np.uint8), mode="RGBA"
-    )
-    return out_iris, out_white, out_mouth
+    out_mouth = np.stack(
+        [m_arr[:, :, 0] * 0.16 + 10.0, m_arr[:, :, 1] * 0.10 + 5.0, m_arr[:, :, 2] * 0.11 + 6.0, m_arr[:, :, 3]], axis=-1)
+    done = lambda a: Image.fromarray(a.clip(0, 255).astype(np.uint8))
+    return done(out_iris), done(out_white), done(out_mouth)
 
 
 def paint_wet_black_hair_textures(
@@ -1113,13 +1419,16 @@ def paint_wet_black_hair_textures(
     def to_raven(im: Image.Image) -> Image.Image:
         arr = np.array(im.convert("RGBA"), dtype=np.float32)
         h, w, _ = arr.shape
-        xx = np.arange(w, dtype=np.float32)[None, :]
         luma = (0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]) / 255.0
-        strand_rib = (np.sin(xx * 0.55) * 0.5 + 0.5) ** 4.0
-        # Deep ink black `#07090d` with fine cold wet-strand sheen `#262f3c`
-        r = 6.0 + luma * 14.0 + strand_rib * 12.0
-        g = 8.0 + luma * 16.0 + strand_rib * 15.0
-        b = 11.0 + luma * 20.0 + strand_rib * 19.0
+        # 一根一根深浅不同，顺着发丝慢慢变
+        rng = np.random.default_rng(w * 7 + h)
+        wave = lambda sy, sx: gaussian_filter(rng.normal(0.0, 1.0, (h, w)).astype(np.float32), (sy, sx), mode="wrap")
+        level = lambda a: a / a.std()
+        strand = np.clip(0.42 + 0.24 * level(wave(h / 6, 0.8)) + 0.24 * level(wave(h / 9, 3.0)) + 0.10 * level(wave(18.0, 0.8)), 0.0, 1.5) ** 1.6
+        # Deep ink black `#07090d` with fine cold wet-strand sheen
+        r = 4.0 + luma * 8.0 + strand * 30.0
+        g = 5.0 + luma * 9.0 + strand * 33.0
+        b = 7.0 + luma * 11.0 + strand * 39.0
         return Image.fromarray(
             np.stack([r, g, b, arr[:, :, 3]], axis=-1).clip(0, 255).astype(np.uint8), mode="RGBA"
         )
@@ -1137,18 +1446,17 @@ def paint_wet_black_hair_textures(
 
 
 def export_tongzilou_wraith_bundle(
-    ref_tongzilou_html: Path,
+    tower_html: Path,
     gltf: dict,
     bin_buf: bytearray,
     prim_records: list[dict],
     textures_data_urls: dict[str, str],
-    out_bundle_json: Path,
 ) -> None:
     """
     Pack `momo-wraith` into the compact quantized binary `MOMO_WRAITH_BUNDLE` format consumed by
     `tongzilou.html`, mapping each primitive's skin joints onto the 49 runtime bones.
     """
-    html = ref_tongzilou_html.read_text(encoding="utf-8")
+    html = tower_html.read_bytes().decode("utf-8")
     m = re.search(r"const MOMO_VRM_BUNDLE = (\{.*?\});", html)
     if not m:
         raise RuntimeError("Could not locate MOMO_VRM_BUNDLE in reference tongzilou.html")
@@ -1341,8 +1649,12 @@ def export_tongzilou_wraith_bundle(
         "textures": textures_data_urls,
         "binB64": base64.b64encode(bytes(raw_out)).decode("ascii"),
     }
-    out_bundle_json.parent.mkdir(parents=True, exist_ok=True)
-    out_bundle_json.write_text(json.dumps(out_bundle, separators=(",", ":")), encoding="utf-8")
+    line = "const MOMO_WRAITH_BUNDLE = " + json.dumps(out_bundle, separators=(",", ":")) + ";"
+    html, count = re.subn(r"const MOMO_WRAITH_BUNDLE = \{[^\r\n]*\};", lambda _: line, html)
+    if count != 1:
+        raise RuntimeError("Could not locate MOMO_WRAITH_BUNDLE")
+    tower_html.write_bytes(html.encode("utf-8"))
+    print(f"Replaced MOMO_WRAITH_BUNDLE in {tower_html} ({len(line):,} chars)")
 
 
 def pil_to_data_url(im: Image.Image, fmt: str = "JPEG", quality: int = 86, max_dim: int | None = None) -> str:
@@ -1360,7 +1672,7 @@ def pil_to_data_url(im: Image.Image, fmt: str = "JPEG", quality: int = 86, max_d
     return f"data:{mime};base64,{base64.b64encode(buf.getvalue()).decode('ascii')}"
 
 
-def build_wraith(src_path: Path, out_path: Path, bundle_out: Path | None = None, ref_html: Path | None = None) -> None:
+def build_wraith(src_path: Path, out_path: Path, tower_html: Path | None = None) -> None:
     gltf, bin_buf = parse_glb(src_path.read_bytes())
 
     skin0_names = [gltf["nodes"][j]["name"] for j in gltf["skins"][0]["joints"]]
@@ -1421,9 +1733,15 @@ def build_wraith(src_path: Path, out_path: Path, bundle_out: Path | None = None,
     h_wgt = read_accessor(gltf, bin_buf, hair_pr["attributes"]["WEIGHTS_0"])
     h_tris = read_accessor(gltf, bin_buf, hair_pr["indices"]).reshape(-1, 3)
 
-    wh_pos, wh_nrm, wh_uv, wh_jnt, wh_wgt, wh_tris = sculpt_long_wet_black_hair(
-        h_pos, h_nrm, h_uv, h_jnt, h_wgt, h_tris, skin2_names
+    skin_pr = next(pr for pr in gltf["meshes"][1]["primitives"] if gltf["materials"][pr["material"]]["name"] == "Face_00_SKIN")
+    face_front = FaceFront(
+        read_accessor(gltf, bin_buf, skin_pr["attributes"]["POSITION"]),
+        read_accessor(gltf, bin_buf, skin_pr["indices"]).reshape(-1, 3),
     )
+    wh_pos, wh_nrm, wh_uv, wh_jnt, wh_wgt, wh_tris = sculpt_long_wet_black_hair(
+        h_pos, h_nrm, h_uv, h_jnt, h_wgt, h_tris, skin2_names, face_front
+    )
+    hair_shadow = face_front.hair_shadow(wh_pos, wh_tris)
     hair_pr["attributes"]["POSITION"] = append_accessor(gltf, bin_buf, wh_pos, 5126, "VEC3", include_minmax=True)
     hair_pr["attributes"]["NORMAL"] = append_accessor(gltf, bin_buf, wh_nrm, 5126, "VEC3")
     hair_pr["attributes"]["TEXCOORD_0"] = append_accessor(gltf, bin_buf, wh_uv, 5126, "VEC2")
@@ -1439,6 +1757,13 @@ def build_wraith(src_path: Path, out_path: Path, bundle_out: Path | None = None,
     face_mesh["primitives"] = [
         pr for pr in face_mesh["primitives"] if gltf["materials"][pr["material"]]["name"] != "EyeHighlight_00_EYE"
     ]
+    face_pr = {gltf["materials"][pr["material"]]["name"]: pr for pr in face_mesh["primitives"]}
+    around_eye = lambda reach: lambda c: math.hypot(abs(c[0]) - EYE_X, c[1] - EYE_Y) < reach and c[2] > 0.02
+    refine_primitive(gltf, bin_buf, face_pr["Face_00_SKIN"], around_eye(0.034))
+    refine_primitive(gltf, bin_buf, face_pr["Face_00_SKIN"], around_eye(0.026))
+    for name in ("EyeWhite_00_EYE", "EyeIris_00_EYE", "FaceEyeline_00_FACE"):
+        refine_primitive(gltf, bin_buf, face_pr[name], lambda c: True)
+    shape_eyes(gltf, bin_buf, face_pr["EyeIris_00_EYE"], face_pr["EyeWhite_00_EYE"])
     target_names = face_mesh.get("extras", {}).get("targetNames", [])
     t_idx = {name.split(".")[-1]: i for i, name in enumerate(target_names)}
 
@@ -1476,19 +1801,25 @@ def build_wraith(src_path: Path, out_path: Path, bundle_out: Path | None = None,
             + 0.92 * t_delta(idx_eye_wide_l)
             + 0.92 * t_delta(idx_eye_wide_r)
         )
-        # Add subtle anatomical cheek hollowing & vertical jaw drop without wide cartoon horizontal mouth stretch
-        if gltf["materials"][pr["material"]]["name"] == "Face_00_SKIN":
-            for vi in range(len(p_base)):
-                vx, vy, vz = float(p_base[vi, 0]), float(p_base[vi, 1]), float(p_base[vi, 2])
-                if 1.375 < vy < 1.425 and abs(vx) > 0.025 and vz > 0.015:
-                    hollow = math.exp(-(((vy - 1.400) / 0.018) ** 2)) * 0.0055
-                    m1[vi, 0] -= math.copysign(hollow, vx)
-                if vy < 1.385 and vz > 0.02:
-                    chin_w = np.clip((1.385 - vy) / 0.030, 0.0, 1.0)
-                    m1[vi, 1] -= 0.0075 * chin_w
+        # 脸颊往里陷、下巴往下掉。每个方向都要平着进、平着出：一刀切会让皮肤折过来压住自己，折边就是一条锯齿
+        is_skin = gltf["materials"][pr["material"]]["name"] == "Face_00_SKIN"
+        if is_skin:
+            vx, vy, vz = p_base.astype(np.float64).T
+            hollow = 0.0055 * np.exp(-(((vy - 1.400) / 0.018) ** 2)) * smooth(abs(vx), 0.022, 0.050) * smooth(vz, 0.0, 0.03)
+            m1[:, 0] -= np.sign(vx) * hollow
+            m1[:, 1] -= 0.0075 * np.clip((1.385 - vy) / 0.030, 0.0, 1.0) * smooth(vz, 0.0, 0.03)
 
-        targets.append({"POSITION": append_accessor(gltf, bin_buf, m0.astype(np.float32), 5126, "VEC3", include_minmax=True)})
-        targets.append({"POSITION": append_accessor(gltf, bin_buf, m1.astype(np.float32), 5126, "VEC3", include_minmax=True)})
+        base_nrm = read_accessor(gltf, bin_buf, pr["attributes"]["NORMAL"])
+        base_tris = read_accessor(gltf, bin_buf, pr["indices"]).reshape(-1, 3)
+        for morph in (m0, m1):
+            target = {"POSITION": append_delta(gltf, bin_buf, morph.astype(np.float32), True)}
+            if is_skin:      # 皮肤动了，明暗也跟着动；嘴唇那一圈留着原来的圆润
+                turned = compute_welded_normals(p_base + morph, base_tris, p_base) - compute_welded_normals(p_base, base_tris)
+                turned *= smooth(np.hypot(vx, vy - 1.385), 0.018, 0.032)[:, None]
+            else:
+                turned = np.zeros_like(base_nrm)
+            target["NORMAL"] = append_delta(gltf, bin_buf, turned.astype(np.float32), False)
+            targets.append(target)
         face_morphs_by_prim.append((m0, m1))
 
     idx_whisper = len(target_names)
@@ -1514,9 +1845,7 @@ def build_wraith(src_path: Path, out_path: Path, bundle_out: Path | None = None,
     # ------------------------------------------------------------------
     gown_diff, gown_shade, gown_nml, gown_rough = paint_gown_textures(1024, 2048)
 
-    face_skin_pr = next(
-        pr for pr in face_mesh["primitives"] if gltf["materials"][pr["material"]]["name"] == "Face_00_SKIN"
-    )
+    face_skin_pr = face_pr["Face_00_SKIN"]
     face_pos = read_accessor(gltf, bin_buf, face_skin_pr["attributes"]["POSITION"])
     face_uv = read_accessor(gltf, bin_buf, face_skin_pr["attributes"]["TEXCOORD_0"])
     face_tris = read_accessor(gltf, bin_buf, face_skin_pr["indices"]).reshape(-1, 3)
@@ -1530,11 +1859,18 @@ def build_wraith(src_path: Path, out_path: Path, bundle_out: Path | None = None,
         body_pos,
         body_uv,
         body_tris,
+        face_front,
+        hair_shadow,
     )
     out_iris_img, out_white_img, out_mouth_img = paint_gonjiam_eyes_and_mouth(
-        read_image_pil(gltf, bin_buf, 8),
-        read_image_pil(gltf, bin_buf, 11),
+        *(read_accessor(gltf, bin_buf, i) for i in (
+            face_pr["EyeWhite_00_EYE"]["attributes"]["TEXCOORD_0"],
+            face_pr["EyeWhite_00_EYE"]["indices"],
+            face_pr["EyeWhite_00_EYE"]["attributes"]["POSITION"],
+        )),
         read_image_pil(gltf, bin_buf, 7),
+        face_front,
+        hair_shadow,
     )
     out_hair_img, out_hback_img, out_hspe_img = paint_wet_black_hair_textures(
         read_image_pil(gltf, bin_buf, 15),
@@ -1560,7 +1896,7 @@ def build_wraith(src_path: Path, out_path: Path, bundle_out: Path | None = None,
     write_image_slot(gltf, bin_buf, 7, out_mouth_img, "PNG")
     write_image_slot(gltf, bin_buf, 8, out_iris_img, "PNG")
     write_image_slot(gltf, bin_buf, 9, out_face_img, "PNG")
-    write_image_slot(gltf, bin_buf, 11, out_white_img, "PNG")
+    write_image_slot(gltf, bin_buf, 11, out_white_img, "JPEG")
     write_image_slot(gltf, bin_buf, 12, out_eyeline_img, "PNG")
     write_image_slot(gltf, bin_buf, 13, out_brow_img, "PNG")
     write_image_slot(gltf, bin_buf, 15, out_hair_img, "PNG")
@@ -1630,7 +1966,7 @@ def build_wraith(src_path: Path, out_path: Path, bundle_out: Path | None = None,
     # ------------------------------------------------------------------
     # 5. Optional Export: Compact 49-Bone Runtime Bundle for `tongzilou.html`
     # ------------------------------------------------------------------
-    if bundle_out and ref_html:
+    if tower_html:
         hb_pos = read_accessor(gltf, bin_buf, hback_pr["attributes"]["POSITION"])
         hb_uv = read_accessor(gltf, bin_buf, hback_pr["attributes"]["TEXCOORD_0"])
         hb_jnt = read_accessor(gltf, bin_buf, hback_pr["attributes"]["JOINTS_0"])
@@ -1741,18 +2077,16 @@ def build_wraith(src_path: Path, out_path: Path, bundle_out: Path | None = None,
             "hair": pil_to_data_url(out_hair_img, "JPEG", quality=86, max_dim=512),
             "hairBack": pil_to_data_url(out_hback_img, "JPEG", quality=85, max_dim=512),
         }
-        export_tongzilou_wraith_bundle(ref_html, gltf, bin_buf, prim_records, textures_urls, bundle_out)
-        print(f"Exported runtime bundle {bundle_out} ({bundle_out.stat().st_size:,} bytes)")
+        export_tongzilou_wraith_bundle(tower_html, gltf, bin_buf, prim_records, textures_urls)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Build momo-wraith.vrm and optional tongzilou bundle")
     ap.add_argument("--src", type=Path, default=DEFAULT_SRC)
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
-    ap.add_argument("--export-bundle", type=Path, default=None)
-    ap.add_argument("--ref-html", type=Path, default=None)
+    ap.add_argument("--tower", type=Path, default=None, help="筒子楼页面：重新导出并只换 MOMO_WRAITH_BUNDLE 那一行")
     args = ap.parse_args()
-    build_wraith(args.src, args.out, args.export_bundle, args.ref_html)
+    build_wraith(args.src, args.out, args.tower)
 
 
 if __name__ == "__main__":
