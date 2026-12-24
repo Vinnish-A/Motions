@@ -1,13 +1,13 @@
-// 314 的登场，每局一次：地板从底下被顶两下，掀开；她冒出一个头，盯着门口，歪头，缩回去；
+// 314 的登场，每局一次：地板一下掀开，她冒出一个头，盯着门口，歪头，缩回去；
 // 再整个人蹿出来，半空中地板在脚下合上，落地蹲一下，站直。结束的姿势就是第一支舞的起势。
 // 起：她在地板底下，看不见。占用全身和这块地板。被打断时停止取样即可，地板留在哪算哪。
-// 时间按登场曲的拍子排（140 BPM，第一拍前有 0.08 秒）；宿主按 CUES 配声音和灯光。
+// 时间线按拍子排，一拍 BEAT 秒；宿主用登场曲放到第几拍乘 BEAT 当 t，按 CUES 配声音和灯光。
 import { drivePose, standing } from './carousel-dance.js';
 
 export const entranceId = 'act5_314_entrance';
-export const BEAT = 60 / 140;
-const at = (n) => 0.08 + n * BEAT;
-export const CUES = { knock: 0, again: at(1), pop: at(2), tilt: at(3), duck: at(3.6), leap: at(4), shut: at(4) + 0.68, land: at(6), dance: at(8) };
+export const BEAT = 0.48;   // 《September》每分钟 125 拍
+const at = (n) => n * BEAT;
+export const CUES = { pop: 0, tilt: at(1.4), duck: at(3.6), leap: at(4), shut: at(5.4), land: at(6), dance: at(8) };
 
 const { sin, cos, exp, abs, min, max, PI } = Math;
 const clamp = (x) => max(0, min(1, x));
@@ -19,7 +19,6 @@ const G = ((Math.sqrt(2 * (APEX - HIDDEN)) + Math.sqrt(2 * APEX)) / (CUES.land -
 const V0 = Math.sqrt(2 * G * (APEX - HIDDEN));
 
 function rootY(t) {
-  if (t < CUES.pop) return HIDDEN;
   if (t < CUES.duck) {
     const u = t - CUES.pop;
     return NECK + (HIDDEN - NECK) * exp(-u * 26) * cos(u * 30);   // 弹出来，过头一点再定住
@@ -125,9 +124,8 @@ export function entranceFloor(THREE, { floor, slab, size: [w, d], middle, hole: 
 
   function lift(t) {   // 地板掀开的角度
     const bump = (from, a) => (t < from ? 0 : a * exp(-(t - from) * 9) * abs(cos((t - from) * 17)));
-    if (t < CUES.pop) return max(bump(CUES.knock, 0.13), bump(CUES.again, 0.24));
     const slam = (from, to) => 1.66 * (1 - clamp((t - from) / (to - from)) ** 2);
-    if (t < CUES.duck) return 1.66 * smooth((t - CUES.pop) / 0.07) + 0.12 * sin((t - CUES.pop) * 34) * exp(-(t - CUES.pop) * 7);
+    if (t < CUES.duck) return 1.66 * smooth((t - CUES.pop + 0.035) / 0.07) + 0.12 * sin((t - CUES.pop) * 34) * exp(-(t - CUES.pop) * 7);
     if (t < CUES.leap) return slam(CUES.duck + 0.05, CUES.leap - 0.01);
     if (t < CUES.shut - 0.24) return 1.66 * smooth((t - CUES.leap) / 0.05);
     if (t < CUES.shut) return slam(CUES.shut - 0.24, CUES.shut);
@@ -148,7 +146,7 @@ export function entranceFloor(THREE, { floor, slab, size: [w, d], middle, hole: 
       dummy.scale.setScalar(u < 0 ? 0 : c.size); dummy.updateMatrix(); chips.setMatrixAt(i, dummy.matrix);
     });
     chips.instanceMatrix.needsUpdate = true;
-    const hit = fresh || t === Infinity ? null : [CUES.land, CUES.leap, CUES.pop, CUES.again, CUES.knock].find((c) => t >= c);
+    const hit = fresh || t === Infinity ? null : [CUES.land, CUES.leap, CUES.pop].find((c) => t >= c);
     puffs.forEach((p) => {
       const u = hit == null ? 9 : t - hit, k = clamp(u / 0.8), r = 0.38 + 0.6 * (1 - (1 - k) ** 3);
       p.position.set(hx + cos(p.userData.a) * r, 0.05 + 0.3 * k, hz + sin(p.userData.a) * r * 0.9);

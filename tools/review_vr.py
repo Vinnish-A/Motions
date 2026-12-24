@@ -23,6 +23,7 @@ setup="""async () => {
  const {GLTFLoader}=await import('three/addons/loaders/GLTFLoader.js');
  const {VRMLoaderPlugin}=await import('@pixiv/three-vrm');
  const {SAFE314_DANCE_CAROUSEL:items,applySafeDancePose,wrapExternalThreeVrm}=await import('/js/games/vr/tongzilou-314-and-plan-a.js');
+ const {SONGS,beatAt,phraseEnd,secondsAt}=await import('/js/games/vr/tongzilou-314-songs.js');
  const loader=new GLTFLoader().register(p=>new VRMLoaderPlugin(p));
  const vrm=(await loader.loadAsync('/motions/models/momo-aloof.vrm')).userData.vrm;
  const dancer=wrapExternalThreeVrm(THREE,vrm,0);
@@ -56,7 +57,11 @@ setup="""async () => {
  window.sample=id=>{
    const item=items.find(i=>i.id===id), w=wraith[id];
    ghost.root.visible=!item; vrm.scene.visible=!!item;
-   const frames=[], last=Math.round(60*(item||w).dur);
+   // 舞从歌的第一句跳起，跳到第一个够远的句尾
+   const song=item&&SONGS[item.song],from=item&&beatAt(song,0),to=item&&phraseEnd(song,from,5.5*song.bpm/60);
+   const length=item&&secondsAt(song,to);
+   const music=t=>({bar:song.bar,beat:Math.min(to,beatAt(song,t)),from,to,seconds:t,length,turns:Math.max(1,Math.floor((length-.95)/item.once+.15))});
+   const frames=[], last=Math.round(60*(item?length:w.dur));
    const m={mode:'away',speed:w?.v||0,x:0,y:0,z:0,yaw:0,onStairs:false,screamPoseTimer:0};
    slab.visible=!!w?.slope; wall.visible=!!w?.wall; floor.visible=!w?.slope;
    if(!item){
@@ -66,7 +71,7 @@ setup="""async () => {
    for(let f=0;f<=last;f++){
      const t=f/60,u=f/last;
      if(item){
-       applySafeDancePose(THREE,dancer,item,t,f===0);
+       applySafeDancePose(THREE,dancer,item,music(t),f===0);
        if(f===0)for(let i=0;i<36;i++)vrm.springBoneManager?.update(1/60);
      }
      else {

@@ -1,7 +1,9 @@
 // 314 only. Enter and leave on two planted feet. Targets are metres in the
 // dancer frame (+X left, +Z forward). No scene objects or permanent offsets.
 // Use in the host's WW.action.frame('314', ...) callback:
-// driveCarousel(THREE, charAdapter, item, localT, resetSprings, solveLimbIK)
+// driveCarousel(THREE, charAdapter, item, music, resetSprings, solveLimbIK)
+// music 由宿主给：beat 整首歌第几拍（小数）、bar 几拍一小节、from/to 这支舞的起止拍、
+// seconds/length 跳了几秒和一共几秒、turns 动作循环几遍。身体的节奏只按拍子算，不按秒。
 // A look track can run afterwards. Cancellation simply stops sampling.
 const tau = Math.PI * 2;
 const { sin, cos, abs, max, min } = Math;
@@ -64,18 +66,21 @@ export function standing() {
   };
 }
 
-export function carouselPose(item, seconds) {
-  // Leave the last 0.9 seconds for the dismount. Stop the music-driven
+export function carouselPose(item, music) {
+  // 一步是一拍；三拍子的歌一步是一小节，左一小节右一小节。
+  // Leave the last steps (about 0.9 seconds) for the dismount. Stop the music-driven
   // oscillators on the accent, so the held limb doesn't change sides on exit.
-  const length = item.dur - 0.9;
-  const t = min(length, max(0, seconds));
-  const u = t / length;
-  const beat = (t * item.bpm) / 60;
+  const step = music.bar === 3 ? 3 : 1, rest = step === 3 ? 3 : 2, stop = music.to - rest;
+  const beat = min(stop, max(music.from, music.beat)) / step;
   const phase = Math.PI * beat;
   const sway = sin(phase),
     pulse = sin(phase) ** 2;
-  const release = smooth((seconds - length) / 0.9);
-  const weight = smooth(t / 0.33) * (1 - release);
+  // u 每一遍从 0 走到 1；pose 是停住的造型用的进度：做出来，每遍最后收回去，接下一遍不跳；最后一遍留住不收
+  const pass = ((min(stop, max(music.from, music.beat)) - music.from) / (stop - music.from)) * music.turns;
+  const last = pass >= music.turns - 1, u = last ? pass - music.turns + 1 : pass % 1;
+  const pose = last ? u : min(1, u / 0.62) * min(1, (1 - u) / 0.34);
+  const release = smooth((music.beat - stop) / rest);
+  const weight = smooth(music.seconds / 0.33) * (1 - release);
   const p = {
     ...standing(),
     weight,
@@ -157,8 +162,8 @@ export function carouselPose(item, seconds) {
       hand(side, [0.35 * sin(a) + s * 0.165, 1.21 + 0.26 * s * sin(a), 0.245], 'fan', [sin(a), 0.55, 0.08]);
     });
   }
-  function debut(v) {
-    const open = smooth((v - 0.25) / 0.19);
+  function debut() {
+    const open = smooth((pose - 0.25) / 0.19);
     p.smileMorph = 0;
     p.hipDy = -0.163 - 0.046 * pulse;
     p.hipDz = 0.128 * pulse * open;
@@ -180,7 +185,7 @@ export function carouselPose(item, seconds) {
     p.hipDx = 0.095 * kick;
     p.footR = [-0.14, 0.345 * kick, 0.33 * kick];
     both((side, s) =>
-      hand(side, [s * (0.13 + 0.398 * smooth(v / 0.3)), 1.14 + s * 0.39 * sin(spin * tau), 0.22], 'flat', [
+      hand(side, [s * (0.13 + 0.398 * smooth(pose / 0.3)), 1.14 + s * 0.39 * sin(spin * tau), 0.22], 'flat', [
         s,
         0.16,
         0,
@@ -228,7 +233,7 @@ export function carouselPose(item, seconds) {
       both((side, s) => hand(side, [0.374 * sway + s * 0.118, 1.01 + 0.16 * pulse, 0.325 + 0.038 * s], 'fist'));
       break;
     case 'fn_get_griddy': {
-      const glasses = smooth((u - 0.38) / 0.24);
+      const glasses = smooth((pose - 0.38) / 0.24);
       steps(0.083, 0.26);
       p.chestRx = 0.21;
       both((side, s) => {
@@ -268,8 +273,8 @@ export function carouselPose(item, seconds) {
       break;
     }
     case 'fn_slow_clap_salute': {
-      const salute = smooth((u - 0.53) / 0.26);
-      const clap = 0.025 + 0.234 * cos(u * tau * 1.6) ** 2;
+      const salute = smooth((pose - 0.53) / 0.26);
+      const clap = 0.025 + 0.234 * cos(u * tau * 1.5) ** 2;
       hand('L', lerp([clap, 1.105, 0.324], [0.156, 0.94, 0.083], salute), 'flat', [0, 0.85, 0.44], [-1, 0, 0]);
       hand('R', [0, 0, 0], 'salute', [salute, 0.84 - 0.55 * salute, 0.06]);
       p.headRelR = (h) => lerp([-clap, 1.105, 0.324], [h.x - 0.161, h.y + 0.066, h.z + 0.181], salute);
@@ -277,7 +282,7 @@ export function carouselPose(item, seconds) {
       break;
     }
     case 'fn_waterworks_jubilation': {
-      const cheer = smooth((u - 0.37) / 0.28);
+      const cheer = smooth((pose - 0.37) / 0.28);
       const spring = cheer * max(0, sin(phase * 2));
       p.hipDy = mix(-0.22, -0.032, cheer) + 0.092 * spring;
       p.smileMorph = 0.94 * cheer;
@@ -344,7 +349,7 @@ export function carouselPose(item, seconds) {
       break;
     case 'fn_crowning_achievement': {
       const bow = sin(Math.PI * min(1, u / 0.52));
-      const lift = smooth((u - 0.44) / 0.36);
+      const lift = smooth((pose - 0.44) / 0.36);
       p.chestRx = 0.31 * bow;
       p.spineRx = 0.32 * bow;
       p.hipDy = -0.09 * bow - 0.04;
@@ -376,13 +381,13 @@ export function carouselPose(item, seconds) {
       });
       break;
     case 'street_dab_groove':
-      dab(smooth((u - 0.17) / 0.33));
+      dab(smooth((pose - 0.17) / 0.33));
       break;
     case 'street_thomas_groove': {
       // Both soles land before the hands release. The torso folds far
       // enough for the palms to carry weight below the shoulder sockets.
-      const drop = smooth((u - 0.02) / 0.36);
-      const a = tau * smooth((u - 0.39) / 0.61);
+      const drop = smooth((pose - 0.02) / 0.36);
+      const a = tau * smooth((u - 0.32) / 0.56);
       p.hipDy = -0.582 * drop;
       p.hipDx = 0.066 * sin(a);
       p.hipDz = -0.12 * drop;
@@ -405,7 +410,7 @@ export function carouselPose(item, seconds) {
       });
       break;
     case 'street_locking_point': {
-      const hit = smooth((u - 0.58) / 0.17);
+      const hit = smooth((pose - 0.58) / 0.17);
       p.hipDy -= 0.105 * hit;
       both((side, s) =>
         hand(
@@ -422,7 +427,7 @@ export function carouselPose(item, seconds) {
       break;
     }
     case 'street_waacking_vogue': {
-      const freeze = smooth((u - 0.55) / 0.24);
+      const freeze = smooth((pose - 0.55) / 0.24);
       both((side, s) => {
         hand(
           side,
@@ -464,8 +469,8 @@ export function carouselPose(item, seconds) {
     }
     case 'social_shake_laser_rain':
       both((side, s) => {
-        const whip = sin(phase * 1.58);
-        hand(side, [s * (0.163 + 0.294 * whip), 1.062 + s * 0.129 * cos(phase * 1.58), 0.27 + 0.064 * s], 'peace', [
+        const whip = sin(phase * 2);
+        hand(side, [s * (0.163 + 0.294 * whip), 1.062 + s * 0.129 * cos(phase * 2), 0.27 + 0.064 * s], 'peace', [
           0.74 * s * whip,
           0.365,
           0.627,
@@ -473,6 +478,76 @@ export function carouselPose(item, seconds) {
       });
       p.chestRy = 0.38 * sway;
       break;
+    case 'kpop_body_wave':
+      // 波浪从胸口往下传到胯，手顺着腰侧滑；最后一遍停在单手比耶
+      p.chestRx = -0.26 * sin(phase);
+      p.spineRx = -0.2 * sin(phase - 0.9);
+      p.hipsRx = 0.2 * sin(phase - 1.8);
+      p.hipDz = 0.06 * sin(phase - 1.8);
+      p.hipDy = -0.09;
+      both((side, s) => hand(side, [s * 0.225, 1.0 + 0.1 * sin(phase - 0.9), 0.15], 'flat', [-s * 0.4, 0.5, 0.6]));
+      if (pose > 0.6) hand('R', lerp(p.handR, [-0.3, 1.5, 0.24], smooth((pose - 0.6) / 0.3)), 'peace', [0.1, 1, 0]);
+      break;
+    case 'ballet_swan_pirouette': {
+      // 小碎步，双臂圆着举过头顶，再单脚转一圈
+      const turn = smooth((u - 0.45) / 0.4), up = sin(Math.PI * turn);
+      p.spinYaw = tau * turn;
+      p.hipDx = 0.03 * sway - 0.05 * up;
+      p.hipDy = -0.02;
+      p.chestRy = 0;
+      p.footL = [0.07, 0.03 * max(0, -sway), 0];
+      p.footR = [-0.07 + 0.02 * up, 0.03 * max(0, sway) + 0.26 * up, 0.06 * up];
+      p.kneePoleR = [-0.2 - 0.7 * up, 0, 1 - 0.5 * up];
+      both((side, s) => {
+        const crown = smooth(pose / 0.4);
+        hand(side, lerp([s * 0.3, 1.0, 0.26], [s * 0.17, 1.72, 0.16], crown), 'cascade', [-s * 0.8, 0.45, 0.1], [0, -1, 0]);
+        p['pole' + side] = [s, 0, -0.1];
+      });
+      break;
+    }
+    case 'tango_head_snap': {
+      // 大弓步架着手，每小节头猛甩到另一边
+      const dir = Math.tanh(5 * sin(phase + 0.35));
+      p.hipDx = 0.12 * dir;
+      p.hipDy = -0.17;
+      p.chestRz = -0.1 * dir;
+      p.headRy = 0.85 * dir;
+      p.headRz = -0.1 * dir;
+      p.smileMorph = 0;
+      both((side, s) => { p['foot' + side] = [s * 0.29, 0, 0.05 * s]; });
+      hand('L', [0.5, 1.4 + 0.05 * pulse, 0.2], 'flat', [0.8, 0.5, 0.1], [0, -1, 0]);
+      hand('R', [-0.13, 1.18, 0.33], 'flat', [0.9, 0.1, 0.2], [0, -1, 0]);
+      break;
+    }
+    case 'xinjiang_neck_slide':
+      // 肩膀不动，脖子左右平移；一手托在头顶，一手托在胸前，慢慢转一圈
+      p.hipDx = 0.02 * sway;
+      p.hipDy = -0.04;
+      p.chestRy = 0;
+      p.spinYaw = tau * smooth((u - 0.5) / 0.5);
+      p.neckRz = 0.24 * sin(phase * 2);
+      p.headRz = -0.24 * sin(phase * 2);
+      p.smileMorph = 0.8;
+      byHead('L', [0.13, 0.27, 0.06], 'fan', [-0.8, 0.3, 0.2]);
+      p.palmL = [0, 1, 0];
+      p.poleL = [1, 0.1, -0.1];
+      hand('R', [-0.04, 1.17, 0.32], 'fan', [0.8, 0.4, 0.2], [0, 1, 0]);
+      steps(0.05, 0.03, 0.09);
+      break;
+    case 'dunhuang_pipa': {
+      // 胯往一边顶出去，一条腿勾在身后，双手反到脑后拨弦
+      const lean = smooth(pose / 0.35);
+      p.hipDx = 0.075 * lean;
+      p.hipDy = -0.06 - 0.03 * pulse;
+      p.chestRz = -0.24 * lean;
+      p.headRz = 0.2 * lean;
+      p.chestRy = 0.1 * sway * (1 - lean);
+      p.footR = [-0.12, 0.28 * lean, -0.24 * lean];
+      byHead('L', [0.24, 0.13 + 0.03 * sin(phase * 2), -0.1], 'fan', [-0.6, 0.6, 0]);
+      byHead('R', [-0.24, 0.03 - 0.03 * sin(phase * 2), -0.12], 'fan', [0.7, 0.3, 0]);
+      both((side, s) => { p['pole' + side] = [s, 0.2, 0.1]; });
+      break;
+    }
     case 'jile_jingtu_butterfly':
       steps(0.105, 0.118, 0.092);
       both((side, s) => {
@@ -490,7 +565,7 @@ export function carouselPose(item, seconds) {
     case 'dorm_hoodie_happy_dance':
       steps(0.103, 0.12);
       both((side, s) => hand(side, [s * (0.222 + 0.072 * pulse), 1.407 + 0.253 * s * sway, 0.124], 'fist'));
-      p.headRy = -0.4 * (1 - smooth((u - 0.47) / 0.26));
+      p.headRy = -0.4 * (1 - smooth((pose - 0.47) / 0.26));
       p.smileMorph = 0.95;
       break;
     case 'ape_scratch_head_groove':
@@ -501,15 +576,15 @@ export function carouselPose(item, seconds) {
       diamond(2 * u);
       break;
     case 'mengnan_c_debut':
-      debut(u);
+      debut();
       break;
     case 'qinwang_tornado':
       tornado(u);
       break;
     case 'grand_medley': {
-      const open = smooth(u / 0.24),
-        sweep = smooth((u - 0.26) / 0.39);
-      const heart = smooth((u - 0.68) / 0.19);
+      const open = smooth(pose / 0.24),
+        sweep = smooth((u - 0.13) / 0.34);
+      const heart = smooth((pose - 0.68) / 0.19);
       p.hipDy = -0.071 - 0.133 * (1 - open) * pulse;
       p.chestRx = -0.21 * pulse * (1 - open);
       p.spinYaw = tau * sweep;
@@ -553,8 +628,8 @@ function elbowAngle(a, b, distance, straight) {
   return min((118 * Math.PI) / 180, max(straight ? 0 : 0.185, Math.acos(max(-1, min(1, cosine)))));
 }
 
-export function driveCarousel(THREE, dancer, item, seconds, resetSprings, solveLimbIK) {
-  return drivePose(THREE, dancer, carouselPose(item, seconds), seconds, resetSprings, solveLimbIK);
+export function driveCarousel(THREE, dancer, item, music, resetSprings, solveLimbIK) {
+  return drivePose(THREE, dancer, carouselPose(item, music), music.seconds, resetSprings, solveLimbIK);
 }
 
 export function drivePose(THREE, dancer, p, seconds, resetSprings, solveLimbIK) {
