@@ -324,7 +324,6 @@ export class WorldState {
       this.rig.mugRest.pos.copy(this.origMugRest.pos);
       this.rig.phone.visible = true;
       if (this.rig.cup2) this.rig.cup2.visible = false;
-      this.rig.page.position.set(this.origCfg.notebook.x, this.origCfg.notebook.top + 0.0015, this.origCfg.notebook.z);
 
       this._deskSlider.setValueDirect(opts.sliderInitial ?? preset.sliderInitial ?? 0.80);
       this._deskSlider.faultUnreachable = Boolean(opts.faultUnreachable);
@@ -408,7 +407,6 @@ export class WorldState {
       this.rig.mugRest.pos.set(-0.35, deskCfg.top, 0.30);
       this.rig.phone.visible = false;
       if (this.rig.cup2) this.rig.cup2.visible = false;
-      this.rig.page.position.set(nbCfg.x, nbCfg.top + 0.0015, nbCfg.z);
 
       // 3D Secondary Monitor on right of study_room desk (facing seated Momo for `watch_monitor_learn`!)
       const studyMonGroup = new THREE.Group();
@@ -750,8 +748,6 @@ export class WorldState {
     P.still = 0;
     P.eyesWide = false;
     Object.assign(P.hl, { body: 0.18, head: 0.15, hand: 0.10, finger: 0.07, sh: 0.16, expr: 0.20, pole: 0.18, gazeHead: 0.14 });
-    P.page = -1;
-    P.pageDir = 1;
     P.mugHeld = 0;
     P.penHeld = this.isHolding('R', 'pen_01') || this.perf.penInHand ? 1 : 0;
 

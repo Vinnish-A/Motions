@@ -709,71 +709,6 @@ export const danmakuGlanceShyNod = {
 };
 
 // -----------------------------------------------------------------------------
-// B10: `notebook_page_turn_smooth`
-// -----------------------------------------------------------------------------
-export const notebookPageTurnSmooth = {
-  name: 'notebook_page_turn_smooth',
-  zh: '右手提笔悬停让位，左手捏起右页书角优雅翻过一页并沿中缝轻轻抹平',
-  group: 'write',
-  layer: 'body',
-  hands: 'both',
-  pen: 'any',
-  dur: () => 2.9,
-  run(c) {
-    const { P, cfg, t, dur } = c;
-    const nb = cfg.notebook;
-    c.perf.writeActive = false;
-    c.perf.writePause = true;
-
-    const hoverW = c.env4(0.0, 0.35, dur - 0.45, dur, ease.io, ease.io);
-    if (P.penHeld > 0.5) {
-      const hov = c.perf.writer.toWorld({ ...c.perf.writer.cur, h: 0.032 });
-      hov.x -= 0.045 * hoverW;
-      handPen(P.R, hov);
-      P.R.hl = 0.055;
-    }
-
-    const cornerR = new V3(nb.x - nb.w * 0.42, nb.top + 0.018, nb.z - nb.d * .30);
-    const arcMid = new V3(nb.x, nb.top + 0.095, nb.z - nb.d * .30);
-    const cornerL = new V3(nb.x + nb.w * 0.40, nb.top + 0.018, nb.z - nb.d * .30);
-    const spineTop = new V3(nb.x + 0.015, nb.top + 0.018, nb.z - 0.06);
-    const spineBot = new V3(nb.x + 0.015, nb.top + 0.018, nb.z + 0.08);
-    const restL = c.nbPt(0.105, -0.085, 0.02);
-
-    if (t < 0.62) {
-      const u = ease.reach(t / 0.62);
-      handFlat(P.L, restL.clone().lerp(cornerR, u), 'L');
-      P.L.pos.y += 0.03 * bell(u);
-      P.L.grip = u > 0.5 ? 'pinch' : 'open_palm';
-    } else if (t < 1.65) {
-      const u = quintic((t - 0.62) / 1.03);
-      P.page = clamp(u, 0.002, 0.998);
-      P.pageDir = 1;
-      const p = u < 0.5
-        ? cornerR.clone().lerp(arcMid, u * 2)
-        : arcMid.clone().lerp(cornerL, (u - 0.5) * 2);
-      handFlat(P.L, p, 'L');
-      P.L.grip = u < 0.85 ? 'pinch' : 'open_palm';
-    } else if (t < 2.42) {
-      P.page = -1;
-      const u = quintic((t - 1.65) / 0.77);
-      handFlat(P.L, spineTop.clone().lerp(spineBot, u), 'L');
-      P.L.grip = 'open_palm';
-    } else {
-      P.page = -1;
-      const u = quintic((t - 2.42) / (dur - 2.42));
-      handFlat(P.L, spineBot.clone().lerp(restL, u), 'L');
-      P.L.grip = 'rest';
-    }
-    P.L.hl = 0.04;
-    P.gaze.set(nb.x, nb.top, nb.z + 0.02);
-  },
-  end(c) {
-    c.P.page = -1;
-  },
-};
-
-// -----------------------------------------------------------------------------
 // B11: `wrist_roll_relief_sigh`
 // -----------------------------------------------------------------------------
 export const wristRollReliefSigh = {
@@ -822,6 +757,5 @@ export const CUTE_DAILY_SUITE_CLIPS = [
   phoneTouchPeekMute,
   stifleYawnPatCheeks,
   danmakuGlanceShyNod,
-  notebookPageTurnSmooth,
   wristRollReliefSigh,
 ];

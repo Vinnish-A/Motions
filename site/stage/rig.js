@@ -86,7 +86,7 @@ export function makePose() {
     R: makeHand('R'), L: makeHand('L'),
     expr: { happy: 0, relaxed: 0, sad: 0, surprised: 0, angry: 0 }, lid: 0, mouth: 0,
     breath: 1, noise: 1, blink: true,
-    penHeld: 1, mugHeld: 0, mugTip: 0, page: -1, pageDir: 1,
+    penHeld: 1, mugHeld: 0, mugTip: 0,
     phoneHeld: 0, phoneMix: 0, // phone: 0 on the desk .. 1 in the left hand; mix: 0 pinched by the edges .. 1 lying in the palm
     hl: { body: 0.32, head: 0.2, hand: 0.13, finger: 0.07, sh: 0.2, expr: 0.25, pole: 0.3 },
     still: 0, // 0..1, kills micro-noise and secondary motion (stare)
@@ -103,7 +103,7 @@ export function copyPose(d, s) {
   }
   for (const k in s.expr) d.expr[k] = s.expr[k];
   d.lid = s.lid; d.mouth = s.mouth; d.breath = s.breath; d.noise = s.noise; d.blink = s.blink;
-  d.penMotion=s.penMotion; d.penHeld = s.penHeld; d.mugHeld = s.mugHeld; d.mugTip = s.mugTip; d.cupPath=s.cupPath; d.page = s.page; d.pageDir = s.pageDir; d.phoneHeld = s.phoneHeld; d.phoneMix = s.phoneMix;
+  d.penMotion=s.penMotion; d.penHeld = s.penHeld; d.mugHeld = s.mugHeld; d.mugTip = s.mugTip; d.cupPath=s.cupPath; d.phoneHeld = s.phoneHeld; d.phoneMix = s.phoneMix;
   Object.assign(d.hl, s.hl); d.still = s.still;
   return d;
 }
@@ -1395,27 +1395,6 @@ export class Rig {
     this.phonePinch = { pos: new V3(0.075, -0.026, 0.0), q: new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(0, 0, -1), new V3(-1, 0, 0), new V3(0, 1, 0))) };
     // lying face down (after a drop): same hold from above, the screen against the palm
     this.phonePinchDown = { pos: this.phonePinch.pos, q: new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new V3(0, 0, 1), new V3(-1, 0, 0), new V3(0, -1, 0))) };
-
-    // page flap for page turns: hinged at the notebook spine, lies over her right page (-X)
-    const pw = nbc.w / 2 - 0.006, ph = nbc.d - 0.012;
-    const g = new THREE.PlaneGeometry(pw, ph, 14, 1); g.rotateX(-Math.PI / 2); g.translate(-pw / 2, 0, 0);
-    this.pageBase = g.attributes.position.array.slice();
-    const pc = document.createElement('canvas'); pc.width = 512; pc.height = 768;
-    this.pageCanvas = pc; this.pageSize = [pw, ph]; this.pageBlank();
-    const ptex = new THREE.CanvasTexture(pc); ptex.colorSpace = THREE.SRGBColorSpace; this.pageTex = ptex;
-    const page = new THREE.Mesh(g, toon(0xffffff, { map: ptex, side: THREE.DoubleSide }));
-    page.position.set(nbc.x, nbc.top + 0.0015, nbc.z); page.rotation.y = nbc.rotY; page.visible = false;
-    this.scene.add(page); this.page = page; this.pageW = pw;
-
-
-  }
-
-  // the flap's paper: ruled, blank (ink is stamped on by stage/ink.js when a written page turns)
-  pageBlank() {
-    const pc = this.pageCanvas, x = pc.getContext('2d');
-    x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#f3eee4'; x.fillRect(0, 0, pc.width, pc.height); x.strokeStyle = 'rgba(120,140,170,0.4)'; x.lineWidth = 2;
-    for (let y = 64; y < pc.height; y += 32) { x.beginPath(); x.moveTo(24, y); x.lineTo(pc.width - 24, y); x.stroke(); }
-    if (this.pageTex) this.pageTex.needsUpdate = true;
   }
 
   _handFrameQuat(side, h, out) {
@@ -2423,7 +2402,6 @@ export class Rig {
     if (onDesk !== this.mugOnDesk) { this.mugOnDesk = onDesk; this.emit(onDesk ? 'cupdown' : 'cupup', {}); }
     this._updatePhone(pose, dt);
     // page flap
-    this._updatePage(pose.page, pose.pageDir);
     void T;
   }
 
@@ -2494,25 +2472,6 @@ export class Rig {
   }
   // back to the drawn phone, face up, instantly
   resetPhone() { this.phoneFall = null; this.phoneDesk.pos.copy(this.phoneRest.pos); this.phoneDesk.q.copy(this.phoneRest.q); this.phoneDesk.faceDown = false; this.phoneState = 'rest'; }
-
-  _updatePage(u, dir) {
-    const page = this.page;
-    if (!(u > 0.001 && u < 0.999)) { page.visible = false; return; }
-    page.visible = true;
-    const pos = page.geometry.attributes.position, base = this.pageBase, w = this.pageW;
-    // u: 0 lying on her right page (-X), 1 lying on her left page. Curl lags the free edge.
-    const prog = u;
-    const lift = Math.sin(Math.PI * prog);
-    for (let i = 0; i < pos.count; i++) {
-      const bx = base[i * 3], bz = base[i * 3 + 2];
-      const r = -bx / w; // 0 at spine, 1 at free edge
-      const lag = (dir > 0 ? -1 : 1) * 0.27 * lift * r * (1-r);
-      const ang = Math.PI * prog + lag; // rotate about the spine (local z axis)
-      const rr = -bx;
-      pos.setXYZ(i, -rr * Math.cos(ang), rr * Math.sin(ang) + 0.0004 * r, bz);
-    }
-    pos.needsUpdate = true; page.geometry.computeVertexNormals();
-  }
 
   _contacts(pose) {
     // pen contact from the pen tip's real height: the sound follows what you see

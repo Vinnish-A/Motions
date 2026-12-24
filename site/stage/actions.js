@@ -493,6 +493,7 @@ function flipPage(c, dir) {
 }
 const flipDur = (d) => (r, o) => d / (o?.pace || 1); // opts.pace: how much quicker (leafing through several pages)
 def('page_turn', { pen: 'aside', dur: () => FLIP, run: (c) => flipPage(c, 1), end(c) { if (c.completed !== false) c.W.newPage(); } });
+def('page_back', { pen: 'aside', dur: () => FLIP, run: (c) => flipPage(c, -1) });
 // the notebook under the hand cam: quicker turns (the diary goes back page after page), and her pen scratching lines out
 def('page_back_q', { pen: 'aside', fixedDuration: true, dur: flipDur(1.9), run: (c) => flipPage(c, -1) });
 def('page_turn_q', { pen: 'aside', fixedDuration: true, dur: flipDur(1.9), run: (c) => flipPage(c, 1), end(c) { if (c.completed !== false) c.W.newPage(); } });
@@ -1813,7 +1814,7 @@ export class Performer {
     for (const k in P.expr) P.expr[k] = 0;
     P.lid = 0.08; P.mouth = 0; P.breath = 1; P.noise = 1; P.blink = true; P.still = 0; P.eyesWide = false;
     Object.assign(P.hl, { body: 0.32, head: 0.2, hand: 0.13, finger: 0.07, sh: 0.2, expr: 0.25, pole: 0.3, gazeHead: 0.16 });
-    P.page = -1; P.pageDir = 1; P.mugHeld = 0; P.mugTip = 0; P.L.straight = P.R.straight = false; P.cupPath=null; P.penMotion=null;
+    P.mugHeld = 0; P.mugTip = 0; P.L.straight = P.R.straight = false; P.cupPath=null; P.penMotion=null;
     const c = Math.cos(nb.rotY), s = Math.sin(nb.rotY);
     const lp = (lx, lz, h, out = new V3()) => out.set(nb.x + lx * c + lz * s, nb.top + h, nb.z - lx * s + lz * c);
     // her left hand on the page: the elbow out, so forearm and hand come in over the book in one line; the fingers curved and never quite still
@@ -2457,7 +2458,7 @@ export class Performer {
       h.pos.lerpVectors(a.pos, b.pos, k); h.eff = 'wrist'; h.a1 = b.a1; h.d1.copy(b.d1); h.a2 = b.a2; h.d2.copy(b.d2); h.pole.copy(b.pole); h.grip = b.grip; h.hl = 0.02; h.fingers = null;
     }
     Object.assign(P.hl, { body: 0, head: 0.02, gazeHead: 0.02, hand: 0.02, pole: 0.05 });
-    P.penHeld = this.penInHand ? 1 : 0; P.mugHeld = 0; P.page = -1;
+    P.penHeld = this.penInHand ? 1 : 0; P.mugHeld = 0;
     if (!sp.back) {
       P.blink = sp.blink; P.fixate = 'lock'; P.still = 1; P.breath = sp.still ? 0.04 : 0.25 + 0.4 * k; P.noise = 0;
       if (sp.blank) { for (const e in P.expr) P.expr[e] = 0; P.lid = 0; P.eyesWide = true; P.blink = false; }

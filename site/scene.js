@@ -291,7 +291,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
     if (rig) {
       if (horrorController) horrorController.dispose();
       if (eyeController) eyeController.dispose();
-      for (const obj of [rig.vrm.scene, rig.deskMask, rig.keyboard, rig.card, rig.pen, rig.mug, rig.cup2, rig.phone, rig.phoneShadow, rig.page, rig._sharedPenHolderProp?.root, rig._teasePenHolderProp?.root]) {
+      for (const obj of [rig.vrm.scene, rig.deskMask, rig.keyboard, rig.card, rig.pen, rig.mug, rig.cup2, rig.phone, rig.phoneShadow, rig._sharedPenHolderProp?.root, rig._teasePenHolderProp?.root]) {
         if (obj) scene.remove(obj);
       }
     }
@@ -318,7 +318,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
 
     perf.on('pagelift', ({ dir }) => {
       if (dir > 0) { perf.leaf.takeInk(ink); ink.clear(); } // her ink goes over with the page
-      else { perf.leaf.blank(); rig.pageBlank(); }
+      else { perf.leaf.blank(); }
     });
     perf.on('pageland', ({ dir }) => {
       if (dir < 0) {

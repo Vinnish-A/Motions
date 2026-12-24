@@ -26,7 +26,6 @@ import act4UnderdeskReturn from './act4_underdesk_return.js';
 import act5Age1030 from './act5_age_1030.js';
 import act5ChinDropStand from './act5_chin_drop_stand.js';
 import act5ChinReachWait from './act5_chin_reach_wait.js';
-import act5DiaryFlipBack from './act5_diary_flip_back.js';
 import act5GlassHold from './act5_glass_hold.js';
 import act5TablemateChin from './act5_tablemate_chin.js';
 import act5TablemateIdle from './act5_tablemate_idle.js';
@@ -62,7 +61,6 @@ import mutoTurnToWindow from './muto_turn_to_window.js';
 import neckRollFull from './neck_roll_full.js';
 import neckSnapHandKeepsWriting from './neck_snap_hand_keeps_writing.js';
 import omegaWraithCrumble from './omega_wraith_crumble.js';
-import pageBack from './page_back.js';
 import patronizingRetrievePen from './patronizing_retrieve_pen.js';
 import peekAround from './peek_around.js';
 import qboxBoundaryLeanBite from './qbox_boundary_lean_bite.js';
@@ -127,7 +125,6 @@ const modules = [
   act5Age1030,
   act5ChinDropStand,
   act5ChinReachWait,
-  act5DiaryFlipBack,
   act5GlassHold,
   act5TablemateChin,
   act5TablemateIdle,
@@ -161,7 +158,6 @@ const modules = [
   neckRollFull,
   neckSnapHandKeepsWriting,
   omegaWraithCrumble,
-  pageBack,
   patronizingRetrievePen,
   peekAround,
   qboxBoundaryLeanBite,

@@ -754,7 +754,7 @@ export const CUTE_DAILY_ACTION_SPECS = [
   { code: 'B07', id: 'b07_phone_touch_peek_mute', clipName: 'phone_touch_peek_mute', skillId: 'play_clip', zh: 'B07 视线先行轻点手机亮屏瞥看后点静音', category: 'cute_daily', leaveChair: false, putPenDown: false },
   { code: 'B08', id: 'b08_stifle_yawn_pat_cheeks', clipName: 'stifle_yawn_pat_cheeks', skillId: 'play_clip', zh: 'B08 掩口憋住小哈欠后双掌轻拍两颊提神', category: 'cute_daily', leaveChair: false, putPenDown: true },
   { code: 'B09', id: 'b09_danmaku_glance_shy_nod', clipName: 'danmaku_glance_shy_nod', skillId: 'play_clip', zh: 'B09 视线扫副屏微挑眉矜持双点头弯眼回应', category: 'cute_daily', leaveChair: false, putPenDown: false },
-  { code: 'B10', id: 'b10_notebook_page_turn_smooth', clipName: 'notebook_page_turn_smooth', skillId: 'play_clip', zh: 'B10 提笔让位左手翻页并沿书脊中缝抹平', category: 'cute_daily', leaveChair: false, putPenDown: false },
+  { code: 'B10', id: 'b10_notebook_page_turn_smooth', clipName: 'page_turn', skillId: 'play_clip', zh: 'B10 提笔让位左手翻页并沿书脊中缝抹平', category: 'cute_daily', leaveChair: false, putPenDown: false },
   { code: 'B11', id: 'b11_wrist_roll_relief_sigh', clipName: 'wrist_roll_relief_sigh', skillId: 'play_clip', zh: 'B11 写题手酸抬腕轻柔绕圈舒缓并轻叹', category: 'cute_daily', leaveChair: false, putPenDown: false },
   { code: 'B12', id: 'b12_adjust_collar_focus_settle', clipName: 'adjust_collar_focus_settle', skillId: 'play_clip', zh: 'B12 左指轻整领口吸气收心重新投入演算', category: 'cute_daily', leaveChair: false, putPenDown: false },
 ];
