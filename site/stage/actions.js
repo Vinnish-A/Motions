@@ -182,8 +182,12 @@ class Writer {
   linePoint(sAlong, line, h, out) { return this.toWorld({ s: sAlong, t: line * this.pitch + 0.004, h }, out); }
   newPage() { this.line = this.rng.int(0, 2); this.col = 0; this.pageFull = false; this.queue.length = 0; this.seg = null; this.cur.s = 0; this.cur.t = this.line * this.pitch + 0.004; }
   _push(to, dur, kind, arc = 0) { this.queue.push({ to: { ...to }, dur: Math.max(0.03, dur), kind, arc }); }
+  // the whole hand travels back to the start of a line, not a flick, however fast she is writing
+  _carry(to) { this._push({ ...to, h: 0.009 }, this.rng.range(0.55, 0.75) * Math.max(1, this.speed), 'carry', 0.01); }
   _stroke(pts, P, R) {
-    const start = P(pts[0]);
+    const start = P(pts[0]), at = this.queue.at(-1)?.to || this.cur;
+    // interrupted at the end of a line, the trip back to the next one was dropped with the rest of the queue: make it now
+    if (Math.abs(start.s - at.s) > 0.03) this._carry(start);
     this._push({ ...start, h: 0.0028 }, R.range(0.06, 0.12), 'move', R.range(0.0025, 0.0045));
     this._push({ ...start, h: -0.0007 }, 0.035, 'down');
     for (let j = 1; j < pts.length; j++) {
@@ -231,7 +235,7 @@ class Writer {
     const R = this.rng;
     this.col = R.range(0, 0.004); this.line++;
     if (this.line >= this.maxLines) { this.pageFull = true; this.line = R.int(0, 3); }
-    this._push({ s: this.col, t: this.line * this.pitch + 0.003, h: 0.009 }, R.range(0.5, 0.7), 'carry', 0.01); // the whole hand travels back, not a flick
+    this._carry({ s: this.col, t: this.line * this.pitch + 0.003 });
     this._push({ s: this.col, t: this.line * this.pitch + 0.003, h: 0.006 }, !this.textOf || this.pageFull ? R.range(0.1, 0.4) : R.chance(0.35) ? R.range(14, 32) : R.range(3, 9), 'hold');
   }
   _genDoodle() {
