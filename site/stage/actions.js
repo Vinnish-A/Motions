@@ -1968,8 +1968,12 @@ export class Performer {
     const P = this.P;
     this.rig.mouthVoice = this.voiceAA;
     if (this.paused) { this._applyGaze(0); this.rig.update(P, dt, { bodyDt: 0 }); return; }
-    // freezeBody(): the body, head, breath and hands stop dead; only the eyes keep moving
-    if (this.bodyFrozen) { this._applyGaze(0); P.fixate = 'lock'; P.blink = false; P.eyesWide = true; this.rig.update(P, dt, { bodyDt: 0, headDt: 0 }); return; }
+    // freezeBody(): the body, head, breath and hands stop dead; only the eyes keep moving ('breathe': her chest still rises and falls)
+    if (this.bodyFrozen) {
+      const breathe = this.bodyFrozen === 'breathe';
+      this._applyGaze(0); P.fixate = 'lock'; P.blink = false; P.eyesWide = true; if (breathe) { P.breath = 1; P.lid = 0; }
+      this.rig.update(P, dt, { bodyDt: breathe ? dt : 0, headDt: 0 }); return;
+    }
     this.time += dt; this.leaf.turn = null;
     if (this.penAside && this.penInHand && this.rig._penW >= 0.999 && this.layers.body?.name !== 'pen_aside') { this.penAside = false; this.rig.penRest.pos.copy(this.penHome.pos); this.rig.penRest.q.copy(this.penHome.q); }
     const sp = this.special;
