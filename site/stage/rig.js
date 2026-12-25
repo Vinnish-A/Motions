@@ -72,6 +72,7 @@ function makeHand(side) {
     a1: 'f', d1: new V3(0, 0, 1), a2: 'p', d2: new V3(0, -1, 0),
     pole: new V3(0.55 * s, -0.55, -0.6),
     grip: 'relaxed', grip2: null, gmix: 0, fingers: null, // fingers: optional per-finger curl offsets [5]
+    elbowY: 0, elbowSupport: 0, // 1 = the elbow bears weight, wrist twist must not lift it off the support
     straight: false, // hold the hand within WRIST_SIDE of the forearm although the clip drives the wrist itself
     hl: 0, // per-frame half-life override for the wrist spring (0 = default)
   };
@@ -80,7 +81,7 @@ function makeHand(side) {
 export const EYES_ALONE = 0.11;
 export function makePose() {
   return {
-    hip: new V3(), lean: new V3(), head: new V3(),
+    hinge: 0, hip: new V3(), lean: new V3(), head: new V3(),
     gaze: new V3(0.0, 1.02, 0.34), headFollow: 0.72, eyeSoft: 0, eyesFree: true, fixate: 'auto',
     shL: new THREE.Vector2(), shR: new THREE.Vector2(),
     R: makeHand('R'), L: makeHand('L'),
@@ -93,13 +94,13 @@ export function makePose() {
   };
 }
 export function copyPose(d, s) {
-  d.hip.copy(s.hip); d.lean.copy(s.lean); d.head.copy(s.head); d.gaze.copy(s.gaze);
+  d.hinge = s.hinge; d.hip.copy(s.hip); d.lean.copy(s.lean); d.head.copy(s.head); d.gaze.copy(s.gaze);
   d.headFollow = s.headFollow; d.eyeSoft = s.eyeSoft; d.eyesFree = s.eyesFree; d.fixate = s.fixate;
   d.shL.copy(s.shL); d.shR.copy(s.shR);
   for (const k of ['R', 'L']) {
     const a = d[k], b = s[k];
     a.pos.copy(b.pos); a.eff = b.eff; a.a1 = b.a1; a.d1.copy(b.d1); a.a2 = b.a2; a.d2.copy(b.d2); a.pole.copy(b.pole);
-    a.grip = b.grip; a.grip2 = b.grip2; a.gmix = b.gmix; a.fingers = b.fingers ? b.fingers.slice() : null; a.hl = b.hl; a.straight = b.straight;
+    a.grip = b.grip; a.grip2 = b.grip2; a.gmix = b.gmix; a.fingers = b.fingers ? b.fingers.slice() : null; a.hl = b.hl; a.straight = b.straight; a.elbowSupport = b.elbowSupport; a.elbowY = b.elbowY;
   }
   for (const k in s.expr) d.expr[k] = s.expr[k];
   d.lid = s.lid; d.mouth = s.mouth; d.breath = s.breath; d.noise = s.noise; d.blink = s.blink;
@@ -329,7 +330,7 @@ export class Rig {
     const p = makePose();
     this.target = makePose();
     this.s = {
-      hip: new S3(), lean: new S3(), head: new S3(), shL: new S3(), shR: new S3(),
+      hinge: new S1(), hip: new S3(), lean: new S3(), head: new S3(), shL: new S3(), shR: new S3(),
       R: this._handState('R'), L: this._handState('L'),
       expr: {}, lid: new S1(), mouth: new S1(),
       hy: new S1(), hp: new S1(), hr: new S1(), // head local yaw/pitch/roll (relative to upper chest)
@@ -361,8 +362,11 @@ export class Rig {
     this._tmp = { v: new V3(), v2: new V3(), v3: new V3(), q: new Q(), q2: new Q(), q3: new Q(), m: new THREE.Matrix4(), e: new THREE.Euler() };
     this._seatedDeskGuard = true;
     this._snapEpoch = 0;
-    this.nb('leftUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0, -0.035, -0.068, 'YXZ'));
-    this.nb('rightUpperLeg')?.quaternion.setFromEuler(new THREE.Euler(0, 0.035, 0.068, 'YXZ'));
+    // 初始坐姿和 leave_frame 起身前一致，大腿沿座面向前，小腿垂下。
+    for (const side of ['left', 'right']) {
+      this.nb(side + 'UpperLeg').quaternion.setFromEuler(new THREE.Euler(-1.46, side === 'left' ? -0.025 : 0.025, 0, 'YXZ'));
+      this.nb(side + 'LowerLeg').rotation.x = 1.52;
+    }
     this._buildProps();
     copyPose(this.target, p);
   }
@@ -1452,7 +1456,7 @@ export class Rig {
     this.time += bdt;
     const still = pose.still;
     // ---- smooth channels
-    s.hip.to(pose.hip, H.body, bdt); s.lean.to(pose.lean, H.body, bdt);
+    s.hinge.to(pose.hinge, H.body, bdt); s.hip.to(pose.hip, H.body, bdt); s.lean.to(pose.lean, H.body, bdt);
     s.shL.to(T.v.set(pose.shL.x, pose.shL.y, 0), H.sh, bdt); s.shR.to(T.v.set(pose.shR.x, pose.shR.y, 0), H.sh, bdt);
     const hdt = opt.headDt ?? dt; // head clock (0 in freezeBody: only the eyes move)
     s.head.to(pose.head, H.head, hdt);
@@ -1479,6 +1483,15 @@ export class Rig {
 
     // ---- body
     const hips = this.nb('hips');
+    // 骨盆绕髋关节前倾，大腿留在座面方向。只施加这帧比上一帧多出来的转角。
+    const hinge = Math.abs(s.hinge.x) < 1e-6 ? 0 : s.hinge.x;
+    const delta = hinge - (this._hipHinge || 0);
+    if (delta) {
+      hips.rotateX(delta);
+      const undo = this._tmp.q.setFromEuler(this._tmp.e.set(-delta, 0, 0));
+      for (const side of ['left', 'right']) this.nb(side + 'UpperLeg').quaternion.premultiply(undo);
+      this._hipHinge = hinge;
+    }
     hips.position.copy(this.hipRest).add(s.hip.x);
     if (this.bodyOff) hips.position.add(this.bodyOff); // creepPose(): her chair pulled in towards the lens
     hips.position.y += b * 0.0018;
@@ -1767,7 +1780,7 @@ export class Rig {
       st.wrist.to(new V3().copy(target).sub(eff), soft, dt);
       st.q.slerp(qT, 1 - Math.exp(-0.693 * dt / Math.max(0.01, soft * 0.9)));
       st.pole.to(h.pole, Math.min(H.pole || 0.08, 0.065), dt);
-      this._solveArm(side, upper, lower, hand, st.wrist.x, st.pole.x, st.q, dt);
+      this._solveArm(side, upper, lower, hand, st.wrist.x, st.pole.x, st.q, dt, h.elbowSupport, h.elbowY);
       if (penHand) this.penShift.multiplyScalar(Math.exp(-dt / 0.06)); // the fingers come back to the middle of their reach
     }
     // fingers
@@ -1922,7 +1935,7 @@ export class Rig {
     return Ql.multiply(out).normalize();
   }
 
-  _solveArm(side, upper, lower, hand, W, pole, qHand, dt = 1 / 60) {
+  _solveArm(side, upper, lower, hand, W, pole, qHand, dt = 1 / 60, elbowSupport = 0, elbowY = 0) {
     const sgn = side === 'L' ? 1 : -1;
     const S = upper.getWorldPosition(new V3());
     const a = this.lenU, b = this.lenL;
@@ -1971,7 +1984,7 @@ export class Rig {
         twInit.normalize();
         if (twInit.w < 0) twInit.set(-twInit.x, -twInit.y, -twInit.z, -twInit.w);
         const twistRadInit = 2 * Math.atan2(clamp(twInit.x * sgn, -1, 1), twInit.w);
-        const humSwivel = clamp(twistRadInit * 0.45, -0.42, 0.42);
+        const humSwivel = clamp(twistRadInit * 0.45, -0.42, 0.42) * (1 - elbowSupport);
         if (Math.abs(humSwivel) > 1e-4) {
           const nCand = n.clone().applyAxisAngle(dir, humSwivel).normalize();
           let swivelW = 1.0;
@@ -2121,7 +2134,7 @@ export class Rig {
         let pick = ways[0].cost < ways[1].cost ? 0 : 1;
         if (prevWay && ways[prevWay < 0 ? 0 : 1].cost < ways[pick].cost + 0.08) pick = prevWay < 0 ? 0 : 1; // no flipping sides over a hair
         way = pick ? 1 : -1;
-        n.applyAxisAngle(dir, ways[pick].phi).normalize();
+        n.applyAxisAngle(dir, ways[pick].phi * (1 - elbowSupport)).normalize();
       }
     }
 
@@ -2140,6 +2153,22 @@ export class Rig {
         const om = 24, v = this._armRateState[side].nv || 0, k = (v - om * turn) * dt, fall = Math.exp(-om * dt);
         elbowV = (v - om * k) * fall;
         n.copy(from.applyAxisAngle(dir, turn + (k - turn) * fall)).normalize();
+      }
+    }
+    // 承重的肘部从桌外移入时，阻尼会让它落后于目标。沿肩腕轴转到桌面上方，手腕不动。
+    if (elbowSupport > 0 && sinA > 0.04) {
+      const desk = this.cfg.desk, radius = a * sinA;
+      const centre = S.clone().addScaledVector(dir, a * cosA);
+      const edge = centre.z + radius * n.z - (desk.front - desk.depth);
+      const up = new V3(0, 1, 0).addScaledVector(dir, -dir.y).normalize();
+      const height = (Math.max(desk.top + 0.02, elbowY) - centre.y) / (radius * Math.max(0.05, up.y));
+      const y = n.dot(up);
+      if (edge > -0.09 || elbowSupport > 0.9) {
+        const floor = y < height ? ease.sine((edge + 0.09) / 0.10) * ease.sine(elbowSupport / 0.65) : 0;
+        const weight = Math.max(floor, ease.sine((elbowSupport - 0.9) / 0.1));
+        const angle = Math.acos(clamp(y, -1, 1)) - Math.acos(clamp(height, -1, 1));
+        const axis = n.clone().cross(up);
+        if (axis.lengthSq() > 1e-8) n.applyAxisAngle(axis.normalize(), weight * clamp(angle, -dt * 5, dt * 5));
       }
     }
     const { E, Qu, Ql } = buildHingeBasis(n);
@@ -2498,7 +2527,7 @@ export class Rig {
     const prevInSnap = this._inSnapAll;
     this._inSnapAll = true;
     const s = this.s;
-    s.hip.snap(pose.hip); s.lean.snap(pose.lean); s.head.snap(pose.head);
+    s.hinge.snap(pose.hinge); s.hip.snap(pose.hip); s.lean.snap(pose.lean); s.head.snap(pose.head);
     s.shL.snap(new V3(pose.shL.x, pose.shL.y, 0)); s.shR.snap(new V3(pose.shR.x, pose.shR.y, 0));
     for (const k in s.expr) s.expr[k].snap(Math.min(0.5, pose.expr[k] || 0));
     s.lid.snap(pose.lid); s.gazeHead.snap(pose.gaze); this.fix.p.copy(pose.gaze); this.fix.micro.set(0, 0, 0);

@@ -151,7 +151,7 @@ function setup(v = {}) {
   if (v.curtain === 'press') room.userData.setCurtainHorror('cloth_press', 1.25);
   winFig.visible = false;
   if (v.chair === false) chair.visible = false;
-  if (v.yaw != null) { const y = v.yaw, z = -0.13; room.userData.setChairOffset(-z * Math.sin(y), 0, z * (1 - Math.cos(y)), y); }
+  if (v.yaw != null) { const y = v.yaw, z = -0.13; room.userData.setChairOffset(-z * Math.sin(y), 0, z * (1 - Math.cos(y)) - (v.back || 0), y); }
   scene.updateMatrixWorld(true);
 }
 const quadCam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);

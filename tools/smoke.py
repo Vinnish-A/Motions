@@ -66,7 +66,8 @@ with ThreadingHTTPServer(
                     const off = perf.on('invite_ready', () => ready++);
                     perf.play(id, {now:true, force:true, control:{release:false},
                         onCupForward:()=>pushed++}).then(r=>{result=r;});
-                    motionLab.step(240, {render:false});
+                    // Pen put-down can precede the invitation. Cancel only once the cup has actually arrived.
+                    for (let frame = 0; frame < 360 && !pushed; frame++) motionLab.step(1, {render:false});
                     off();
                     const held = perf.layers.body?.name === id && perf.P.mugHeld > 0;
                     perf.cancelClip(id);
@@ -207,6 +208,12 @@ with ThreadingHTTPServer(
                     const frontTorsoSkinClip = torsoSkinMat?.clippingPlanes?.length ?? -1;
                     const frontArmSkinClip = armSkinMat?.clippingPlanes?.length ?? -1;
                     const frontOccVis = Boolean(occ && occ.visible);
+                    const low = topMat.clippingPlanes[1];
+                    const sharedCut = topMat.clipIntersection && torsoSkinMat.clipIntersection &&
+                        topMat.clippingPlanes[0] === p.rig.deskPlane &&
+                        torsoSkinMat.clippingPlanes[0] === p.rig.deskPlane &&
+                        torsoSkinMat.clippingPlanes[1] === low &&
+                        low.normal.y === 1 && Math.abs(low.constant + cfg.desk.top + .045) < 1e-6;
                     const plane = topMat?.clippingPlanes?.[0];
                     const rear = cfg.desk.front - cfg.desk.depth;
                     const rearDist = plane ? Math.abs(plane.distanceToPoint(new THREE.Vector3(cfg.desk.x, cfg.desk.top, rear))) : 999;
@@ -224,14 +231,15 @@ with ThreadingHTTPServer(
                     const sipLeaks = countTabletopLeakPixels();
 
                     return {
-                        frontTopClip, frontTorsoSkinClip, frontArmSkinClip, frontOccVis,
+                        frontTopClip, frontTorsoSkinClip, frontArmSkinClip, frontOccVis, sharedCut,
                         rearDist, aboveDist, seatedMinHemY: seated.minHemY,
                         deskTop: cfg.desk.top, flare: seated.flare, writeLeaks, sipLeaks,
                     };
                 }"""
             )
-            assert cloth_gate["frontTopClip"] == 1, f"Seated front view must clip Tops_01_CLOTH at desk rear edge: {cloth_gate}"
-            assert cloth_gate["frontTorsoSkinClip"] == 1, f"Hidden torso skin must be split and clipped in sync with Tops_01_CLOTH: {cloth_gate}"
+            assert cloth_gate["frontTopClip"] == 2, f"Seated front view must clip Tops_01_CLOTH at desk rear edge: {cloth_gate}"
+            assert cloth_gate["frontTorsoSkinClip"] == 2, f"Hidden torso skin must be split and clipped in sync with Tops_01_CLOTH: {cloth_gate}"
+            assert cloth_gate["sharedCut"], f"Torso and shirt must share the desk edge and height planes: {cloth_gate}"
             assert cloth_gate["frontArmSkinClip"] <= 0, f"Visible arm/hand skin must never be clipped by torsoMask: {cloth_gate}"
             assert cloth_gate["frontOccVis"] is True, f"Front view must keep 3D rig.deskMask active: {cloth_gate}"
             assert cloth_gate["rearDist"] < 1e-4 and cloth_gate["aboveDist"] > 0.5, f"deskEdge plane misaligned: {cloth_gate}"

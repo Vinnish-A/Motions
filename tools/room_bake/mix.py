@@ -57,7 +57,23 @@ def figure(day):
     return Image.fromarray(np.dstack([rgb, a * 255]).astype('u1'), 'RGBA')
 
 
+def rest_chairs():
+    # Roll straight back first, then swivel at the rear position.
+    frames = ['yaw0'] + [f'back{cm}' for cm in range(2, 18, 2)]
+    frames += [f'turn{deg}' if deg else 'back18' for deg in range(-28, 13, 4)]
+    w, h = CHAIR[2] // 2, CHAIR[3] // 2
+    sky = np.zeros((CHAIR[3], CHAIR[2], 3), 'f4')
+    for light in ('night', 'dusk', 'afternoon', 'twilight', 'day'):
+        sheet = Image.new('RGB', (w * 5, h * 4))
+        for i, frame in enumerate(frames):
+            image = Image.fromarray(grade(mixed(frame, light, sky=sky)))
+            sheet.paste(image.resize((w, h), Image.LANCZOS), (i % 5 * w, i // 5 * h))
+        save(sheet, f'room_{light}_rest.jpg', 86)
+    cache.clear()
+
+
 def main():
+    rest_chairs()
     M = json.loads((CACHE / 'measure.json').read_text()); r1 = lambda v: [r1(q) for q in v] if isinstance(v, (list, tuple)) else round(v, 1)
     pics = {}
     # the curtain hangs over the right edge of the glass: rain stops there

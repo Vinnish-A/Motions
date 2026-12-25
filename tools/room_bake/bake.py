@@ -25,6 +25,11 @@ def jobs():
     for c in SUN + ['sky:sunset', 'sky:twilight']: yield f'open.{c}', dict(comp=c, n=64, crop=CURTAIN, setup=dict(curtain='open'))
     for k, v in (('open', 'open'), ('press', 'press')):
         for c in full: yield f'{k}.{c}', dict(comp=c, n=64, crop=CURTAIN, setup=dict(curtain=v))
+    for deg in range(-28, 13, 4):
+        if deg:
+            for c in PASSES + SUN + ["bulb"]: yield f"turn{deg}.{c}", dict(comp=c, n=20, crop=CHAIR, setup=dict(yaw=deg * np.pi / 180, back=.18))
+    for cm in range(2, 19, 2):
+        for c in PASSES + SUN + ["bulb"]: yield f"back{cm}.{c}", dict(comp=c, n=20, crop=CHAIR, setup=dict(yaw=0, back=cm / 100))
     for y in YAWS:
         for c in PASSES + SUN + ['bulb']: yield f'yaw{y}.{c}', dict(comp=c, n=20, crop=CHAIR, setup=dict(yaw=y * np.pi / 180))
 

@@ -2,6 +2,7 @@
 // the handwriting generator, the never-looping idle brain, and the performer that layers them.
 import * as THREE from 'three';
 import { makePose, copyPose, ease, TAU, EYES_ALONE } from './rig.js';
+import { DESK_REST_CLIPS, leaveDeskRest } from '../motions/desk_rest.js';
 import { Leaf, curve, PINCH, HOLD, LEAF_END } from './page.js';
 
 const V3 = THREE.Vector3, Q = THREE.Quaternion;
@@ -1599,10 +1600,6 @@ const W_STUDY = {
   hold_mug: 2, yawn_cover: 1.5, rub_eyes: 1, look_phone: 3, blow_cocoa: 2, check_cup: 1.2,
   click_pen: 3, eyes_up_think: 5, write_fast: 4, chin_rest_read: 1.5, scroll_monitor: 1.5, rub_hands: 0.8, doodle_small: 0.8,
 };
-const W_BREAK = {
-  sip: 10, look_phone: 8, look_window_long: 6, read_monitor: 8, hold_mug: 5, chin_rest: 6, neck_stretch: 4, shoulder_roll: 4,
-  sit_back: 6, yawn_cover: 2, rub_eyes: 2, blow_cocoa: 3, scroll_monitor: 5, rub_hands: 2, check_cup: 2,
-};
 const BIAS = {
   writing: {}, problem: { think_pen_chin: 1.3, tap_pen: 2, eyes_up_think: 2, erase: 1.6, write_fast: 0.3 },
   reading: { page_turn: 1, lean_in: 2, underline: 1.5, write_fast: 0.2 }, memorise: { eyes_up_think: 2, underline: 1.5, write_fast: 0.2 },
@@ -1616,16 +1613,12 @@ Object.assign(W_STUDY, {
 });
 // (a 3-min idle log had the old set still taking ~9 in 10 interludes: lift the new ones so the repertoire actually shows)
 for (const k of ['erase_pen_end', 'write_burst', 'pen_twirl', 'page_smooth', 'sip_read', 'sigh_drop', 'bangs_push', 'scratch_head', 'rub_temple', 'rub_neck']) W_STUDY[k] *= 1.4;
-Object.assign(W_BREAK, {
-  sip_read: 3, rub_temple: 3, rub_neck: 4, neck_roll_full: 4, stretch_forward: 4, stretch_side: 3, sigh_drop: 4, yawn_stifle: 2,
-  lean_back_ceiling: 5, bangs_push: 3, scratch_head: 1, cough_cover: 0.8, sleeve_adjust: 1.5,
-});
 Object.assign(BIAS.problem, { pen_lip_tap: 1.2, scratch_head: 2, erase_pen_end: 1.8, rub_temple: 1.5, sigh_drop: 1.4, write_burst: 0.5, pen_twirl: 1.5 });
 Object.assign(BIAS.reading, { page_smooth: 2, sip_read: 1.6, write_burst: 0.2, erase_pen_end: 0.5 });
 Object.assign(BIAS.memorise, { pen_lip_tap: 1.1, page_smooth: 1.5, write_burst: 0.3 });
 BIAS.writing = { write_burst: 1.3, shake_hand: 1.5 };
 // 用户：喝水可以少一点——喝水两个动作压到原来的三分之一左右，同族冷却 150 秒
-W_STUDY.sip = 4; W_STUDY.sip_read = 2.5; W_BREAK.sip = 4; W_BREAK.sip_read = 1.5;
+W_STUDY.sip = 4; W_STUDY.sip_read = 2.5;
 // the motion-pass-2 clips: the picker keeps them near 40% of interludes (Brain.newBoost), so the new repertoire shows
 const NEW_CLIPS = new Set(['pen_lip_tap', 'erase_pen_end', 'write_burst', 'pen_twirl', 'shake_hand', 'page_smooth', 'sip_read', 'rub_temple', 'rub_neck', 'neck_roll_full', 'stretch_forward', 'stretch_side', 'sigh_drop', 'yawn_stifle', 'lean_back_ceiling', 'bangs_push', 'scratch_head', 'cough_cover', 'sleeve_adjust']);
 // the pen-to-face pose (owner: "太乖了, 出现的太多"): both clips share 'penface' (one per 4.5 min) and keep 90 s from
@@ -1648,11 +1641,13 @@ class Brain {
       this.prev = base; return { name: base, opts: { ms: R.range(3, 6) * 1000 } };
     }
     if (p.mode === 'break') {
-      if (!this.breakStarted) { this.breakStarted = true; return this._take('stretch', now); }
-      if (!this.rubbed && R.chance(0.5)) { this.rubbed = true; return this._take('rub_eyes', now); }
-      return this._horror(this._weighted(W_BREAK, now) || 'sit_back', now);
+      // 同一轮里不重复。点播、手机和剧情片段由 performer 先接手。
+      if (!this.rests?.length) this.rests = DESK_REST_CLIPS.map(clip => clip.name);
+      const i = Math.floor(R() * this.rests.length);
+      const [name] = this.rests.splice(i, 1);
+      this.prev = name;
+      return { name, opts: { duration: R.range(32, 55) } };
     }
-    this.breakStarted = false; this.rubbed = false;
     if (p.writer.pageFull && this.prev !== 'page_turn' && /^(write|read)/.test(this.prev || '')) { this.prev = 'page_turn'; return { name: 'page_turn' }; }
     if (!this.prev || !this.isBase(this.prev)) {
       // back to the base loop
@@ -1706,7 +1701,7 @@ class Brain {
     }
     return { name: n };
   }
-  _tables() { return { W_STUDY, W_BREAK, BIAS }; } // dev: inspect the weights
+  _tables() { return { W_STUDY, BIAS }; } // dev: inspect the weights
   _horror(n, now) { const h = this.horror(n, now); this._take(h.name, now); return h; }
   isBase(n) { return n === 'write' || n === 'write_think' || n === 'read_book' || n === 'read_finger' || n === 'type_notes' || n === 'chin_rest_read'; }
   _take(n, now) { this.prev = n; this.note(n, now); return { name: n }; }
@@ -1829,12 +1824,12 @@ export class Performer {
   // the seated study posture
   _fillBase(P) {
     const cfg = this.env.cfg, nb = cfg.notebook;
-    P.hip.set(0, 0, 0); P.lean.set(0.15, 0, 0); P.head.set(0, 0, 0);
+    P.hinge = 0; P.hip.set(0, 0, 0); P.lean.set(0.15, 0, 0); P.head.set(0, 0, 0);
     P.headFollow = 0.72; P.eyeSoft = 0; P.fixate = 'auto'; P.shL.set(0, 0); P.shR.set(0, 0);
     for (const k in P.expr) P.expr[k] = 0;
     P.lid = 0.08; P.mouth = 0; P.breath = 1; P.noise = 1; P.blink = true; P.still = 0; P.eyesWide = false;
     Object.assign(P.hl, { body: 0.32, head: 0.2, hand: 0.13, finger: 0.07, sh: 0.2, expr: 0.25, pole: 0.3, gazeHead: 0.16 });
-    P.mugHeld = 0; P.mugTip = 0; P.L.straight = P.R.straight = false; P.cupPath=null; P.penMotion=null;
+    P.mugHeld = 0; P.mugTip = 0; P.L.straight = P.R.straight = false; P.L.elbowSupport = P.R.elbowSupport = 0; P.cupPath=null; P.penMotion=null;
     const c = Math.cos(nb.rotY), s = Math.sin(nb.rotY);
     const lp = (lx, lz, h, out = new V3()) => out.set(nb.x + lx * c + lz * s, nb.top + h, nb.z - lx * s + lz * c);
     // her left hand on the page: the elbow out, so forearm and hand come in over the book in one line; the fingers curved and never quite still
@@ -1911,7 +1906,19 @@ export class Performer {
   has(name) { return !!CLIPS[ALIASES[name] || name]; }
   layerOf(name) { const d = CLIPS[ALIASES[name] || name]; return d?.def?.meta?.layer === 'head' || d?.meta?.layer === 'head' ? 'head' : 'body'; }
   idle(on, opts = {}) { this.idleOn = !!on; if (opts.mode) this.setMode(opts.mode); if (opts.activity) this.setActivity(opts.activity); }
-  setMode(m) { this.mode = m; this.tableNearTo = 0; this.brain.breakStarted = false; this.brain.rubbed = false; if (this.layers.body?.fromIdle && this.layers.body.def.meta.interruptible !== false) this._stop('body', false); }
+  setMode(m) {
+    this.mode = m; this.tableNearTo = 0;
+    const body = this.layers.body;
+    if (!body?.fromIdle || body.def.meta.interruptible === false) return;
+    if (m === 'study' && leaveDeskRest(this)) return;
+    this._stop('body', false);
+  }
+  riseForOrder() {
+    const body = this.layers.body;
+    if (!body?.fromIdle || !leaveDeskRest(this)) return null;
+    // 闲时动作没有外部调用者。用 _stop 的完成事件等她坐好，捂杯时还要先放回去。
+    return new Promise(resolve => { body.resolve = resolve; });
+  }
   setActivity(name, o = {}) {
     if (o.energy != null) { this.energy = clamp(+o.energy, 0, 1); this.energyK = 0.8 + 0.4 * this.energy; }
     if (!name) return;
@@ -2410,6 +2417,7 @@ export class Performer {
     if (this.typingOn) { this._start('body', { name: 'type_loop', opts: {} }); return; }
     if (this.ph && (this.ph.mode === 'pick' || this.ph.mode === 'hold')) { this._start('body', { name: 'phone_hold', opts: {} }, true); return; }
     if (!this.idleOn) return;
+    if (this.mode === 'break' && (this.idleBlock?.() || this.noIdle || this.layers.head)) return;
     if ((this.leanOv?.on && (this.leanOv.amt ?? 1) > 1) || this.noIdle) { // leaning in close to stare (or a corruption running): hands stay on the desk, no interludes
       let base = ACTIVITIES[this.activity] || 'write'; if (base === 'chin_rest_read') base = 'read_book'; // the hand off her face
       this.brain.prev = base; this._start('body', { name: base, opts: { ms: 4000 } }, true); return;

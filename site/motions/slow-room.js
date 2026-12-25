@@ -1,7 +1,7 @@
 // The turning chair goes into the room layer, under the lamp-off picture and the rain: it then gets the same
 // crop, camera homography and light filter as the picture it patches (on top of it, it was a lit rectangle in a dark room).
-export function roomLayer(){
-  const bg=WW.stage.host.querySelector('img'),room=bg.parentNode,el=document.createElement('canvas');
+export function roomLayer(bg=WW.stage.host.querySelector('img')){
+  const room=bg.parentNode,el=document.createElement('canvas');
   el.width=1024;el.height=576;
   Object.assign(el.style,{position:'absolute',left:'0',top:'0',width:'100%',height:'100%',pointerEvents:'none'});
   room.insertBefore(el,room.querySelector('[data-out]'));
@@ -11,25 +11,31 @@ export function roomLayer(){
 // Her chair turned by `yaw` radians, from the baked sheet (tools/room_bake: the same room and the same light at 24
 // angles, room.json chair_sheet). dent 0..1: the back cushion sinks in as if somebody sat there.
 const RECT=[560,200,800,700],YAW0=-28,STEP=4,COUNT=24,COLS=6,sheets=new Map();
-function sheet(bg,light){
-  const url=bg.src.replace(/(?:creep\/)?room_(night|dusk|afternoon|day)[^/]*$/,(_,t)=>`room_${light||t}_chair.jpg`);
+function sheet(bg,light,rest=false){
+  const url=bg.src.replace(/(?:creep\/)?room_(night|dusk|afternoon|twilight|day)[^/]*$/,(_,t)=>`room_${light||t}_${rest?'rest':'chair'}.jpg`);
   if(!sheets.has(url)){const im=new Image();im.src=url;sheets.set(url,im);}
   return sheets.get(url);
 }
 const cut=document.createElement('canvas');cut.width=RECT[2];cut.height=RECT[3];
-export function drawChair(g,bg,yaw,dent){
+export function drawChair(g,bg,yaw,dent,dark=WW.stage.dark,back=0){
   g.clearRect(0,0,512,288);
-  const im=sheet(bg);if(!im.naturalWidth)return;
-  const c=cut.getContext('2d'),w=RECT[2]/2,h=RECT[3]/2,at=Math.min(COUNT-1,Math.max(0,(yaw*180/Math.PI-YAW0)/STEP)),i=Math.floor(at);
-  const put=(n,a)=>{c.globalAlpha=a;c.drawImage(im,n%COLS*w,Math.floor(n/COLS)*h,w,h,0,0,RECT[2],RECT[3]);};
+  const rest=back>0, cols=rest?5:COLS;
+  const im=sheet(bg,null,rest);if(!im.naturalWidth)return;
+  // Rest frames 0..8 slide back, 9..19 swivel at 18 cm. Frame 16 is straight back.
+  const sliding=rest && back<0.18;
+  const turn=Math.max(0,(yaw*180/Math.PI-YAW0)/STEP);
+  const at=sliding?back/0.02:rest?9+Math.min(10,turn):Math.min(COUNT-1,turn);
+  const i=Math.floor(at), next=sliding && i===8?16:i+1;
+  const c=cut.getContext('2d'),w=RECT[2]/2,h=RECT[3]/2;
+  const put=(n,a)=>{c.globalAlpha=a;c.drawImage(im,n%cols*w,Math.floor(n/cols)*h,w,h,0,0,RECT[2],RECT[3]);};
   c.globalCompositeOperation='source-over';
-  put(i,1);if(at>i)put(i+1,at-i);
-  const dark=WW.stage.dark;            // while the afternoon outside turns into night, the chair is lit by both
+  put(i,1);if(at>i)put(next,at-i);
+  // while the afternoon outside turns into night, the chair is lit by both
   if(dark<1){
     for(const [light,a] of [['twilight',Math.min(1,dark*2)],['night',Math.max(0,dark*2-1)]]){
-      const over=sheet(bg,light);
-      const lay=(n,a)=>{c.globalAlpha=a;c.drawImage(over,n%COLS*w,Math.floor(n/COLS)*h,w,h,0,0,RECT[2],RECT[3]);};
-      if(over.naturalWidth&&a){lay(i,a);if(at>i)lay(i+1,(at-i)*a);}
+      const over=sheet(bg,light,rest);
+      const lay=(n,a)=>{c.globalAlpha=a;c.drawImage(over,n%cols*w,Math.floor(n/cols)*h,w,h,0,0,RECT[2],RECT[3]);};
+      if(over.naturalWidth&&a){lay(i,a);if(at>i)lay(next,(at-i)*a);}
     }
   }
   c.globalAlpha=1;
