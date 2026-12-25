@@ -64,6 +64,7 @@ import neckSnapHandKeepsWriting from './neck_snap_hand_keeps_writing.js';
 import omegaWraithCrumble from './omega_wraith_crumble.js';
 import patronizingRetrievePen from './patronizing_retrieve_pen.js';
 import peekAround from './peek_around.js';
+import { PENGUIN_LIVE_CLIPS } from './penguin/live-clips.js';
 import qboxBoundaryLeanBite from './qbox_boundary_lean_bite.js';
 import qboxInviteT1 from './qbox_invite_t1.js';
 import qboxInviteT2 from './qbox_invite_t2.js';
@@ -163,6 +164,7 @@ const modules = [
   omegaWraithCrumble,
   patronizingRetrievePen,
   peekAround,
+  ...PENGUIN_LIVE_CLIPS,
   qboxBoundaryLeanBite,
   qboxInviteT1,
   qboxInviteT2,
