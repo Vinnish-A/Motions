@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { handFlat } from '../stage/actions.js';
 import { ease } from '../stage/rig.js';
+import { tablemateFold } from './act5_tablemate_settle.js';
 
 const V3 = THREE.Vector3;
 
@@ -12,7 +13,7 @@ function cupOriL(h) {
 
 export default {
   name: 'cup2_give',
-  zh: '从同桌叠臂姿势抽出左手，提起第二杯热可可越过桌沿落稳并缓推给玩家一侧，再回到同桌叠臂',
+  zh: '从同桌叠臂姿势抽出左手，从桌下摸出第二杯热可可落稳，推到玩家面前，再回到叠臂；从头到尾看着玩家，不看杯子',
   group: 'story',
   layer: 'body',
   hands: 'both',
@@ -27,36 +28,25 @@ export default {
   },
   run(c) {
     const { P, t, cfg, rig } = c;
-    const L = P.L, R = P.R;
-    const cup = rig.cup2, cf = cfg.cup2;
-    const top = cfg.desk.top;
-    const edgeZ = Math.min(0.285, cfg.desk.front - 0.10);
-
-    c.perf.writeActive = false;
-    c.perf.writePause = true;
+    const L = P.L, cup = rig.cup2, cf = cfg.cup2, top = cfg.desk.top;
     c.perf.penInHand = false;
     P.penHeld = 0;
-
-    // Right arm stays softly folded on desk edge in tablemate posture
-    const foldL = new V3(0.058, top + 0.030, edgeZ);
-    const foldR = new V3(-0.045, top + 0.054, edgeZ + 0.024);
-    R.pos.copy(foldR);
-    R.eff = 'wrist'; R.a1 = 'f'; R.a2 = 'p';
-    R.d1.set(0.76, -0.06, 0.64).normalize();
-    R.d2.set(0, -1, 0.10).normalize();
-    R.pole.set(-0.44, -0.74, -0.50);
-    R.grip = 'relaxed'; R.hl = 0.05;
-
-    if (!cup || !cf) return;
+    tablemateFold(c);
+    const foldL = L.pos.clone(), fold1 = L.d1.clone(), fold2 = L.d2.clone();
     const hh = cfg.mug.h * 0.5, up = new V3(0, hh, 0);
-    const B = new V3(cf.x, top, cf.z);
-    const A = new V3(cf.x - cf.push[0], top, cf.z - cf.push[1]);
-    const under = new V3(cf.x - 0.18, top - 0.14, 0.14);
-    const lip = new V3(cf.x - 0.15, top + hh + 0.05, 0.14);
+    const B = new V3(cf.near.x, top, cf.near.z);
+    const there = c.saved('there', () => (cup.visible ? cup.position.clone() : null));   // 桌上已经有一杯，就把那一杯推过去
+    const A = there || new V3(cf.near.x + 0.07, top, cf.near.z - 0.07);
+    const under = new V3(0.16, top - 0.14, 0.14);
+    const lip = new V3(0.18, top + hh + 0.05, 0.16);
     const behind = (p) => p.clone().add(new V3(-0.02, 0.028, -0.07));
 
     let held = false, at = null;
-    if (t < 0.95) {
+    if (there && t < 2.55) {
+      const k = c.w(0.9, 2.4, ease.io); at = A;
+      handFlat(L, foldL.clone().lerp(behind(A), k), 'L');
+      L.pos.y += 0.04 * Math.sin(Math.PI * k); L.d1.lerpVectors(fold1, L.d1.clone(), k).normalize(); L.hl = 0.04;
+    } else if (t < 0.95) {
       const k = c.w(0, 0.95, ease.io);
       const mid = lip.clone().lerp(foldL, 0.35);
       L.pos.copy(k < 0.5 ? foldL.clone().lerp(mid, k * 2) : mid.lerp(under, (k - 0.5) * 2));
@@ -79,8 +69,8 @@ export default {
       L.pos.lerpVectors(behind(B), foldL, k);
       L.pos.y += 0.025 * Math.sin(Math.PI * k);
       L.eff = 'wrist'; L.a1 = 'f'; L.a2 = 'p';
-      L.d1.set(-0.25, -0.05, 0.96).lerp(new V3(-0.78, -0.05, 0.62), k).normalize();
-      L.d2.set(0, -1, 0.08).normalize();
+      L.d1.set(-0.25, -0.05, 0.96).lerp(fold1, k).normalize();
+      L.d2.copy(fold2);
       L.pole.set(0.44, -0.74, -0.50);
       L.grip = 'relaxed'; L.hl = 0.045;
     }
@@ -96,26 +86,18 @@ export default {
       cup.quaternion.identity();
     }
     if (cup.userData.shadow) cup.userData.shadow.visible = !held || cup.position.y < top + 0.004;
-    if (t > 0.95 && t < 1.05) c.emit(0.98, 'cuppick', {});
-    c.emit(2.15, 'cupdown2', {});
+    if (!there) { c.emit(0.98, 'cuppick', {}); c.emit(2.15, 'cupdown2', {}); }
 
     const down = c.env4(0.2, 0.9, 1.2, 1.9), fwd = c.env4(2.4, 3.0, 3.6, 4.4);
-    P.hip.set(0, 0, 0.026);
-    P.lean.set(0.21 + 0.04 * down + 0.07 * fwd, 0.08 * down + 0.10 * fwd, -0.11 * down - 0.04 * fwd);
+    P.lean.x += 0.03 * down + 0.10 * fwd; P.lean.y += 0.06 * down; P.lean.z -= 0.10 * down;
+    P.head.z += 0.08 * down;
     P.shL.y = 0.05 * (down + fwd);
-    if (t < 3.85) {
-      P.gaze.copy(held ? cup.position.clone().add(up) : (at || under).clone().add(up));
-      P.headFollow = 0.58;
-    } else {
-      P.gaze.copy(c.look('camera'));
-      P.headFollow = 0.80;
-    }
   },
   end(c) {
     const cup = c.rig.cup2, cf = c.cfg.cup2;
     if (cup && cf) {
       cup.visible = true;
-      cup.position.set(cf.x, c.cfg.desk.top, cf.z);
+      cup.position.set(cf.near.x, c.cfg.desk.top, cf.near.z);
       cup.quaternion.identity();
       if (cup.userData.shadow) cup.userData.shadow.visible = true;
     }

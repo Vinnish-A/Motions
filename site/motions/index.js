@@ -46,6 +46,7 @@ import hankyBlankSeated from './hanky_blank_seated.js';
 import hankyWraithCircle from './hanky_wraith_circle.js';
 import hankyWraithCrouchBehind from './hanky_wraith_crouch_behind.js';
 import hankyWraithDrop from './hanky_wraith_drop.js';
+import ibBlackoutCloseIn from './ib_blackout_close_in.js';
 import ibBlackoutCrawlDemandPen from './ib_blackout_crawl_demand_pen.js';
 import ibSpotEscapeBraceFrameExit from './ib_spot_escape_brace_frame_exit.js';
 import leanBackCeiling from './lean_back_ceiling.js';
@@ -144,6 +145,7 @@ const modules = [
   hankyWraithCircle,
   hankyWraithCrouchBehind,
   hankyWraithDrop,
+  ibBlackoutCloseIn,
   ibBlackoutCrawlDemandPen,
   ibSpotEscapeBraceFrameExit,
   leanBackCeiling,

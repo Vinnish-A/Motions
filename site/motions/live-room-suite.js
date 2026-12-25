@@ -196,7 +196,7 @@ export function registerLiveRoomCatalogue() {
 // Performer hooks: the held Ib tableaux (offscreen after the walk-out, frozen crawl end pose)
 // ---------------------------------------------------------------------------
 const IB_FREE_FROM_HOLD = new Set(['ib_spot_escape_brace_frame_exit', 'patronizing_retrieve_pen', 'reconnect_cold_snatch_insert']);
-const IB_CLIPS = new Set(['ib_spot_escape_brace_frame_exit', 'ib_blackout_crawl_demand_pen']);
+const IB_CLIPS = new Set(['ib_spot_escape_brace_frame_exit', 'ib_blackout_crawl_demand_pen', 'ib_blackout_close_in']);
 // The Ib pair (branch-and-ib-suite.js) leaves perf.ibHold set when the host asks it to hold:
 //   'crawl_demand' (opts.holdEnd): she stays in the demand tableau; the clip leaves perf._ibHoldPose to replay it.
 //   'offscreen' (opts.stayOffscreen): she has walked out; hidden, and only Ib clips or allowFromOffscreen plays run.

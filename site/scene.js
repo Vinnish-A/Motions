@@ -19,7 +19,7 @@ export const cfg = {
   desk: { top: 1, front: 0.75, depth: 0.72, width: 2.4, x: 0 },
   notebook: { x: 0.04, z: 0.42, rotY: 0.1, top: 1.012, w: 0.42, d: 0.3 },
   mug: { x: -0.36, z: 0.36, r: 0.042, h: 0.095, color: 0xe9e2d4, handleYaw: 2.4 },
-  cup2: { x: 0.3, z: 0.22, push: [0.12, 0.04] },
+  cup2: { x: 0.3, z: 0.22, push: [0.12, 0.04], near: { x: 0.108, z: 0.362 } },
   phone: { pos: [0.371, 1.004, 0.352], rest: [0.371, 0.352], yaw: 0.03, size: [0.074, 0.158, 0.0085],
     land: { x: 0.375, z: 0.335, yaw: 0.38 } },
   keyboard: [0.03, 1.025, 0.36],

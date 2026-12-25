@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { clearBranchAndIbState } from './branch-and-ib-suite.js';
-import { applyAnomalyEyes, applyStaticTableau, makeStandingIbTableaux } from './ib_blackout_crawl_demand_pen.js';
 import { ease } from '../stage/rig.js';
 
 // She is called away while she waits for the pen: hand on the video's right border, one look back at you, gone.
@@ -57,17 +56,17 @@ export default {
 
     // ---- still out of the window: only the eyes go, to the list on the right
     if (!seat && t < 0.2) {
-      const T3 = c.saved('T3', () => makeStandingIbTableaux(rig, cfg, cam).T3);
-      applyAnomalyEyes(rig, P); applyStaticTableau(rig, env, P, T3, 0.003);
-      rig.eyeOv = T3.eyeTarget.clone().lerp(new V3(0.46, T3.eyeTarget.y, 0.94), smooth(0.02, 0.085, t));
-      c.emit(0, 'ib_blackout_state', { on: true, phase: 'escape_spotted', dollyK: 0.9, mix: 1, pageBlackout: true, glassPressed: true, frameOverflow: true });
+      c.perf._ibHoldPose(P);      // 贴到哪一步，就从哪一步走
+      rig.eyeOv.lerp(new V3(0.46, rig.eyeOv.y, 0.94), smooth(0.02, 0.085, t));
+      c.emit(0, 'ib_blackout_state', { on: true, phase: 'escape_spotted', mix: 1 });
       return;
     }
     if (!seat && !c.inst.params.cut) {
       c.inst.params.cut = true;
+      c.perf._ibHoldPose = null;
       clearBranchAndIbState(rig, env, { keepIbDarkness: true, stayOffscreen: true });
       rig._ibCrawlClipMode = true; rig._ibCameraDeltaZ = 0; rig._allowCupSupination = false;
-      c.perf.emit('ib_blackout_state', { phase: 'blackout_cut_a', blackoutFlash: true, dollyK: 0, occDrop: 0, sillReach: false, pageBlackout: true, glassPressed: false, frameOverflow: false, gripSide: 'right' });
+      c.perf.emit('ib_blackout_state', { phase: 'blackout_cut_a', blackoutFlash: true, dollyK: 0, occDrop: 0, sillReach: false, pageBlackout: true, glassPressed: false, frameOverflow: false, gripSide: 'right', near: null });
       c.perf.emit('foley', { sfx: 'cloth_linen_rustle' });
     }
 

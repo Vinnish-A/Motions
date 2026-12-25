@@ -1637,7 +1637,8 @@ class Brain {
   pick() {
     const p = this.perf, R = this.rng, now = p.time;
     // a beat, a stare, a peek, a game, a gaze hold, an uncanny stretch...: no interludes, only the base loop, checked again soon
-    const block = p.mode === 'break' ? '' : p.idleBlock?.() || '';
+    const block = p.mode !== 'study' ? '' : p.idleBlock?.() || '';
+    if (p.mode === 'tablemate') return this._tablemate(now);
     if (block) {
       let base = ACTIVITIES[p.activity] || 'write'; if (base === 'chin_rest_read') base = 'read_book';
       this.prev = base; return { name: base, opts: { ms: R.range(3, 6) * 1000 } };
@@ -1660,6 +1661,19 @@ class Brain {
     }
     const n = this._weighted(W_STUDY, now) || 'tap_pen';
     return this._horror(n, now);
+  }
+  // 同桌模式：叠着胳膊看着玩家。说话时有小动作，不说话时偶尔歪头、托腮，中间总要隔一段安静坐着；不写字
+  _tablemate(now) {
+    const p = this.perf, R = this.rng, was = this.prev, ready = (n, cd) => !(this.last[n] > now - cd);
+    const quiet = p.tableNear > 0.5 || p.tableNearTo > 0.5;      // 贴近逼问的时候只盯着
+    let n = 'act5_tablemate_idle';
+    if (p.speaking && was !== 'act5_tablemate_talk' && !quiet) n = 'act5_tablemate_talk';
+    else if (was === 'act5_tablemate_idle') {
+      if (!quiet && ready('act5_tablemate_chin', 24) && R.chance(0.35)) n = 'act5_tablemate_chin';
+      else if (ready('act5_tablemate_tilt', 9) && R.chance(0.6)) n = 'act5_tablemate_tilt';
+    }
+    this.last[n] = now; this.prev = n;
+    return { name: n, opts: n === 'act5_tablemate_idle' ? { duration: R.range(3, 6) } : {} };
   }
   // may this clip play now? (per-clip and per-family cooldowns, the last 4 picks, idleExclude)
   faceGap(n, now = this.perf.time) {
@@ -1795,6 +1809,8 @@ export class Performer {
     this.mouthShape = null; this.mouthW = 0;
     this.throttle = {}; this.listeners = {};
     this.exclude = new Set(); // stage.idleExclude(): clips the idle brain must not pick
+    this.spokeAt = -1e9;      // 她上一次出声
+    this.tableNear = this.tableNearTo = 0; // 同桌模式里她贴得多近，0–2
     this.voiceAA = 0;         // stage.mouth(): mouth opening driven by her voice
     this.ph = null; this.phoneFlicks = 0; this.joltS = 0; // stage.phone: see _phoneFrame()
     this.glassOv = null; // stage.glassLook()
@@ -1887,10 +1903,11 @@ export class Performer {
     if (inst.resolve) inst.resolve({ name: inst.name, done: completed });
     this.env.onClip?.(inst.name, false);
   }
+  get speaking() { return this.time - this.spokeAt < 0.5; }
   has(name) { return !!CLIPS[ALIASES[name] || name]; }
   layerOf(name) { const d = CLIPS[ALIASES[name] || name]; return d?.def?.meta?.layer === 'head' || d?.meta?.layer === 'head' ? 'head' : 'body'; }
   idle(on, opts = {}) { this.idleOn = !!on; if (opts.mode) this.setMode(opts.mode); if (opts.activity) this.setActivity(opts.activity); }
-  setMode(m) { this.mode = m === 'break' ? 'break' : 'study'; this.brain.breakStarted = false; this.brain.rubbed = false; if (this.layers.body?.fromIdle && this.layers.body.def.meta.interruptible !== false) this._stop('body', false); }
+  setMode(m) { this.mode = m; this.tableNearTo = 0; this.brain.breakStarted = false; this.brain.rubbed = false; if (this.layers.body?.fromIdle && this.layers.body.def.meta.interruptible !== false) this._stop('body', false); }
   setActivity(name, o = {}) {
     if (o.energy != null) { this.energy = clamp(+o.energy, 0, 1); this.energyK = 0.8 + 0.4 * this.energy; }
     if (!name) return;
@@ -1975,6 +1992,8 @@ export class Performer {
       this.rig.update(P, dt, { bodyDt: breathe ? dt : 0, headDt: 0 }); return;
     }
     this.time += dt; this.leaf.turn = null;
+    if (this.voiceAA > 0.03) this.spokeAt = this.time;
+    this.tableNear += (this.tableNearTo - this.tableNear) * (1 - Math.exp(-dt / 0.8));
     if (this.penAside && this.penInHand && this.rig._penW >= 0.999 && this.layers.body?.name !== 'pen_aside') { this.penAside = false; this.rig.penRest.pos.copy(this.penHome.pos); this.rig.penRest.q.copy(this.penHome.q); }
     const sp = this.special;
     if (sp?.type === 'peek') return this._peekFrame(dt);
@@ -2004,7 +2023,7 @@ export class Performer {
       if (body) {
         this._adv(body, dt);
         // a stare keeps the hand writing: blend smoothly into writing without 1-frame wrist snap
-        if (head && /^stare/.test(head.name) && !/^write/.test(body.name) && !body.name.startsWith('pen_') && body.def.meta.interruptible !== false) {
+        if (head && this.mode !== 'tablemate' && /^stare/.test(head.name) && !/^write/.test(body.name) && !body.name.startsWith('pen_') && body.def.meta.interruptible !== false) {
           this.softUntil = Math.max(this.softUntil, this.time + 0.48);
           this._stop('body', false); this._start('body', { name: this.penInHand ? 'write' : 'pen_take', opts: { ms: 20000 } }, true); body = this.layers.body; if (body) body.t = dt;
         }

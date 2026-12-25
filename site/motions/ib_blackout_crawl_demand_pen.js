@@ -191,7 +191,9 @@ export function makeStandingIbTableaux(rig, cfg, baseCam) {
     },
   });
 
-  return { T1, T2, T3 };
+  // 要不到笔以后一步一个姿势（ib_blackout_close_in）：都从探出窗外这一格改
+  const from3 = (o) => evalTab({ ...T3, ...o, L: { ...T3.L, ...o.L }, R: { ...T3.R, ...o.R } });
+  return { T1, T2, T3, from3 };
 }
 
 export function applyStaticTableau(rig, env, P, tab, hl = 0.003) {
@@ -233,7 +235,7 @@ export function applyStaticTableau(rig, env, P, tab, hl = 0.003) {
   P.hl.hand = hl; P.hl.sh = hl; P.hl.pole = hl; P.hl.finger = Math.max(0.005, hl);
 }
 
-function applyBlackoutGlide(rig, env, cfg, P, tabA, tabB, tInCut, cutDur, settleSec = 0.11) {
+export function applyBlackoutGlide(rig, env, cfg, P, tabA, tabB, tInCut, cutDur, settleSec = 0.11) {
   const moveDur = Math.max(0.12, cutDur - settleSec);
   if (tInCut >= moveDur) {
     const su = clamp((tInCut - moveDur) / Math.max(0.02, settleSec), 0, 1);
@@ -292,9 +294,11 @@ function applyBlackoutGlide(rig, env, cfg, P, tabA, tabB, tInCut, cutDur, settle
 
 const IB_PAGE_OFF = {
   on: true, blackoutFlash: false, fullBlackoutCut: false, dollyK: 0, mix: 1, occDrop: 1, sillReach: false,
-  pageBlackout: false, glassPressed: false, frameOverflow: false, bezelGripped: false, offscreen: false,
+  pageBlackout: false, glassPressed: false, frameOverflow: false, bezelGripped: false, offscreen: false, near: null,
 };
-function ibPagePhase(c, phase, fields = {}, extra = null) {
+// 竖着拿的手机：直播框只有窄窄一条，她一探出来就按整个屏幕取景，脸一直看得见（stage.js ibNearCam）
+const REACH = { tall: true, span: 0.78, y: 0.34, fov: 34, roll: 0 }, DEMAND = { tall: true, span: 0.64, y: 0.35, fov: 36, roll: 0.05 };
+export function ibPagePhase(c, phase, fields = {}, extra = null) {
   const k = `_ibPage_${phase}`;
   if (c.inst.params[k]) return;
   c.inst.params[k] = true;
@@ -386,7 +390,7 @@ export default {
       if (beckonK > 0.001) {
         P.R.fingers = [0.08 * beckonK, 0.22 * beckonK, 0.24 * beckonK, 0.22 * beckonK, 0.18 * beckonK];
       }
-      ibPagePhase(c, 'tableau_2_sill_reach', { dollyK: 0.38, sillReach: true, frameOverflow: true },
+      ibPagePhase(c, 'tableau_2_sill_reach', { dollyK: 0.38, sillReach: true, frameOverflow: true, near: REACH },
         () => c.perf.emit('ib_frame_overflow', { on: true }));
     } else if (t < 2.92) {
       rig._ibBlackoutCut = 1.0;
@@ -396,7 +400,7 @@ export default {
     } else {
       rig._ibBlackoutCut = 0.0;
       applyStaticTableau(rig, env, P, tabs.T3, 0.003);
-      ibPagePhase(c, 'crawl_demand', { dollyK: 0.90, pageBlackout: true, glassPressed: true, frameOverflow: true },
+      ibPagePhase(c, 'crawl_demand', { dollyK: 0.90, pageBlackout: true, glassPressed: true, frameOverflow: true, near: DEMAND },
         () => c.perf.emit('ib_glass_press', { on: true, slide: false }));
     }
 

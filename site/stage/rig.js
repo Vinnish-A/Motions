@@ -120,6 +120,7 @@ export const GRIPS = {
   mug:       { th: [0.25, 0.15, 0.10], op: 0.70, f: [[0.85, 0.75, 0.45], [0.95, 0.85, 0.50], [1.00, 0.85, 0.50], [1.05, 0.85, 0.50]] },
   hook:      { th: [0.55, 0.45, 0.30], op: 0.35, f: [[0.25, 1.45, 1.05], [0.22, 1.50, 1.05], [0.28, 1.45, 1.00], [0.34, 1.35, 0.95]] }, // fingers hooked over an edge (breakout)
   flat:      { th: [0.12, 0.08, 0.05], op: 0.10, f: [[0.06, 0.08, 0.04], [0.15, 0.16, 0.08], [0.25, 0.25, 0.12], [0.35, 0.34, 0.16]] },
+  press:     { th: [0.02, 0.0, -0.04], op: 0.02, spread: 0.085, f: [[0.02, 0.0, -0.05], [0.02, 0.0, -0.05], [0.02, 0.0, -0.05], [0.02, 0.0, -0.05]] }, // 整只手贴平在玻璃上：四指一样直，微微张开，指尖往后压
   blade:     { th: [0.52, 0.10, 0.04], op: 0.48, tight: 1, f: [[0.02, 0.02, 0.01], [0.02, 0.02, 0.01], [0.03, 0.03, 0.01], [0.04, 0.04, 0.02]] },
   rest:      { th: [0.46, 0.34, 0.22], op: 0.45, spread: 0.045, f: [[0.16, 0.34, 0.22], [0.22, 0.42, 0.26], [0.30, 0.50, 0.30], [0.38, 0.58, 0.34]] },
   bezel_hold: { th: [0.80, 0.50, 0.28], op: 0.88, f: [[0.24, 1.42, 1.02], [0.21, 1.48, 1.04], [0.27, 1.44, 0.98], [0.33, 1.34, 0.94]] }, // natural tucked-thumb right-border grip (no 90-deg hitchhiker thumb)
@@ -530,6 +531,8 @@ export class Rig {
   // the top), and while it is visible her clothes and torso are also cut along the line of sight over the desk's rear
   // edge. She sits closer than the rear edge, so without that cut her belly stands in the desk top. Hiding deskMask
   // (full-body rooms, breakout) turns the cut off with it. Arms, hands and hair are never cut.
+  // The cut only reaches a hand's breadth above the top (low): leaning far over the desk, her chest and shoulders are
+  // above that and stay whole.
   _buildDesk() {
     const d = this.cfg.desk;
     const mask = this.deskMask = new THREE.Mesh(new THREE.BoxGeometry(d.width, 1.2, d.depth), new THREE.MeshBasicMaterial({ colorWrite: false }));
@@ -537,7 +540,7 @@ export class Rig {
     mask.position.set(d.x, d.top - 0.6, d.front - d.depth / 2);
     this.scene.add(mask);
     this._splitTorsoSkin();
-    const plane = this.deskPlane = new THREE.Plane(), cam = new V3(), a = new V3(), b = new V3(), hip = new V3();
+    const plane = this.deskPlane = new THREE.Plane(), low = new THREE.Plane(new V3(0, 1, 0), -(d.top + 0.045)), cam = new V3(), a = new V3(), b = new V3(), hip = new V3();
     const aim = (renderer, scene, camera) => {
       renderer.localClippingEnabled = true;
       const rear = mask.position.z - d.depth / 2;
@@ -555,7 +558,7 @@ export class Rig {
       let cutHere = false;
       for (const m of [].concat(o.material)) {
         if (!/^(Tops|Bottoms|Gown)_/.test(m.name) && !m.userData.isTorsoSkin) continue;
-        m.clipping = true; m.clippingPlanes = [plane]; cutHere = true;
+        m.clipping = true; m.clippingPlanes = [plane, low]; m.clipIntersection = true; cutHere = true;
       }
       if (cutHere) o.onBeforeRender = aim;
     });
