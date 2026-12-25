@@ -130,7 +130,7 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
       p.arm(side, sh.add(V(s * out, -.42, swing)), V(s * .04, -1, swing * .9), V(-s, 0, .25), curl, .04, V(s * .2, 0, -1));
     };
     b.turn('shoulderL', 0, 0, 0); b.turn('shoulderR', 0, 0, 0);
-    S.want = { jaw: 0, whisper: .1 };
+    S.want = { jaw: 0, whisper: .1 }; S.eye = 0;
     POSES[id](p);
 
     S.jaw += (S.want.jaw - S.jaw) * Math.min(1, dt * 22);
@@ -215,7 +215,7 @@ const POSES = {
 
   // 探头：手指先从墙边扒出来，再慢慢露出半张脸。m.peek = { side, hand:{x,y,z} }，side 是墙洞在她哪一边
   doorway_half_face(p) {
-    const { b, S, m } = p, s = m.peek.side, o = ramp(p.t, .45, 1.7), g = S.gaze;
+    const { b, S, m } = p, s = m.peek.side, o = ramp(p.t, 1.4, 2.7), g = S.gaze;   // 先只有手指扒在墙边，过一会儿脸才慢慢露出来
     p.hip(s * .05 * o, .87, 0);
     p.torso(.12, 0, -s * (.42 * o + .16 * g));
     p.foot('L', .1, .1, .03, 0, .1); p.foot('R', -.1, .1, -.03, 0, -.15);
@@ -226,6 +226,7 @@ const POSES = {
       .35 + .35 * g + .12 * Math.max(0, Math.sin(p.now * 5)), .16, V(-s * .2, -1, -.3));
     p.hang(far, .02);
     S.want.whisper = .1 + .25 * g; S.want.jaw = .15 * g;
+    S.eye = s * ramp(p.t, 2, 2.9);      // 露在外面的那只眼：正数是她的左眼。头发往两边让开多少由页面画
   },
 
   // 爬楼梯：手脚并用，脸一直仰着对着玩家；下楼是头朝下爬

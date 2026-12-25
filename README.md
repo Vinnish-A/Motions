@@ -82,6 +82,7 @@ python3 tools/verify_phase3_and_horror.py
 
 - `site/stage/` 取自 Wu 的 `7a2d0d0aab787115a4d8d9b8bd04884d9afb725c` 提交。我们在 `actions.js` 里加了 6 行兼容钩子，说明见 [docs/orchestration.md](docs/orchestration.md)。
 - 三楼门口的四个死人 `site/models/residents/` 改自 [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox)（MIT），由 `tools/build_residents.py` 生成。
+- 假房间里背对门写题的人 `site/models/residents/writer.glb` 也改自 Rocketbox（Male_Adult_02），由 `tools/build_writer.py` 生成；坐姿和转头在 `site/motions/writer.js`。
 - three.js r172（[许可](site/vendor/three/LICENSE)）和 @pixiv/three-vrm 3.6.1（[许可](site/vendor/three-vrm/LICENSE)）随仓库提供。
 
 ## Momo 游戏接入与资产交接
