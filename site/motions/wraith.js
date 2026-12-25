@@ -116,8 +116,9 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
       b.turn('hips', pitch * .6, yaw * .4, roll * .4); b.turn('spine', pitch * .08, -yaw * .3, roll * .3);
       b.turn('chest', pitch * .32, -yaw * .3, roll * .3);
     };
+    // m.groundAt(x, z)：这只脚底下的地比她站的地方高多少。站在台阶上时由 Momo 给，平地不用给
     p.foot = (side, x, y, z, pitch = 0, yaw = 0, knee = V(side === 'L' ? .15 : -.15, 0, 1)) => {
-      b.limb('upperLeg' + side, 'lowerLeg' + side, 'foot' + side, V(x, y, z), knee);
+      b.limb('upperLeg' + side, 'lowerLeg' + side, 'foot' + side, V(x, y + (m.groundAt ? m.groundAt(x, z) : 0), z), knee);
       b.face('foot' + side, pitch, yaw, 0);
     };
     p.arm = (side, target, dir, palm, curl = .3, spread = .05, pole = V(side === 'L' ? .5 : -.5, -.5, -.6)) => {

@@ -1,3 +1,4 @@
+import { turnChair } from './seat-return.js';
 // 休息时趴着、瘫着的一组动作。全组共用一套摆法：每个姿势写明头放在哪里、朝哪边，两只手腕和手肘搁在哪里；
 // 腰往前弯多少由头的位置反推，所以头始终压在胳膊上，呼吸只让背和肩起伏。
 // 从坐着写字进来，从另一个姿势换过来，都从身体此刻真实的样子接着走；被打断时什么都不用收，rig 的弹簧会带她坐起来。
@@ -50,12 +51,6 @@ function elbowPole(rig, s, W, y, out) {
 
 // ---------- 动作结束以后还要收尾的几样，每帧跟着 performer 走一步，收完自己撤掉 ----------
 // 长发披在背上的程度、小臂能拧多少、手肘能张多开都慢慢放回去；手垂在桌下的先从桌沿外面抬上来，不从桌面里钻出来
-// 轮轴在 z=-0.13。侧身时靠背往承重的一侧转，坐直时跟着胯回正。
-function turnChair(env, yaw, back = 0) {
-  if (env.turnRestChair) env.turnRestChair(yaw, back);
-  else env.setChairOffset?.(0.13 * Math.sin(yaw), 0, 0.13 * (Math.cos(yaw) - 1) - back, yaw);
-}
-
 function after(perf) {
   if (perf._restAfter) return perf._restAfter;
   const H = perf.hooks, prev = H.hairBack, g = perf._restAfter = { yaw: new S1(), travel: new S1(), hair: 0, hairTo: 0, twist: 45, twistTo: 45, on: true, off: 0, via: {}, t: perf.time };
@@ -177,6 +172,14 @@ const POSES = {
     L: { at: [0.05, 1.058, 0.20], f: [-0.98, 0, -0.05], p: [0, -1, 0], elbow: 1.046, grip: 'rest' },
     R: { at: OFF, f: [0.1, 0, 0.99], p: [0.99, 0, -0.1], elbow: 1.06, grip: 'relaxed' },
     lid: 0.3, gaze: [-0.36, 1.05, 0.36],
+  },
+  phone: {
+    // 右肘朝外落桌，手背托住下巴，给上臂和袖口留出空间。
+    lean: [1.17, .12, .14], head: { at: [-.015, 1.117, .165], turn: .42, nod: .09, tilt: .39, pivot: CHIN },
+    hair: 1, shrug: true, shL: [.25, .07], shR: [.22, .06],
+    R: { at: [-.087, 1.064, .25], f: [.97, 0, .18], p: [0,-1,0], elbow: 1.030, grip: 'flat' },
+    L: { at: [.216, 1.085, .235], f: [-.6, .3, .74], p: [-.7, .18, -.64], elbow: 1.028, grip: 'phone' },
+    lid: .24, gaze: [.127, 1.13, .365],
   },
   pen: {
     lean: [1.15, -0.16, -0.25], head: { at: [0.03, 1.109, 0.145], turn: -0.10, nod: 0.12, tilt: -0.12, pivot: CHIN }, hair: 1, shrug: true, shL: [0.3, 0], shR: [0.19, 0.23],
@@ -350,7 +353,7 @@ const fast = (len, e) => ({ body: [0, len], head: [0, len], eyes: [0, len], L: [
 
 // x.enter 躺下之前先演的几步；x.always 从别的姿势换过来也要演；x.live(d, t, L, c, p) 停着时每帧改一份姿势；x.sit 起来时不用撑桌子
 function clip(name, zh, pose, x = {}) {
-  const leaving = (c) => [...(mugAway(c) ? putBack : []), ...(x.sit ? [CLEAR] : []), { def: x.sit ? 'edge' : 'push', tm: x.sit ? EDGE : PUSH }, { def: 'home', tm: RISE }];
+  const leaving = (c) => [...(mugAway(c) ? putBack : []), ...(x.sit ? [CLEAR] : []), { def: x.sit ? 'edge' : 'push', tm: x.sit ? EDGE : (x.push || PUSH) }, { def: 'home', tm: RISE }];
   const total = (steps) => steps.reduce((a, q) => a + q.tm.len, 0);
   const run = (c) => {
     const p = c.inst.params, { rig, perf } = c, b = rig.br.val || 0, home = homeOf(c), G = after(perf);
@@ -454,6 +457,80 @@ function penLive(d, t, L, c, p) {
   indexTo(c, p, d, goal); d.gaze = hub.clone().addScaledVector(dir, -half).toArray();
   if (a.name === 'wait' && a.d - a.t > 1.5) doze(d, L, [6, 20]);
 }
+
+// 第一幕休息铃。右臂枕下巴，左手从桌角拿手机。只在剧情里用，不进随机休息池。
+const phoneRest = clip('act1_rest_phone', '趴在右臂上刷手机，看到弹幕后放回桌角，撑起身', 'phone', {
+  // 右臂先搭稳，头最后才落下。起身时先抬脸，再抽出枕着的手。
+  tm: { ...DOWN, head:[1.02,3.65], body:[.63,3.31], R:[.77,2.29], upR:.048,
+    eyes:[.14,1.23], drop:[2.76,3.91,.065], len:3.98 },
+  push: { ...PUSH, R:[.67,1.35], upR:.025, head:[0,1.15] },
+  live(d,t,L,c) {
+    const read = c.w(10.1,11.3);
+    d.R.at[2] += .03*read;
+    d.head.turn += .19*read;
+    d.head.nod -= .15*read;
+    d.lid -= .13*read;
+  },
+});
+export const act1RestPhone = {
+  ...phoneRest, group:'story', fixedDuration:true, dur:()=>15.6,
+  run(c) {
+    phoneRest.run(c);
+    const {P,rig,perf}=c;
+    const grab=perf._phoneGrab();
+    // 视线带肩膀过去。先贴住桌角的手机，再往里收肘，最后翻腕把屏幕转向脸。
+    const reach=c.env4(.24,1.35,14.6,15.55,ease.smoother,ease.smoother);
+    const hold=c.env4(1.4,1.58,14.38,14.55);
+    const lift=c.env4(1.56,3.38,12.54,14.34,ease.smoother,ease.smoother);
+    const roll=c.env4(1.94,3.21,12.8,13.97,ease.smoother,ease.smoother);
+    const bend=c.env4(.1,.99,1.36,2.79);
+    P.lean.y+=.19*bend; P.lean.z-=.085*bend;
+    P.shL.y+=.08*bend; P.head.y+=.37*bend; P.head.x+=.19*bend;
+    P.gaze.lerp(grab.pos,bend);
+    let flick=0;
+    for(const start of [4.32,5.95,8.16]) {
+      flick+=c.env4(start,start+.14,start+.18,start+.49);
+    }
+    const center=new V3(.149,1.161+.009*flick,.369-.008*flick);
+    const normal=new V3(-.15,.063,-.21).normalize();
+    const up=new V3(.14,1,.14).applyAxisAngle(normal,.09*flick);
+    const right=new V3().crossVectors(up,normal).normalize();
+    up.crossVectors(normal,right);
+    const grip=new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(right,up,normal))
+      .multiply(rig.phoneGrip.q.clone().invert());
+    const hand=grab.q.clone().slerp(grip,roll);
+    const point=grab.pos.clone().lerp(center,lift);
+    // 翻腕前掌根贴近桌沿，拇指从机身侧面合上。
+    const edge=reach*(1-roll);
+    point.x-=.016*edge;
+    point.z+=.014*edge;
+    point.y-=.007*edge*(1-c.w(3,4));
+    const arc=Math.sin(Math.PI*lift);
+    point.y+=.098*arc;
+    point.z-=.053*arc;
+    const offset=rig.phonePinch.pos.clone().lerp(rig.phoneGrip.pos,ease.io(roll));
+    const h=P.L;
+    h.pos.lerp(point.sub(offset.applyQuaternion(hand)),reach);
+    h.pos.y+=.065*Math.sin(Math.PI*reach);
+    h.pos.z-=.028*Math.sin(Math.PI*reach);
+    const wrist=handQ('L',h.d1,h.d2).slerp(hand,reach);
+    h.d1.set(1,0,0).applyQuaternion(wrist);
+    h.d2.set(0,-1,0).applyQuaternion(wrist);
+    h.elbowSupport*=lift;
+    h.pole.lerp(new V3(.75,-.55,-.25),reach);
+    h.grip='flat'; h.grip2='phone'; h.gmix=roll;
+    h.fingers=[flick,0,0,0,0];
+    P.phoneHeld=hold; P.phoneMix=roll;
+    P.gaze.lerp(center,lift).lerp(c.look('monitor'),c.env4(10.04,10.8,12.35,13.6));
+    P.eyeSoft=.15;
+    c.emit(9.2,'motionCue',{phase:'reading_phone'});
+  },
+  end(c) {
+    phoneRest.end(c);
+    c.P.phoneHeld=c.P.phoneMix=0;
+    c.rig.resetPhone();
+  },
+};
 
 export const DESK_REST_CLIPS = [
   clip('rest_fold_side', '叠着胳膊趴下，侧脸枕在小臂上，眼睛半闭，背慢慢起伏', 'fold', { live: (d, t, L) => doze(d, L) }),

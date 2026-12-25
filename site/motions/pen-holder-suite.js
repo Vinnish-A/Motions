@@ -1,10 +1,11 @@
+import { seatedBeforePull, turnChair } from './seat-return.js';
 import { driveReturnedPen } from './returned-pen.js';
 import { reclaim } from './story-responses.js';
 // Family 1 (`A01–A05, A07–A08`; `A06` lives in `tip-pen-holder.js`):
 // Complete Physical 3D Pen-Holder & Cross-Screen Hero-Pen Loop Choreographies.
 // Shares `PenHolderProp` (`rig._sharedPenHolderProp`) across both `desk_stream` and `study_room`,
 // featuring:
-//   - `A01`: Seated chair-scoot forward with hands gripping chair seat pan edges (`chairGroup.position.z: -0.15 -> 0.00`),
+//   - `A01`: Finish sliding the chair toward the desk,
 //     sharp under-desk knee-bump (`18mm` damped desk jolt + inverted-pendulum cup topple & wood-rebound `"啪!"`),
 //     and natural 40ms startle reflex bringing forearms onto the desk half a beat too late.
 //   - `A03` & `M60`: Left hand uprights fallen cup while sliding it closer to `WORK_HOLDER_POS (0.20, 0.39)` and
@@ -18,6 +19,7 @@ import {
   HOLDER_H,
   HOLDER_POS,
   HOLDER_R,
+  TIP_DIR,
   PEN_L,
   PEN_R,
   WORK_HOLDER_POS,
@@ -56,41 +58,80 @@ const SUITE_MORPHS = [
   'Momo_MTH_DetachedSmile_R',
 ];
 
-// Helper: places hand by hip gripping the chair seat pan side rail (zero floating zombie paws!)
-function handChairSeatGrip(h, side, pos) {
-  const sgn = side === 'L' ? 1 : -1;
-  h.pos.copy(pos);
-  h.eff = 'wrist';
-  h.a1 = 'f';
-  h.d1.set(0.04 * sgn, -0.80, 0.60).normalize();
-  h.a2 = 'p';
-  h.d2.set(-0.96 * sgn, -0.16, -0.22).normalize();
-  h.pole.set(0.50 * sgn, -0.46, -0.72);
-  h.grip = 'loose';
-  h.grip2 = null;
-  h.gmix = 0;
-  h.fingers = null;
-}
+// 一直坐着的点播先收势。两手在桌面上往回带，靠一下椅背，目光从弹幕回到本子。
+// 脚下还没有向前蹬，最后一帧和离座表演刚坐稳时相同。
+const seatedLeanBack = {
+  name: 'act1_seated_lean_back',
+  zh: '点播收势，瞥一眼弹幕笑着靠回椅背，再向桌面俯身',
+  group: 'story', layer: 'body', hands: 'both', pen: 'free', interruptible: false,
+  dur: () => 1.78,
+  init(c) {
+    // 还拿着手机时先松手。
+    if (c.P.phoneHeld > 0.5) {
+      c.rig.dropPhone(c.cfg.phone?.land || { x: 0.375, z: 0.335, yaw: 0.38 });
+      c.P.phoneHeld = 0;
+      c.P.phoneMix = 0;
+      c.perf.emit('phoneRelease', {});
+    }
 
-// -----------------------------------------------------------------------------
-// A01: `act1_return_knock_holder_spill`
-// Seated on her pulled-back study chair (`chairGroup.position.z = -0.15m`) finishing a warm laugh:
-//   - `0.00–0.74s`: BOTH hands down by her hips gripping left & right edges of the chair seat pan
-//     (`grip: 'loose'`, bent elbows beside waist, zero floating hands over desk) as she scoots the
-//     chair forward 15cm (`z: -0.15 -> 0.00`) synced 1-to-1 with `P.hip`.
-//   - `t = 0.74s`: Her knee bumps the underside of the desk ("咚!") -> sharp `18mm` damped 3D desk
-//     impact jolt (`desk_bump_vibration`), torso absorbs `1.4cm` sudden stop, and `PenHolderProp`
-//     undergoes physical inverted-pendulum teeter (`0.74–0.89s` climbing to `0.32 rad`) -> quadratic
-//     gravity topple slamming `"啪!"` onto desktop at `t = 1.07s` (`holder_hit`), ejecting 4 colored
-//     pens across the notebook while `hero_old_pen` rolls off `desk.front` (`hero_pen_offscreen`).
-//   - `0.78–4.40s`: Crisp 40ms shoulder startle reflex, eyes snap down 100ms ahead of head, hands
-//     release chair seat pan and lift cleanly behind `z <= 0.02m` above `desk.top` (`deskClipFrames = 0`)
-//     before bringing forearms naturally onto the desk (`L` reaching half a beat too late with a
-//     comfortable `~95°` bent elbow, always `>= 0.23m` away from `HOLDER_POS`).
-// -----------------------------------------------------------------------------
+  },
+  run(c) {
+    const { P, rig, perf, t } = c;
+    perf.writeActive = false;
+    perf.writePause = true;
+    const slide = c.w(.24, 1.04);
+    const sink = c.w(.18, .91);
+    const forward = c.w(1.04, 1.78);
+    const release = sink * (1 - forward);
+    const smile = c.env4(.02,.46,.88,1.53);
+    const glance = c.env4(0,.24,.98,1.56);
+    const breath = bell(clamp((t-.55)/.84,0,1));
+    const right = c.saved('right', () => rig.nb('rightHand').getWorldPosition(new V3()));
+    const gaze = c.saved('look', () => rig.s.gazeHead.x.clone());
+    const hand = c.w(.12, .89);
+    seatedBeforePull(P, slide);
+    turnChair(c.env, 0, .18 * slide);
+    P.hip.y -= .014 * release;
+    P.hip.x += .032 * release;
+    P.lean.x -= .55 * release;
+    P.lean.y += .34 * release + .18 * glance;
+    P.lean.z -= .15 * release;
+    P.shL.x -= .04 * breath;
+    P.shR.x -= .03 * breath;
+    P.hl.body = .064;
+    P.hl.head = .082;
+    P.hl.gazeHead = .085;
+    P.gaze.lerp(gaze, 1 - c.w(0,.28)).lerp(c.look('monitor'), glance);
+    P.head.y += .20 * glance;
+    P.head.z += .055 * slide - .12 * smile;
+    P.head.x += .12 * release + .06 * breath;
+    P.headFollow = .62 + .31 * glance;
+    P.lid += .15 * breath;
+    perf.smileScriptedUntil = perf.time + .2;
+    P.expr.happy = .23 * smile;
+    rig.setMorph('Fcl_MTH_Joy', .34 * smile);
+    rig.setMorph('Fcl_EYE_Joy', .15 * smile);
+    P.mouth = .054 * smile;
+    P.R.pos.lerp(right, 1 - hand);
+    P.R.pos.y += .026 * bell(hand);
+    P.L.pos.z -= .155 * release;
+    P.L.pos.y += .024 * Math.sin(Math.PI * release);
+    P.L.pos.x += .038 * release;
+    P.L.hl = .054;
+    c.emit(.28,'chair',{kind:'lean_back'});
+  },
+  end(c) {
+    c.rig.setMorph('Fcl_MTH_Joy',0);
+    c.rig.setMorph('Fcl_EYE_Joy',0);
+    if (c.completed && c.inst.then) c.perf.waitAtSeat();
+    else turnChair(c.env,0);
+  },
+};
+
+// A01 接第一幕点播的落座。拉椅、桌震、笔筒翻倒和笔滚出画面共用一条时间线。
 export const act1ReturnKnockHolderSpill = {
   name: 'act1_return_knock_holder_spill',
-  zh: '笑完双手扶住椅座两侧拉椅往前挪回桌前，膝盖不小心顶到桌底震动书桌，笔筒慢晃越过重心啪地摔倒散落四支彩笔、旧黄圆珠笔滚出桌沿',
+  zh: '坐稳带椅向前，膝盖顶到桌底，笔筒翻倒，抬手没拦住滚走的旧圆珠笔',
   group: 'story',
   layer: 'body',
   hands: 'both',
@@ -99,79 +140,32 @@ export const act1ReturnKnockHolderSpill = {
   dur: (_r, opts) => (typeof opts?.duration === 'number' ? opts.duration : 4.4),
   init(c) {
     const prop = ensurePenHolderProp(c.rig, c.cfg);
-    const env = c.env || c.perf?.env;
     prop.resetUpright();
     prop.resetDeskShake?.({ clearPeak: true });
-    env?.resetChairAndDesk?.();
     clearCustomMorphs(c.rig, SUITE_MORPHS);
-    // Still holding the phone (the rooster-call chain act1_phone_pickup/laugh ends with it in her left hand):
-    // both hands go for the chair seat, so she lets it fall onto the desk the way act1_phone_drop_stare does.
-    // Kept, it rode along in the left hand and hung over the keyboard.
-    if (c.P.phoneHeld > 0.5) {
-      c.rig.dropPhone(c.cfg.phone?.land || { x: 0.375, z: 0.335, yaw: 0.38 });
-      c.P.phoneHeld = 0;
-      c.P.phoneMix = 0;
-      c.perf.emit('phoneRelease', {});
-    }
-
-    const deskTop = c.cfg.desk.top;
-    const chairX0 = -0.035;
-    const chairZ0 = -0.15;
     c.P.penHeld = 0;
-    c.P.hip.set(chairX0, 0.0, chairZ0);
-    c.P.lean.set(0.16, -0.04, 0.02);
-    handChairSeatGrip(c.P.L, 'L', new V3(0.22 + chairX0, deskTop - 0.105, -0.04 + chairZ0));
-    handChairSeatGrip(c.P.R, 'R', new V3(-0.22 + chairX0, deskTop - 0.105, -0.04 + chairZ0));
-    env?.setChairOffset?.(0, 0, 0, 0);
   },
   run(c) {
     const { P, rig, cfg, t, dur } = c;
-    const deskTop = cfg.desk.top;
-    const frontEdge = cfg.desk.front;
+    const deskTop = cfg.desk.top, frontEdge = cfg.desk.front;
+    const prop = ensurePenHolderProp(rig, cfg);
     c.perf.writeActive = false;
     c.perf.writePause = true;
-    P.penHeld = 0;
 
-    const prop = ensurePenHolderProp(rig, cfg);
-
-    // 1. Seated Chair-Scoot Trajectory (`0.00–0.74s`): two natural scoot pulls ending abruptly against under-desk at t = 0.74s!
-    const kScoot1 = quintic(clamp((t-0.22) / 0.24, 0, 1));
-    const kScoot2 = ease.in2(clamp((t - 0.32) / 0.42, 0, 1));
-    const chairSlideK = 1 - quintic(clamp(t/0.22,0,1)) * (1-0.42*kScoot1-0.58*kScoot2);
-    const hop1 = 0.013 * bell(clamp(t / 0.34, 0, 1));
-    const hop2 = t < 0.74
-      ? 0.015 * Math.sin(Math.PI * 0.86 * clamp((t - 0.32) / 0.42, 0, 1))
-      : 0.015 * Math.sin(Math.PI * 0.86) * Math.exp(-(t - 0.74) * 20.0);
-    const scootHop = hop1 + hop2;
-
-    const chairX = -0.035 * (1 - chairSlideK);
-    const chairZ = -0.15 * (1 - chairSlideK);
-    const chairYaw = -0.04 * (1 - chairSlideK);
-    (c.env || c.perf?.env)?.setChairOffset?.(chairX, 0, chairZ, chairYaw);
-
-    // Sudden knee-against-desk impact absorption at t = 0.74s ("咚!")
-    const bumpImpact = (t >= 0.74 && t < 1.12)
-      ? Math.sin(Math.PI * ((t - 0.74) / 0.38)) * Math.exp(-(t - 0.74) * 4.2)
-      : 0;
-    const chuckleEnv = 1 - quintic(clamp((t - 0.52) / 0.28, 0, 1));
-    const chuckleOsc = Math.max(0, Math.sin(t * Math.PI * 6.4)) * chuckleEnv;
-
-    P.hip.set(
-      chairX,
-      scootHop - 0.014 * bumpImpact,
-      chairZ + 0.011 * bumpImpact,
-    );
-    // Braced forward scoot lean (+0.16 over base) + inertia pitch (+0.048) on sudden knee stop!
-    P.lean.x += 0.12 * (1 - 0.45 * chairSlideK) + 0.048 * bumpImpact;
-    P.lean.y += chairYaw;
-    P.lean.z += 0.025 * (1 - chairSlideK) - 0.022 * bumpImpact;
-    P.shL.x += 0.024 * chuckleOsc;
-    P.shR.x += 0.024 * chuckleOsc;
-
-    if (chuckleEnv > 0.02) {
-      rig.setMorph('Fcl_EYE_Joy', 0.36 * chuckleEnv);
-      P.expr.happy = Math.max(P.expr.happy, 0.25 * chuckleEnv);
-    }
+    // 两条路径都从椅子后滑、双手已经收好的位置起步。
+    const pull = ease.in2(clamp((t - .06) / .68, 0, 1));
+    const back = 1 - pull;
+    const shift = bell(clamp(t / .74, 0, 1));
+    const impact = Math.max(0,t - .74);
+    const bump = Math.sin(impact * 17) * Math.exp(-impact * 10);
+    seatedBeforePull(P, back);
+    turnChair(c.env, 0, .18 * back);
+    P.hip.y += .008 * shift - .014 * bump;
+    P.hip.z += .009 * bump;
+    P.lean.x += .09 * shift + .065 * bump;
+    P.lean.z += .024 * shift;
+    P.head.z += .055 * back;
+    P.eyeSoft = .085;
 
     // 2. Trigger physical 18mm damped 3D desk & prop impact jolt at t = 0.74s!
     c.at(0.74, () => {
@@ -190,90 +184,23 @@ export const act1ReturnKnockHolderSpill = {
       spillHeroOffscreen: true,
     });
 
-    // 4. Hands: Gripping Chair Seat Pan (`0.00–0.78s`) -> Vertical Rear Clear (`0.78–1.06s`, z <= 0.02)
-    //    -> Natural Forearms on Desk (`1.06–4.40s`, bent ~95° left elbow half a beat too late, >= 0.23m from holder!)
-    const seatGripL = new V3(0.22 + chairX, deskTop - 0.105 + scootHop, -0.04 + chairZ);
-    const seatGripR = new V3(-0.22 + chairX, deskTop - 0.105 + scootHop, -0.04 + chairZ);
-    const rearClearL = new V3(0.165, deskTop + 0.052, 0.015);
-    const rearClearR = new V3(-0.175, deskTop + 0.046, 0.015);
-    const rightDeskRest = new V3(-0.185, deskTop + 0.026, 0.245);
-    const halfReachL = new V3(0.10, deskTop + 0.086, 0.32); // Comfortable ~96° interior elbow, >= 0.25m from (0.30, 0.49)!
-    const endRestL = new V3(0.159, deskTop + 0.028, 0.269);
-
-    // Right hand transitions smoothly from right chair pan edge -> rear clear -> right notebook margin
-    if (t < 0.80) {
-      handChairSeatGrip(P.R, 'R', seatGripR);
-      P.R.hl = 0.045;
-    } else if (t < 1.08) {
-      const u = ease.out((t - 0.80) / 0.28);
-      const pR = seatGripR.clone().lerp(rearClearR, u);
-      P.R.pos.copy(pR);
-      P.R.eff = mix(0, 1, u) > 0.65 ? 'palm' : 'wrist';
-      P.R.a1 = 'f';
-      P.R.d1.set(-0.04, -0.80, 0.60).lerp(new V3(0.22, -0.08, 0.97), u).normalize();
-      P.R.a2 = 'p';
-      P.R.d2.set(0.96, -0.16, -0.22).lerp(new V3(0, -1, 0), u).normalize();
-      P.R.pole.set(-0.46, -0.66, -0.58);
-      P.R.grip = u > 0.5 ? 'relaxed' : 'loose';
-      P.R.hl = 0.048;
-    } else {
-      const u = quintic(clamp((t - 1.08) / 0.48, 0, 1));
-      const pR = rearClearR.clone().lerp(rightDeskRest, u);
-      pR.y += 0.018 * bell(u);
-      handFlat(P.R, pR, 'R');
-      P.R.grip = 'relaxed';
-      P.R.hl = 0.068;
-    }
-
-    // Left hand: chair pan grip -> 0.78s startle release lifting behind desk -> 1.06..2.65s hesitant half-reach -> settle
-    const L = P.L;
-    if (t < 0.78) {
-      handChairSeatGrip(L, 'L', seatGripL);
-      L.hl = 0.045;
-    } else if (t < 1.06) {
-      const u = ease.out((t - 0.78) / 0.28);
-      L.pos.lerpVectors(seatGripL, rearClearL, u);
-      L.eff = u > 0.65 ? 'palm' : 'wrist';
-      L.a1 = 'f';
-      L.d1.set(0.04, -0.80, 0.60).lerp(new V3(-0.16, -0.06, 0.98), u).normalize();
-      L.a2 = 'p';
-      L.d2.set(-0.96, -0.16, -0.22).lerp(new V3(-0.18, -0.95, -0.22), u).normalize();
-      L.pole.set(0.44, -0.68, -0.56);
-      L.grip = u > 0.45 ? 'open_palm' : 'loose';
-      L.hl = 0.040;
-    } else if (t < Math.min(2.72, dur - 0.50)) {
-      const u = ease.reach(clamp((t - 1.06) / 0.54, 0, 1));
-      // Pull X inward early so hand & fingertips sweep >= 0.24m clear of HOLDER_POS (0.30, 0.49)
-      const ux = ease.out(clamp((t - 1.06) / 0.34, 0, 1));
-      L.pos.set(
-        mix(rearClearL.x, halfReachL.x, ux),
-        mix(rearClearL.y, halfReachL.y, u) + 0.022 * bell(u),
-        mix(rearClearL.z, halfReachL.z, u),
-      );
-      if (t > 1.72) {
-        const hes = bell(clamp((t - 1.72) / 0.80, 0, 1));
-        L.pos.z += 0.010 * hes;
-        L.pos.y -= 0.003 * hes;
-      }
-      L.eff = 'palm';
-      L.a1 = 'f';
-      L.d1.set(-0.14, -0.06, 0.99).normalize();
-      L.a2 = 'p';
-      L.d2.set(-0.22, -0.82, 0.52).normalize();
-      L.pole.set(0.42, -0.74, -0.52);
-      L.grip = u > 0.40 ? 'cup' : 'open_palm';
-      L.hl = 0.048;
-      P.lean.x += 0.09 * u;
-    } else {
-      const tSettle0 = Math.min(2.72, dur - 0.50);
-      const u = quintic(clamp((t - tSettle0) / Math.max(0.25, dur - tSettle0), 0, 1));
-      L.pos.lerpVectors(halfReachL, endRestL, u);
-      L.pos.y += 0.016 * bell(u);
-      handFlat(L, L.pos, 'L');
-      L.grip = u > 0.65 ? 'rest' : 'relaxed';
-      L.hl = 0.075;
-      P.lean.x += 0.09 * (1 - u);
-    }
+    // 右手还在桌沿，左手还在纸上。听见撞击才缩手，跟着滚走的笔伸过去，晚了一点。
+    const startle = c.env4(.76,.94,1.04,1.56, ease.out, ease.io);
+    const reach = c.env4(.98,1.58,2.26, dur - .12, ease.io, ease.io);
+    const relax = quintic(clamp((t - .84) / .84, 0, 1));
+    const { L, R } = P;
+    R.pos.lerp(new V3(-.175,deskTop+.064,.19),relax);
+    R.pos.y += .047 * startle;
+    R.pos.z -= .018 * startle;
+    R.d1.lerp(new V3(.31,-.14,.94),relax).normalize();
+    R.grip = t < .78 ? 'flat' : 'relaxed';
+    L.pos.lerp(new V3(.105,deskTop+.085,.337),reach);
+    L.pos.y += .068 * startle;
+    L.pos.z -= .046 * startle;
+    L.d1.lerp(new V3(-.11,-.1,.99),reach).normalize();
+    L.grip = t < .78 || t > dur - .45 ? 'rest' : 'loose';
+    L.hl = .046;
+    P.lean.x += .09 * reach;
 
     // 5. Crisp 40ms startle shoulder flinch ("咦？") + eyes snapping down 100ms ahead of head tracking yellow pen
     const flinchShoulder = c.env4(0.78, 0.82, 1.08, 1.48, ease.out, ease.io);
@@ -296,6 +223,14 @@ export const act1ReturnKnockHolderSpill = {
     P.gaze.lerp(watchPt, eyeTrack);
     P.headFollow = mix(0.68, 0.82, headTrack);
     P.head.x += 0.10 * headTrack;
+    // 看着笔滚出画面，在桌沿停一拍，再抬头找玩家。
+    if (prop.heroOffscreen) {
+      const up = c.w(2.88,3.68);
+      P.gaze.lerp(c.look('camera'), up);
+      P.headFollow = mix(P.headFollow,.92,up);
+      P.head.x -= .10 * headTrack * up;
+      P.head.z -= .085 * up;
+    }
 
     // host events (live room: chair scrape, camera/desk jolt, foley); the pen leaving the desk is announced
     // by the prop itself (rig 'hero_pen_offscreen') the moment it rolls over the edge
@@ -306,10 +241,6 @@ export const act1ReturnKnockHolderSpill = {
     c.emit(1.06, 'foley', { sfx: 'pen_holder_tip' });
     c.emit(1.12, 'foley', { sfx: 'pen_roll_desk' });
     c.emit(1.07, 'motionCue', { phase: 'holder_hit', cause: 'desk_vibration' });
-    c.emit(2.04, 'motionCue', {
-      phase: 'hero_pen_offscreen',
-      x: Number((HOLDER_POS.x + prop.pens[0].spec.offscreenDx).toFixed(3)),
-    });
   },
   end(c) {
     clearCustomMorphs(c.rig, SUITE_MORPHS);
@@ -317,7 +248,7 @@ export const act1ReturnKnockHolderSpill = {
     const prop = c.rig._sharedPenHolderProp;
     if (prop) {
       prop.resetDeskShake?.({ clearPeak: false });
-      if (c.completed || c.t >= 2.04) prop.commitTippedScattered({ spillHeroOffscreen: true });
+      if (c.completed || prop.heroOffscreen) prop.commitTippedScattered({ spillHeroOffscreen: true });
       else prop.resetUpright();
     }
   },
@@ -568,7 +499,11 @@ export function drivePenHolderTidyOrPickup({
   //      `WORK_HOLDER_POS (0.20, 0.39)` to `HOLDER_POS (0.30, 0.49)` while right hand returns to notebook.
   //   4. `u in [0.950, 1.000]`: Both hands settle cleanly into relaxed study/notebook posture.
   // ---------------------------------------------------------------------------
-  const u = clamp(t / Math.max(0.1, dur), 0, 1);
+  const progress = clamp(t / Math.max(0.1, dur), 0, 1);
+  // 扶正和推回时给手留出借力的时间，四次捡笔仍保持同一节奏。
+  const u = progress < .195 ? progress * .135/.195 :
+    progress < .82 ? mix(.135,.865,(progress-.195)/.625) : mix(.865,1,(progress-.82)/.18);
+  const pickupSeconds = dur * .625 / (.865 - .135);
   const restTilt = prop.restTiltAngle();
   const workOffX = WORK_HOLDER_POS.x - HOLDER_POS.x; // -0.10m
   const workOffZ = WORK_HOLDER_POS.z - HOLDER_POS.z; // -0.10m
@@ -622,7 +557,9 @@ export function drivePenHolderTidyOrPickup({
   P.hl.body = 0.095;
 
   // --- 1. Holder Position & Left Hand State (Upright + Slide Inward -> IMMEDIATE RELEASE -> Final Slide Back) ---
-  const leftRelaxedRest = new V3(0.275, deskTop + 0.022 + softBreath * 0.4, 0.215); // >= 15.5cm clear of WORK_HOLDER_POS (0.15, 0.31)!
+  const leftRelaxedRest = new V3(.275, deskTop + .046 + softBreath * .4, .192);
+  // 推回时用指腹抵住近侧的筒壁。腕掌目标在指尖后方，不能直接放在筒壁上。
+  const wallPt = (x,z) => new V3(HOLDER_POS.x+x, deskTop+.057, HOLDER_POS.z+z-HOLDER_R-.1075);
 
   if (u < 0.135) {
     const hu = u / 0.135;
@@ -656,28 +593,22 @@ export function drivePenHolderTidyOrPickup({
       }
     }
 
+    // 从上方合掌，扶筒时掌心沿外壁转，指尖顺着筒身的切线。
     const graspPt = prop.fallenBodyGraspWorld(new V3());
-    if (hu < 0.34) {
-      const rk = ease.io(hu / 0.34);
-      const fromL = stateMem.fromL || (stateMem.fromL = P.L.pos.clone());
-      P.L.pos.lerpVectors(fromL, graspPt, rk);
-      P.L.pos.y += 0.024 * bell(rk);
-      P.L.grip = rk > 0.55 ? 'mug' : 'open_palm';
-    } else {
-      P.L.pos.copy(graspPt);
-      P.L.grip = hu > 0.90 ? 'open_palm' : 'mug';
-      if (hu >= 0.92 && !stateMem.emittedUpright) {
-        stateMem.emittedUpright = true;
-        emitCue?.('holder_uprighted', { phase: 'holder_uprighted' });
-      }
-    }
+    const normal = TIP_DIR.clone().negate().applyQuaternion(prop.holder.quaternion);
+    const tangent = new V3(TIP_DIR.z, 0, -TIP_DIR.x);
+    const reach = quintic(clamp(hu / .32,0,1));
+    const start = stateMem.fromL ||= rig.effectorWorld('L','palm',new V3());
+    const contact = graspPt.clone().addScaledVector(normal,HOLDER_R+mix(.0115,.015,ease.sine(clamp((hu-.38)/.13,0,1))));
+    P.L.pos.lerpVectors(start,contact,reach);
+    P.L.pos.y += .051*bell(reach);
     P.L.eff = 'palm';
-    P.L.a1 = 'f'; P.L.d1.set(-0.22, -0.06, 0.97).normalize();
-    P.L.a2 = 'p'; P.L.d2.set(-0.92, -0.28, -0.26).normalize();
-    P.L.pole.set(0.44, -0.72, -0.53);
-    P.L.hl = 0.040;
+    P.L.a1 = 'f'; P.L.d1.copy(tangent);
+    P.L.a2 = 'p'; P.L.d2.copy(normal).negate();
+    P.L.grip = 'flat';
+    P.L.pole.set(.55,-.57,-.58);
+    P.L.hl = .018;
     P.L.fingers = null;
-
     P.gaze.copy(graspPt);
     P.headFollow = 0.74;
   } else if (u < 0.865) {
@@ -688,12 +619,15 @@ export function drivePenHolderTidyOrPickup({
       emitCue?.('holder_uprighted', { phase: 'holder_uprighted' });
     }
 
-    const releasePt = new V3(WORK_HOLDER_POS.x + HOLDER_R + 0.012, deskTop + 0.054, WORK_HOLDER_POS.z - 0.01);
+    const releasePt = prop.fallenBodyGraspWorld(new V3()).addScaledVector(TIP_DIR,-HOLDER_R-.015);
     const settleK = quintic(clamp((u - 0.135) / 0.055, 0, 1));
     const curL = releasePt.clone().lerp(leftRelaxedRest, settleK);
-    curL.y += 0.014 * bell(settleK);
-    handFlat(P.L, curL, 'L');
-    P.L.grip = settleK > 0.4 ? 'relaxed' : 'open_palm';
+    curL.x += .048 * bell(settleK);
+    curL.y += .024 * bell(settleK);
+    P.L.eff='palm'; P.L.pos.copy(curL);
+    P.L.a1='f'; P.L.d1.set(TIP_DIR.z,0,-TIP_DIR.x);
+    P.L.a2='p'; P.L.d2.copy(TIP_DIR).lerp(new V3(0,-1,0),settleK).normalize();
+    P.L.grip='flat';
     P.L.pole.set(0.44, -0.72, -0.54);
     P.L.hl = 0.055;
     P.L.fingers = null;
@@ -704,20 +638,23 @@ export function drivePenHolderTidyOrPickup({
     const endOffX = leaveHeroOffscreen ? -0.035 : 0;
     const endOffZ = leaveHeroOffscreen ? -0.105 : 0;
     const slideK = quintic((u - 0.885) / 0.065);
-    const wallPt = (offX, offZ) => new V3(HOLDER_POS.x + offX - 0.014, deskTop + 0.042, HOLDER_POS.z + offZ - HOLDER_R - 0.022);
     const pushWallPt = wallPt(mix(workOffX, endOffX, slideK), mix(workOffZ, endOffZ, slideK));
     const a = wallPt(workOffX, workOffZ), b = wallPt(endOffX, endOffZ);
     const palm = rig.effectorWorld('L', 'palm');
     const dx = b.x - a.x, dz = b.z - a.z;
     const palmK = ((palm.x - a.x) * dx + (palm.z - a.z) * dz) / (dx * dx + dz * dz);
-    stateMem.pushK = clamp(Math.max(stateMem.pushK || 0, Math.min(slideK, palmK)), 0, 1);
+    // 动作求值时骨架还在上一帧，沿上一帧的掌速补到当前时刻，最多到手的目标位置。
+    const travel = Math.max(0, palmK - (stateMem.lastPalmK ?? palmK));
+    stateMem.lastPalmK = palmK;
+    stateMem.pushK = clamp(Math.max(stateMem.pushK || 0, Math.min(slideK, palmK + travel)), 0, 1);
     prop.placeHolderUpright(mix(workOffX, endOffX, stateMem.pushK), mix(workOffZ, endOffZ, stateMem.pushK));
 
     const touchEnv = quintic((u - 0.865) / 0.02);
     const pL = leftRelaxedRest.clone().lerp(pushWallPt, touchEnv);
-    handFlat(P.L, pL, 'L');
-    P.L.grip = 'open_palm';
-    P.L.hl = 0.038;
+    P.L.eff='palm'; P.L.pos.copy(pL);
+    P.L.a1='f'; P.L.d1.set(0,0,1);
+    P.L.a2='p'; P.L.d2.set(0,-1,0);
+    P.L.grip='flat'; P.L.hl=.026;
     // Accompany left-hand push with natural forward-left shoulder/torso shift so left elbow stays bent ~112°!
     P.hip.z += 0.055 * touchEnv;
     P.hip.x += 0.035 * touchEnv;
@@ -873,7 +810,8 @@ export function drivePenHolderTidyOrPickup({
         // Low swooping reach down to scattered pen's upper-third barrel
         const rk = ease.io(su / pinchAtSu);
         const pR = prevTarget.clone().lerp(barrelGripPt, rk);
-        pR.y += 0.032 * bell(rk);
+        // 握点在掌内，落桌的是弯下来的指腹。抬手后逐渐撤掉这段高度。
+        pR.y += 0.032 * bell(rk) + .039*rk;
         P.R.pos.copy(pR);
         P.R.eff = 'volumeGrip';
         P.R.a1 = 'f'; P.R.d1.copy(pickD1);
@@ -898,6 +836,7 @@ export function drivePenHolderTidyOrPickup({
         );
 
         P.R.pos.copy(pinchPos);
+        P.R.pos.y += .039*(1-sy);
         P.R.eff = 'volumeGrip';
         P.R.a1 = 'f'; P.R.d1.copy(pickD1).lerp(carryD1, ease.sine(w)).normalize();
         P.R.a2 = 'p'; P.R.d2.copy(pickD2).lerp(carryD2, ease.sine(w)).normalize();
@@ -980,7 +919,7 @@ export function drivePenHolderTidyOrPickup({
     const waitK = ease.sine(u / 0.135);
     const waitPt = hadHeroInHand
       ? new V3(-0.04, deskTop + 0.068 + 0.006 * waitK, Math.min(0.29, cfg.desk.front - 0.16))
-      : new V3(-0.06, deskTop + 0.034 + 0.005 * waitK, 0.28);
+      : new V3(-0.06, deskTop + 0.051 + 0.005 * waitK, 0.28);
     P.R.pos.copy(waitPt);
     P.R.eff = 'volumeGrip';
     P.R.a1 = 'f'; P.R.d1.set(0.32, -0.14, 0.93).normalize();
@@ -993,7 +932,7 @@ export function drivePenHolderTidyOrPickup({
     }
   } else if (!leaveHeroOffscreen && u < 0.275) {
     const su0 = (u - 0.135) / 0.140;
-    driveAngledGravityDrop(0, su0, 0.140 * dur, { fromInHand: hadHeroInHand || prop.heroOffscreen });
+    driveAngledGravityDrop(0, su0, 0.140 * pickupSeconds, { fromInHand: hadHeroInHand || prop.heroOffscreen });
   } else if (u < 0.865) {
     if (!leaveHeroOffscreen && !stateMem.inserted_0) {
       stateMem.inserted_0 = true;
@@ -1002,7 +941,7 @@ export function drivePenHolderTidyOrPickup({
       emitCue?.('pen_inserted_0', { phase: 'pen_inserted', index: 0 });
     }
     if (leaveHeroOffscreen && u < 0.145) {
-      const waitPt = new V3(-0.06, deskTop + 0.040, 0.28);
+      const waitPt = new V3(-0.06, deskTop + 0.056, 0.28);
       P.R.pos.copy(waitPt);
       P.R.eff = 'volumeGrip';
       P.R.a1 = 'f'; P.R.d1.set(0.32, -0.14, 0.93).normalize();
@@ -1023,7 +962,7 @@ export function drivePenHolderTidyOrPickup({
         }
       }
       const localSu = clamp((seg * 4) - slotOffset, 0, 1);
-      driveAngledGravityDrop(penIdx, localSu, (fourSpanU / 4) * dur, { fromInHand: false });
+      driveAngledGravityDrop(penIdx, localSu, (fourSpanU / 4) * pickupSeconds, { fromInHand: false });
     }
   } else {
     // Commit tidied pens inside upright holder (4 pens if leaveHeroOffscreen, else all 5)
@@ -1049,8 +988,7 @@ export function drivePenHolderTidyOrPickup({
     const retU = clamp((u - 0.865) / 0.135, 0, 1);
     const settleBackK = u >= 0.95 ? quintic((u - 0.95) / 0.05) : 0;
     const fromEndR = stateMem.lastRightTarget || new V3(0.11, deskTop + 0.15, 0.30);
-    const nearRestR = new V3(-0.105, nb.top + 0.018, 0.285);
-    const nearRestL = new V3(0.115, nb.top + 0.018, 0.285);
+    const nearRestR = new V3(-0.105, nb.top + 0.029, 0.285);
     const pR = fromEndR.clone().lerp(nearRestR, quintic(clamp(retU * 1.30, 0, 1)));
     handFlat(P.R, pR, 'R');
     P.R.pole.set(-0.42, -0.78, -0.45);
@@ -1059,13 +997,14 @@ export function drivePenHolderTidyOrPickup({
 
     if (u >= 0.95) {
       const eOffX = leaveHeroOffscreen ? -0.035 : 0, eOffZ = leaveHeroOffscreen ? -0.105 : 0;
-      const slideEndL = new V3(HOLDER_POS.x + eOffX - 0.014, deskTop + 0.042, HOLDER_POS.z + eOffZ - HOLDER_R - 0.022);
-      const pL = slideEndL.lerp(nearRestL, settleBackK);
+      const slideEndL = wallPt(eOffX,eOffZ);
+      const pL = slideEndL.lerp(new V3(.115,nb.top+.036,.174), settleBackK);
       pL.y += 0.016 * bell(settleBackK);
-      handFlat(P.L, pL, 'L');
-      P.L.pole.set(0.42, -0.78, -0.45);
-      P.L.grip = 'relaxed';
-      P.L.hl = 0.042;
+      P.L.eff='palm'; P.L.pos.copy(pL);
+      P.L.a1='f'; P.L.d1.set(0,0,1);
+      P.L.a2='p'; P.L.d2.set(0,-1,0);
+      P.L.pole.set(.42,-.78,-.45);
+      P.L.grip='flat'; P.L.hl=.03;
       P.lean.set(mix(0.16, 0.11, settleBackK), 0, 0);
       P.hip.set(0, 0, 0);
     }
@@ -1092,7 +1031,7 @@ export const uprightHolderPickOneByOne = {
   hands: 'both',
   pen: 'none',
   interruptible: false,
-  dur: (_r, opts) => (typeof opts?.duration === 'number' ? opts.duration : 6.84),
+  dur: (_r, opts) => (typeof opts?.duration === 'number' ? opts.duration : 8.35),
   init(c) {
     clearCustomMorphs(c.rig, SUITE_MORPHS);
     const prop = ensurePenHolderProp(c.rig, c.cfg);
@@ -1350,7 +1289,9 @@ export const afterTidyNoticeMissingAndReceive = {
   hands: 'both',
   pen: 'none',
   interruptible: false,
-  dur: (_r, opts) => (typeof opts?.duration === 'number' ? opts.duration : 9.84),
+  // 预览走完整时间轴。直播间等她摊好手，再把接笔时机交给玩家。
+  dur: (_r, opts) => opts?.phase === 'notice' ? 5.55 : opts?.phase === 'wait' ? Infinity :
+    opts?.phase === 'receive' ? 9.84 - 7.15 : opts?.duration ?? 9.84,
   init(c) {
     clearCustomMorphs(c.rig, SUITE_MORPHS);
     const prop = ensurePenHolderProp(c.rig, c.cfg);
@@ -1362,7 +1303,21 @@ export const afterTidyNoticeMissingAndReceive = {
     c.inst.params._mem = {};
   },
   run(c) {
-    const { P, rig, cfg, t } = c;
+    const { P, rig, cfg } = c;
+    const {phase, handoff} = c.opts;
+    let t = c.t;
+    if (phase === 'wait') {
+      // 捧着手等，不能按样片的时间让旧笔自己飞回来。
+      if (handoff.caught || handoff.withdraw) {
+        const mem = c.inst.params._mem;
+        mem.release ??= c.t;
+        const elapsed = c.t - mem.release;
+        c.inst.dur = mem.release + (handoff.caught ? 9.84 - 7.15 : .66);
+        t = handoff.caught ? 7.15 + elapsed : Math.max(4.12, 4.78 - elapsed);
+      } else {
+        t = 5.55;
+      }
+    } else if (phase === 'receive') t += 7.15;
     const deskTop = cfg.desk.top;
     const nb = cfg.notebook;
     const prop = ensurePenHolderProp(rig, cfg);
@@ -1521,7 +1476,7 @@ export const afterTidyNoticeMissingAndReceive = {
     } else if (t < 7.48) {
       // 6. Mouse Drags Pen Above Head (`5.55–6.65s`) -> Hover (`6.65–7.15s`) -> Release & Gravity Drop (`7.15–7.48s`)!
       //    Restrained upward look ("当笔在他头上时候，他也不应该向上看幅度这么大"): head lifts only ~4°, eyes glance softly upward!
-      const waitFloat = Math.sin(t * 2.4) * 0.0018;
+      const waitFloat = Math.sin(c.t * 2.4) * 0.0018;
       setBentElbowOpenPalms(P.L, 'L', cupL.clone().add(new V3(0, waitFloat, 0)), 1.0);
       setBentElbowOpenPalms(P.R, 'R', cupR.clone().add(new V3(0, waitFloat, 0)), 1.0);
       P.L.hl = 0.045;
@@ -1713,7 +1668,8 @@ export const afterTidyNoticeMissingAndReceive = {
     c.rig._allowCupSupination = false;
     clearCustomMorphs(c.rig, SUITE_MORPHS);
     const prop = c.rig._sharedPenHolderProp;
-    if (prop) prop.resetUpright(-0.035, -0.105);
+    if (prop && c.completed && c.opts.phase !== 'notice' && !c.opts.handoff?.withdraw)
+      prop.resetUpright(-0.035, -0.105);
   },
 };
 
@@ -1802,6 +1758,7 @@ export const afterTidyUnreturnedBlackoutStare = {
 };
 
 export const PEN_HOLDER_SUITE_CLIPS = [
+  seatedLeanBack,
   act1ReturnKnockHolderSpill,
   holdHandsOutWaitAndCatch,
   uprightHolderPickOneByOne,

@@ -2,6 +2,7 @@
 // the handwriting generator, the never-looping idle brain, and the performer that layers them.
 import * as THREE from 'three';
 import { makePose, copyPose, ease, TAU, EYES_ALONE } from './rig.js';
+import { seatedBeforePull, turnChair } from '../motions/seat-return.js';
 import { DESK_REST_CLIPS, leaveDeskRest } from '../motions/desk_rest.js';
 import { Leaf, curve, PINCH, HOLD, LEAF_END } from './page.js';
 
@@ -985,7 +986,7 @@ def('eyes_up_think', { layer: 'head', dur: (r) => r.range(1.3, 1.9), run(c) {
   const k = glance(c, new V3(side * 0.35, 1.72, 1.0), 0.25, 0.05, 0.1);
   c.P.head.z += 0.05 * side * k; c.P.mouth = 0; c.P.R.pos.y+=.061*k; c.perf.writePause=true;
 } });
-def('read_monitor', { dur: (r) => r.range(3.5, 6), run(c) {
+def('read_monitor', { dur: (r, opts) => opts?.duration ?? r.range(3.5, 6), run(c) {
   const d = c.dur, P = c.P, k = c.env4(0.1, 0.6, d - 0.6, d - 0.1);
   const mon = c.env.points.monitor;
   const lineN = Math.floor(c.t / 1.1), u = (c.t % 1.1) / 1.1;
@@ -1115,8 +1116,22 @@ def('tilt_head',{layer:'head',dur:()=>2.1,run(c){
 }});
 def('shake_head',{layer:'head',dur:()=>2.35,run(c){
   address(c);
-  const u=c.w(.37,1.94,ease.lin);
-  c.P.head.y+=.43*Math.sin(3*Math.PI*u)*(1-.37*u);
+  const P=c.P, u=c.w(.37,1.94,ease.lin);
+  const turn=Math.sin(3*Math.PI*u)*(1-.37*u);
+  // 视线比头先转一点，最后一摆垂眼。别让眼球把整个摇头角度抵消掉。
+  const lead=c.w(.29,1.86,ease.lin);
+  const glance=Math.sin(3*Math.PI*lead)*(1-.37*lead);
+  const away=c.env4(.19,.47,1.58,2.19);
+  const origin=c.rig.nb('head').getWorldPosition(new V3());
+  const target=P.gaze.sub(origin);
+  target.applyAxisAngle(new V3(0,1,0),.32*glance);
+  target.y-=.12*target.length()*away;
+  target.add(origin);
+  P.headFollow-=.28*away;
+  P.head.y+=.21*turn;
+  P.head.z+=.045*turn;
+  P.eyeSoft=.145;
+  P.lid+=.12*away+.84*dip(c,1.68,1.93);
 }});
 def('small_laugh',{layer:'head',dur:()=>2.18,run(c){
   const k=address(c), laugh=c.env4(.29,.61,1.27,1.84);
@@ -1177,16 +1192,30 @@ def('wave_small', { dur: (r) => r.range(2.1, 2.7), run(c) {
   const on = c.t > 0.5 && c.t < c.dur - 0.6 ? 1 : 0, wav = Math.sin((c.t - 0.5) * TAU * 2.8) * on;
   gestureL(c, new V3(0.17, 1.27, 0.22), new V3(0.25 * wav, 1, -0.15), new V3(0.1 * wav, 0, 1), 'wave', c.opts.look || 'camera', (k) => { c.P.expr.happy = 0.25 * k; c.P.head.z -= 0.06 * k; });
 } });
-def('finger_heart', { fixedDuration:true, dur:()=>3.35, run(c) {
+def('finger_heart', { fixedDuration:true, dur:(_r,o)=>o?.reluctant ? 4.35 : 3.35, run(c) {
   const {P,rig}=c;
-  const look=c.env4(0,0.31,2.86,3.32);
-  const lift=c.env4(0.20,1.04,2.40,3.28,ease.io,ease.io);
-  const pinch=c.env4(0.50,0.98,2.51,2.94,ease.io,ease.io);
-  const smile=c.env4(0.57,1.18,2.35,3.15);
+  const reluctant = c.opts.reluctant;
+  c.emit(reluctant ? 2.91 : 1.71,'motionCue',{phase:reluctant?'reluctant_heart':'heart_pose'});
+  const look=reluctant ? c.env4(1.64,2.24,3.15,4.13) : c.env4(0,0.31,2.86,3.32);
+  const lift=reluctant ? c.env4(1.53,2.46,3.29,4.27,ease.io,ease.io) : c.env4(0.20,1.04,2.40,3.28,ease.io,ease.io);
+  const pinch=reluctant ? c.env4(1.92,2.41,3.33,3.77) : c.env4(0.50,0.98,2.51,2.94,ease.io,ease.io);
+  const smile=reluctant ? .16*c.env4(2.68,3.04,3.19,3.63) : c.env4(0.57,1.18,2.35,3.15);
+  if (reluctant) {
+    // 芝士又求了一次。先侧身看清那行字，叹口气，只把手举到肩边。
+    const read=c.env4(.03,.43,1.35,2.27), sigh=c.env4(.81,1.19,1.37,1.94);
+    P.gaze.lerp(c.look('monitor'),read);
+    P.headFollow=.9; P.hl.gazeHead=.064; P.eyeSoft=.09;
+    P.lean.y+=.26*read; P.lean.x+=.11*read-.16*sigh;
+    P.head.y+=.16*read; P.head.z+=.14*lift;
+    P.head.x+=.14*sigh;
+    P.lid+=.53*sigh+.15*lift;
+    P.shL.x-=.08*sigh; P.shR.x-=.08*sigh;
+    c.perf.mouthShape='ou'; c.perf.mouthW=.34*sigh+.18*lift;
+  }
   const h=P.L;
   const origin=c.saved('wrist',()=>rig.wristFor('L',h));
   h.eff='wrist';
-  h.pos.lerpVectors(origin,new V3(0.122,1.298,0.255),lift);
+  h.pos.lerpVectors(origin,reluctant ? new V3(.202,1.224,.21) : new V3(.122,1.298,.255),lift);
   h.pos.x+=0.075*Math.sin(Math.PI*lift);
   h.pos.y+=0.034*Math.sin(Math.PI*lift);
   h.a1='f'; h.a2='p';
@@ -1196,6 +1225,10 @@ def('finger_heart', { fixedDuration:true, dur:()=>3.35, run(c) {
   h.grip='relaxed';h.grip2='heart';h.gmix=pinch;
   h.hl=0.048;
   P.gaze.lerp(c.look('camera'),look);
+  if (c.opts.stayBack) {
+    P.gaze.lerp(c.look('monitor'),c.w(2.63,3.31));
+    P.eyeSoft = .085;
+  }
   P.head.z-=0.235*smile;
   P.head.x-=0.058*smile;
   P.lean.x+=0.045*smile;
@@ -1866,13 +1899,36 @@ export class Performer {
       } else { this.queue.push(item); this.queue.sort((a, b) => b.prio - a.prio); }
     });
   }
+  waitAtSeat(fromPlan = false) {
+    this.waitingAtSeat = true;
+    if (fromPlan) {
+      // 全身机位切回直播间时，桌前的首帧就应是椅子还在后面、笔在纸上。
+      this._fillBase(this.P);
+      seatedBeforePull(this.P);
+      this.rig.snapAll(this.P);
+    }
+    turnChair(this.env, 0, .18);
+  }
   _start(layer, item, fromIdle = false) {
+    if (layer === 'body' && this.waitingAtSeat) {
+      this.waitingAtSeat = false;
+      if (item.name === 'act1_return_knock_holder_spill') item.opts = { ...item.opts, fromSeat: true };
+      else turnChair(this.env, 0);
+    }
     if (item.name === 'pen_take' && this.penAside) item = { ...item, name: 'pen_back' };
     const def = CLIPS[item.name];
     if (layer === 'body') {
       if (def.pen === 'need' && !this.penInHand) { const pre = new Inst(this, this.penAside ? 'pen_back' : 'pen_take', {}, fromIdle); pre.then = item; this.layers.body = pre; return; }
       if (def.pen === 'aside' && !this.penAside) { const pre = new Inst(this, this.penInHand ? 'pen_aside' : 'pen_take', {}, fromIdle); pre.then = item; this.layers.body = pre; return; }
-      if (def.pen === 'free' && this.penInHand) { const pre = new Inst(this, 'pen_put', {}, fromIdle); pre.then = item; this.layers.body = pre; return; }
+      // 第一幕比心之前先把笔搁下，手收回来就可以直接靠椅背。
+      const freeHands = def.pen === 'free' || (item.name === 'finger_heart' && item.opts?.stayBack);
+      if (freeHands && this.penInHand) { const pre = new Inst(this, 'pen_put', {}, fromIdle); pre.then = item; this.layers.body = pre; return; }
+      if (item.name === 'act1_return_knock_holder_spill' && !item.opts?.fromSeat) {
+        const pre = new Inst(this, 'act1_seated_lean_back', {}, fromIdle);
+        pre.then = item;
+        this.layers.body = pre;
+        return;
+      }
     }
     const inst = new Inst(this, item.name, item.opts, fromIdle); inst.resolve = item.resolve;
     this.layers[layer] = inst;
@@ -2022,6 +2078,10 @@ export class Performer {
     else this._fillBase(P);
 
     if (this.orchestrationDriveHook) { this.orchestrationDriveHook(P, dt); }
+    else if (this.waitingAtSeat && !sp) {
+      seatedBeforePull(P);
+      this.writePause = true;
+    }
     else if (this.hooks?.basePose?.(P, dt, sp)) { /* the host filled P */ }
     else if (sp?.type === 'front') { this._front(P); }
     else if (sp?.type === 'pose') { sp.fill(P, dt); } // stage-driven pose (breakout)
@@ -2522,6 +2582,7 @@ export class Performer {
     return this.rig.slump(hadPen).then(() => ({ name: 'slump', done: true }));
   }
   recover() {
+    this.waitingAtSeat = false;
     this.rig.unfreeze();
     this.hooks?.reset?.();
     for (const l of ['head', 'body']) if (this.layers[l]) this._stop(l, false);

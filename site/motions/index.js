@@ -35,7 +35,7 @@ import act5TablemateTilt from './act5_tablemate_tilt.js';
 import adjustCollarFocusSettle from './adjust_collar_focus_settle.js';
 import bixianHoldPen from './bixian_hold_pen.js';
 import cup2Give from './cup2_give.js';
-import { DESK_REST_CLIPS } from './desk_rest.js';
+import { DESK_REST_CLIPS, act1RestPhone } from './desk_rest.js';
 import danceBackToDoor from './dance_back_to_door.js';
 import danceGlance from './dance_glance.js';
 import day1031HardFreeze12sStare from './day1031_hard_freeze_12s_stare.js';
@@ -141,6 +141,7 @@ const modules = [
   danceGlance,
   day1031HardFreeze12sStare,
   ...DESK_REST_CLIPS,
+  act1RestPhone,
   fingerCamera,
   focusCorridorBack,
   focusCorridorPeek,
