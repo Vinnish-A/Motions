@@ -35,6 +35,8 @@ const CATALOGUE = [
   ['reconnect_cold_snatch_insert', 'director', 3.4, 0, 'dir', '一把抓回递上来的黄圆珠笔，扶起笔筒插进去，冷冷看着你', { interruptible: false, hands: 'both' }],
   ['day1031_hard_freeze_12s_stare', 'director', 12.0, 0, 'dir', '一动不动、不呼吸也不眨眼地盯满十二秒', { interruptible: false, hands: 'both' }],
   ['taunt_lonely_chuckle', 'director', 3.8, 0, 'dir', '托腮半眯着眼冷笑，手指懒洋洋敲着笔杆：没人理你呀', { interruptible: false, hands: 'both' }],
+  ['taunt_listen_for_you', 'director', 5.2, 0, 'dir', '停笔，左手拢到耳边偏头替他听有没有人应，安静两秒，笑着摇头摊手：没人理你呀', { interruptible: false, hands: 'both' }],
+  ['heard_it', 'director', 2.5, 0, 'dir', '正写着，笔停住，头朝刚才听的那一侧偏一点点，嘴角动一下，接着写', { interruptible: false, hands: 'R' }],
   ['smirk_freeze_iris_lock', 'director', 2.6, 0, 'dir', '嘴角笑意三帧归零，低头抬眼死死锁住镜头', { interruptible: false, hands: 'both' }],
   ['patronizing_retrieve_pen', 'director', 4.2, 0, 'dir', '慢条斯理捏回黄圆珠笔，隔空宠溺轻拍镜头再插回笔筒', { interruptible: false, hands: 'both' }],
   ['qbox_casual_brush_off', 'director', 2.8, 0, 'dir', '眼睛不离开草稿纸，左手随手拂一下页角敷衍带过', { interruptible: true, hands: 'L' }],

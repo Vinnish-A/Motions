@@ -84,6 +84,7 @@ import stanceContractStillness from './stance_contract_stillness.js';
 import stanceShellRejectionGlitch from './stance_shell_rejection_glitch.js';
 import tablemateEvasion3tier from './tablemate_evasion_3tier.js';
 import tapPen from './tap_pen.js';
+import { TAUNT_LISTEN_CLIPS } from './taunt_listen.js';
 import thumbCapTwice from './thumb_cap_twice.js';
 import twistedPerfunctoryDemo from './twisted_perfunctory_demo.js';
 import uncaughtPenFadeToBlackout from './uncaught_pen_fade_to_blackout.js';
@@ -181,6 +182,7 @@ const modules = [
   stanceShellRejectionGlitch,
   tablemateEvasion3tier,
   tapPen,
+  ...TAUNT_LISTEN_CLIPS,
   visitorStairTurn,
   vodDmInterceptErase,
   writeBurst,
