@@ -40,6 +40,9 @@ import danceBackToDoor from './dance_back_to_door.js';
 import danceGlance from './dance_glance.js';
 import day1031HardFreeze12sStare from './day1031_hard_freeze_12s_stare.js';
 import fingerCamera from './finger_camera.js';
+import gloryOpening from './glory_opening.js';
+import gloryGuardPen from './glory_guard_pen.js';
+import gloryFinalSlap from './glory_final_slap.js';
 import focusCorridorBack from './focus_corridor_back.js';
 import focusCorridorPeek from './focus_corridor_peek.js';
 import hairFiddle from './hair_fiddle.js';
@@ -143,6 +146,9 @@ const modules = [
   ...DESK_REST_CLIPS,
   act1RestPhone,
   fingerCamera,
+  gloryOpening,
+  gloryGuardPen,
+  gloryFinalSlap,
   focusCorridorBack,
   focusCorridorPeek,
   hairFiddle,
