@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { seatReturn as sit, turnChair } from './seat-return.js';
 import { Body } from './dance/body.js';
 import { vrmBone } from './dance/dancer.js';
-import { footing, Gait, hipsAt, PENG, place, ramp, smooth, wing } from './penguin/stance.js';
+import { act, ARM, both, footing, Gait, hipsAt, PENG, place, ramp, smooth, wing } from './penguin/stance.js';
 import { carryHair, lookUp, tame, wear } from './penguin/index.js';
 
 const V = THREE.Vector3;
@@ -22,6 +22,26 @@ const skim = { f:'g', p:[.235, 1.105 - FLOOR, -.055], e:[.53,-.66,-.6], d:[.02,.
 const hair = { f:'h', p:[.15, -.053, .078], e:[.54, -1, .24], d:[-.19, .94, -.25], n:[-.95, -.15, -.2], g:'loose' };
 const LEGS = ['hips', ...['left', 'right'].flatMap((s) => ['UpperLeg', 'LowerLeg', 'Foot', 'Toes'].map((b) => s + b))];
 const mix = (a, b, k) => a + (b - a) * k;
+
+// 第一次休息没人点播。她挪到椅子旁边伸个懒腰，落座后等碰桌动作把椅子带回来。
+// 两只手先从身侧打开，肩膀抬起后手肘往外撑。呼气时右手先落。
+const overhead = { ...ARM.high, p:[.16,.44,-.14], e:[1,.04,-.18], d:[-.86,.38,-.2], n:[0,-.05,1], g:'loose' };
+const openArm = { ...ARM.level, p:[.86,.06,.16], g:'loose' };
+const reach = { ...ARM.high, p:[.52,.33,.08], d:[-.22,.89,.08], g:'loose' };
+export const selfStretch = leaveSeatClip('self_stretch', act({
+  id:'self_stretch', zh:'起身伸懒腰', dur:4.4,
+  keys:[
+    [0, { ...PENG, ...both(relaxed) }],
+    [.58, { ...both(openArm), np:.12 }, { in:.56, wind:0 }],
+    [1.14, { L:overhead, R:reach, np:-.12, cp:-.085 }, { in:.56, wind:0 }],
+    [1.65, { ...both(overhead), cp:-.12, np:-.18, lid:.9, mouth:.12 }, { in:.51, wind:0 }],
+    [2.38, { cr:.1, nr:.09, lid:1 }, { in:.68, wind:0 }],
+    [2.93, { cr:0, nr:0, R:reach, lid:.65 }, { in:.55, wind:0 }],
+    [3.49, { ...both(openArm), cp:.02, np:.16, lid:0, mouth:0 }, { in:.56, wind:0 }],
+    [4.18, { ...both(relaxed), cp:.035, np:.12 }, { in:.69, wind:0 }],
+  ],
+  cues:{ arms_up:1.65 },
+}), { spot:{x:-.58,z:-1.09,yaw:.21} });
 
 // 绕过椅子的外缘，出门时右脚先迈，回来时左脚先落到椅旁。最后一步收脚。
 function walk(spot, returning) {

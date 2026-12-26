@@ -343,6 +343,9 @@ const CLEAR_EDGE = { ...EDGE, L: [0, 0.66], R: [0.1, 0.77], len: 0.8 };
 const CLEAR = { def: 'clearEdge', tm: CLEAR_EDGE };
 const EDGE_SLOW = { ...EDGE, body: [0.1, 1.2], head: [0, 1.0], L: [0, 1.15], R: [0.1, 1.25], len: 1.3 };
 const PUSH = { body: [0.2, 1.5], head: [0.15, 1.48], eyes: [0, 0.9], L: [0, 1.0], R: [0.1, 1.1], upL: 0.055, upR: 0.06, len: 1.4 };
+// 读到弹幕后先抬脸，肩膀跟上来，枕在脸下的手晚一点抽出，再撑住桌面。
+const READ = { ...PUSH, head: [0, 1.12], body: [0.14, 1.48], eyes: [0, .66],
+  L: [.26, 1.34], R: [.39, 1.46], upL: .039, upR: .036, len: 1.5 };
 const RISE = { body: [0, 1.0], head: [0, 0.95], eyes: [0, 0.7], L: [0.15, 1.0], R: [0.05, 0.95], upL: 0.015, upR: 0.02, len: 1.1 };
 const GRAB = { ...DOWN, drop: null, body: [0, 1.4], head: [0.1, 1.4], L: [0.1, 1.2], R: [0.35, 1.6], upR: 0.05, len: 1.65 };
 const LIFT = { body: [0, 1.0], head: [0, 1.0], eyes: [0, 0.6], L: [0.1, 1.0], R: [0.05, 0.95], upL: 0.02, upR: 0.03, len: 1.05 };
@@ -353,7 +356,7 @@ const fast = (len, e) => ({ body: [0, len], head: [0, len], eyes: [0, len], L: [
 
 // x.enter 躺下之前先演的几步；x.always 从别的姿势换过来也要演；x.live(d, t, L, c, p) 停着时每帧改一份姿势；x.sit 起来时不用撑桌子
 function clip(name, zh, pose, x = {}) {
-  const leaving = (c) => [...(mugAway(c) ? putBack : []), ...(x.sit ? [CLEAR] : []), { def: x.sit ? 'edge' : 'push', tm: x.sit ? EDGE : (x.push || PUSH) }, { def: 'home', tm: RISE }];
+  const leaving = (c) => [...(mugAway(c) ? putBack : []), ...(x.sit ? [CLEAR] : []), { def: x.sit ? 'edge' : 'push', tm: x.sit ? EDGE : (x.push || (c.perf.replyDepth || c.perf.typingOn ? READ : PUSH)) }, { def: 'home', tm: RISE }];
   const total = (steps) => steps.reduce((a, q) => a + q.tm.len, 0);
   const run = (c) => {
     const p = c.inst.params, { rig, perf } = c, b = rig.br.val || 0, home = homeOf(c), G = after(perf);
@@ -364,6 +367,7 @@ function clip(name, zh, pose, x = {}) {
     for (const n of ['body', 'head', 'eyes', 'L', 'R']) w[n] = k(tm[n]);
     let d = st.def === 'home' ? st.def : clone(POSES[st.def]);
     if (d !== 'home') {
+      if (tm === READ) d.gaze = c.env.points.monitor.toArray();
       if (d.head) {
         const h = d.head, was = faceQ(h);
         h.turn += 0.035 * L.at('turn', [7, 19], [4, 11], 0.8) + 0.008 * L.drift('dt', 0.05); h.tilt += 0.035 * L.at('tilt', [9, 24], [5, 14], 0.9) + 0.010 * L.drift('di', 0.04); h.nod += 0.03 * L.at('nod', [11, 26], [3, 9], 0.8);

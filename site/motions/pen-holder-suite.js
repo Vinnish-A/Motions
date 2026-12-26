@@ -1,4 +1,5 @@
 import { seatedBeforePull, turnChair } from './seat-return.js';
+import { selfStretch } from './leave-seat.js';
 import { driveReturnedPen } from './returned-pen.js';
 import { reclaim } from './story-responses.js';
 // Family 1 (`A01–A05, A07–A08`; `A06` lives in `tip-pen-holder.js`):
@@ -1306,18 +1307,6 @@ export const afterTidyNoticeMissingAndReceive = {
     const { P, rig, cfg } = c;
     const {phase, handoff} = c.opts;
     let t = c.t;
-    if (phase === 'wait') {
-      // 捧着手等，不能按样片的时间让旧笔自己飞回来。
-      if (handoff.caught || handoff.withdraw) {
-        const mem = c.inst.params._mem;
-        mem.release ??= c.t;
-        const elapsed = c.t - mem.release;
-        c.inst.dur = mem.release + (handoff.caught ? 9.84 - 7.15 : .66);
-        t = handoff.caught ? 7.15 + elapsed : Math.max(4.12, 4.78 - elapsed);
-      } else {
-        t = 5.55;
-      }
-    } else if (phase === 'receive') t += 7.15;
     const deskTop = cfg.desk.top;
     const nb = cfg.notebook;
     const prop = ensurePenHolderProp(rig, cfg);
@@ -1343,6 +1332,30 @@ export const afterTidyNoticeMissingAndReceive = {
     const cupL = new V3(0.070, deskTop + 0.106, cupZ);
     const cupR = new V3(-0.070, deskTop + 0.104, cupZ - 0.002);
 
+    // 松手点沿镜头射线投到双掌前沿，落点和下一段接住笔时的位置相同。
+    const catchWorld = cupL.clone().lerp(cupR, 0.5).add(new V3(0, 0.012, 0.012));
+    if (phase === 'wait') {
+      if (handoff.caught || handoff.withdraw) {
+        mem.release ??= c.t;
+        const elapsed = c.t - mem.release;
+        if (handoff.caught) {
+          if (!mem.drop) {
+            const {o, d} = handoff.ray;
+            mem.drop = o.clone().addScaledVector(d, (catchWorld.z-o.z)/d.z);
+            mem.fall = Math.sqrt(2*Math.max(0.01, mem.drop.y-catchWorld.y)/9.81);
+          }
+          // 样片的下落段占 0.33 秒，直播按松手高度算。着手后的缓冲、点头、插笔原速播放。
+          t = elapsed < mem.fall ? 7.15 + .33 * elapsed/mem.fall : 7.48 + elapsed - mem.fall;
+          c.inst.dur = mem.release + mem.fall + (9.84 - 7.48);
+        } else {
+          t = Math.max(4.12, 4.78 - elapsed);
+          c.inst.dur = mem.release + .66;
+        }
+      } else {
+        const lift = rig.penTrackTarget ? clamp((rig.penTrackTarget.y-deskTop-.24)/.29,0,1) : 0;
+        t = 5.55 + 1.10 * lift;
+      }
+    } else if (phase === 'receive') t += 7.15;
     const camPt = c.look('camera');
     const holderLookPt = new V3(cupHomeX, deskTop + HOLDER_H + 0.08, cupHomeZ);
     const searchLeftPt = new V3(-0.12, deskTop + 0.02, 0.35);
@@ -1506,8 +1519,7 @@ export const afterTidyNoticeMissingAndReceive = {
         const dtFall = clamp(t - 7.15, 0, 0.33);
         const uFall = dtFall / 0.33;
         const gravFrac = uFall * uFall;
-        const startWorld = new V3(0.0, deskTop + 0.57, cupZ);
-        const catchWorld = cupL.clone().lerp(cupR, 0.5).add(new V3(0, 0.012, 0.012));
+        const startWorld = mem.drop || new V3(0.0, deskTop + 0.57, cupZ);
         const curPenPos = new V3(
           mix(startWorld.x, catchWorld.x, uFall),
           mix(startWorld.y, catchWorld.y, gravFrac),
@@ -1758,6 +1770,7 @@ export const afterTidyUnreturnedBlackoutStare = {
 };
 
 export const PEN_HOLDER_SUITE_CLIPS = [
+  selfStretch,
   seatedLeanBack,
   act1ReturnKnockHolderSpill,
   holdHandsOutWaitAndCatch,

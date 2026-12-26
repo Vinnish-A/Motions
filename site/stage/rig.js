@@ -1506,7 +1506,10 @@ export class Rig {
     // ---- gaze / head: the head turns towards where she looks, the eyes do the rest
     this._updateFixation(pose, dt);
     s.gazeHead.to(pose.gaze, pose.hl.gazeHead || 0.16, hdt);
-    const a = this._headAngles(s.gazeHead.x, pose.headFollow);
+    // 平时看副屏、手机时让头多转一点，眼睛只补最后一小段。特意只动眼球的动作保留原姿。
+    const natural = !pose.eyesWide && !this.eyeOv && !pose.eyeSoft && !this.ibWalkout && pose.blink;
+    const follow = natural ? pose.headFollow + 0.38 * pose.headFollow * (1 - pose.headFollow) : pose.headFollow;
+    const a = this._headAngles(s.gazeHead.x, follow);
     const hy = a.y + s.head.x.y + N('hy') * 0.02 * na, hp = a.x + s.head.x.x + N('hp') * 0.016 * na - b * 0.010;
     const hr = (a.r || 0) + s.head.x.z + N('hr') * 0.014 * na;
     s.hy.to(hy, H.head, hdt); s.hp.to(hp, H.head, hdt); s.hr.to(hr, H.head, hdt);
@@ -1721,7 +1724,11 @@ export class Rig {
       const m = pose.eyeSoft, n = m * 0.7; yaw = m * Math.tanh(yaw / m); pit = n * Math.tanh(pit / n);
     }
     else if (pose.eyesWide || this.eyeOv) { yaw = clamp(yaw, -0.34, 0.34); pit = clamp(pit, -0.22, 0.17); }
-    else { yaw = clamp(yaw, -0.26, 0.26); pit = clamp(pit, -0.2, 0.16); }
+    else if (!pose.blink && pose.fixate === 'lock') { yaw = clamp(yaw, -0.26, 0.26); pit = clamp(pit, -0.2, 0.16); }
+    else {
+      yaw = 0.105 * Math.tanh(yaw / 0.105);
+      pit = 0.096 * Math.tanh(pit / 0.096);
+    }
     const hl = this.ibWalkout ? 0.008 : this.eyeOv ? 0.05 : pose.fixate === 'lock' ? 0.012 : 0.022;
     s.ey.to(yaw, hl, dt); s.ep.to(pit, hl, dt);
     const q = T.q2.setFromEuler(T.e.set(-s.ep.x, s.ey.x, 0, 'YXZ'));

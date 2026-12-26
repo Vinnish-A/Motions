@@ -1837,6 +1837,7 @@ export class Performer {
     this.gazeOv = null; this.exprOv = { name: 'neutral', w: 0, hl: 0.3, until: Infinity };
     this.typer = { on: false, next: 0, burst: 0, burstLen: 3, atR: new V3(), atL: new V3(), toR: new V3(), toL: new V3(), fR: [0, 0, 0, 0, 0], fL: [0, 0, 0, 0, 0], hit: [], read: 0, backspace: false };
     this.typingOn = false; this.typingOff = -1;
+    this.replyDepth = 0;
     this.special = null; this.penMuted = false; this.hairPush = 0;
     this.mouthShape = null; this.mouthW = 0;
     this.throttle = {}; this.listeners = {};
@@ -1874,6 +1875,17 @@ export class Performer {
     P.R.hl = 0; P.R.fingers = null;
     P.R.grip2=P.L.grip2=null; P.R.gmix=P.L.gmix=0;
     P.gaze.copy(this.penInHand ? this.writer.toWorld(this.writer.cur) : lp(-0.06, -0.08, 0)); P.gaze.y = nb.top;
+    // 休息时要回弹幕，撑起身的最后一段就把手收到键盘前，不先摸一次本子。
+    const body = this.layers.body;
+    if ((this.replyDepth || this.typingOn && this.mode === 'break') && !this.penInHand && !this.ph &&
+        (!body || body.name === 'type_loop' || body.params.leave)) {
+      P.gaze.copy(this.env.points.monitor);
+      for (const side of ['L','R']) {
+        const sign = side === 'L' ? 1 : -1;
+        handType(P[side], this.env.points.keyboard.clone().add(new V3(.116*sign,.032,-.064)), side);
+        P[side].grip = 'rest';
+      }
+    }
   }
 
   // ---- API (stage.js wraps these) ----
@@ -1956,6 +1968,7 @@ export class Performer {
     if(inst.irisRestore) this.rig.setIrisWarp(...inst.irisRestore);
     if (!completed) { const fast = inst.def?.alwaysInterruptible || this._fastStop; this._fastStop = false; this.softUntil = this.time + (fast ? 0.09 : 0.7); if (inst.then) inst.then.resolve?.({ name: inst.then.name, done: false }); }
     if (inst.resolve) inst.resolve({ name: inst.name, done: completed });
+    inst.seated?.({ name: inst.name, done: completed });
     this.env.onClip?.(inst.name, false);
   }
   get speaking() { return this.time - this.spokeAt < 0.5; }
@@ -1972,8 +1985,20 @@ export class Performer {
   riseForOrder() {
     const body = this.layers.body;
     if (!body?.fromIdle || !leaveDeskRest(this)) return null;
-    // 闲时动作没有外部调用者。用 _stop 的完成事件等她坐好，捂杯时还要先放回去。
-    return new Promise(resolve => { body.resolve = resolve; });
+    return this._seated(body);
+  }
+  _seated(body) {
+    // 点播和聊天可能在同一次起身中到达，不能覆盖动作本身的完成回执。
+    return body.rise ||= new Promise(resolve => { body.seated = resolve; });
+  }
+  async prepareReply() {
+    const body = this.layers.body;
+    const rise = leaveDeskRest(this);
+    const occupied = body?.name === 'act1_rest_phone' || body?.def.mug || body?.name === 'cup2_sip';
+    if (!rise && !occupied && this.mode !== 'break') return;
+    this.replyDepth++;
+    if (rise || occupied) await this._seated(body);
+    return () => { this.replyDepth--; };
   }
   setActivity(name, o = {}) {
     if (o.energy != null) { this.energy = clamp(+o.energy, 0, 1); this.energyK = 0.8 + 0.4 * this.energy; }
@@ -1987,10 +2012,12 @@ export class Performer {
   typing(on) {
     if (on) {
       this.typingOff = -1;
-      if (this.layers.body?.name === 'type_loop') return;
       this.typingOn = true;
+      if (this.layers.body?.name === 'type_loop') return;
       if (this.special || this.rig.frozen) return;
       const b = this.layers.body;
+      // 直接叫她打字也要等手空出来。_nextBody 在落座后接手，途中取消不再敲键。
+      if (leaveDeskRest(this) || b?.name === 'act1_rest_phone' || b?.def.mug || b?.name === 'cup2_sip') return;
       this.play('type_loop', { now: !b || b.fromIdle || b.def.meta.interruptible !== false, prio: 9 });
     } else if (this.typingOn) {
       this.typingOn = false;
@@ -2088,7 +2115,7 @@ export class Performer {
     else {
       if (!this.layers.body) this._nextBody();
       let body = this.layers.body;
-      if (!this.layers.head && this.idleOn && !this.ph && !this.noIdle) { const o = this.brain.overlay(dt); if (o) this._start('head', { name: o, opts: {} }, true); }
+      if (!this.layers.head && this.idleOn && !this.replyDepth && !this.ph && !this.noIdle) { const o = this.brain.overlay(dt); if (o) this._start('head', { name: o, opts: {} }, true); }
       const head = this.layers.head;
       if (head) head.t += dt;
       if (body) {
@@ -2476,7 +2503,7 @@ export class Performer {
     if (this.queue.length) { const it = this.queue.shift(); this._start('body', it); return; }
     if (this.typingOn) { this._start('body', { name: 'type_loop', opts: {} }); return; }
     if (this.ph && (this.ph.mode === 'pick' || this.ph.mode === 'hold')) { this._start('body', { name: 'phone_hold', opts: {} }, true); return; }
-    if (!this.idleOn) return;
+    if (!this.idleOn || this.replyDepth) return;
     if (this.mode === 'break' && (this.idleBlock?.() || this.noIdle || this.layers.head)) return;
     if ((this.leanOv?.on && (this.leanOv.amt ?? 1) > 1) || this.noIdle) { // leaning in close to stare (or a corruption running): hands stay on the desk, no interludes
       let base = ACTIVITIES[this.activity] || 'write'; if (base === 'chin_rest_read') base = 'read_book'; // the hand off her face
