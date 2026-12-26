@@ -180,7 +180,6 @@ export const LIVE_ROOM_ALIASES = {
   d08_tablemate_evasion_3tier: 'tablemate_evasion_3tier',
   d09_ib_blackout_crawl_demand_pen: 'ib_blackout_crawl_demand_pen',
   d10_ib_spot_escape_brace_frame_exit: 'ib_spot_escape_brace_frame_exit',
-  m65_nailoong_belly_laugh: 'nailoong_belly_laugh',
 };
 
 // Called by motions/index.js after every suite has registered: catalogue rows become the clips' meta,

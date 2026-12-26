@@ -719,17 +719,24 @@ export function registerViralDanceSkills(registry) {
   });
 
   // ===========================================================================
-  // M04: `flower_hands` (摇花手 — Seated L1 two-handed)
+  // M04: `flower_hands` (摇花手 — standing)
   // ===========================================================================
   registry.register({
     id: 'flower_hands',
     category: 'viral_dance',
     zh: 'M04 摇花手（双腕前后分层8字连续翻花绕腕 + 斜上双扇绽放律动）',
-    capabilities: ['armsAndWrists', 'handsAndFingers', 'spineAndPelvis', 'gazeAndEyes'],
-    resources: ['torso', 'head', 'gaze', 'arm.L', 'arm.R', 'hand.L', 'hand.R'],
-    cancelPolicy: 'immediate_safe',
+    capabilities: ['legsAndFeet', 'armsAndWrists', 'handsAndFingers', 'spineAndPelvis', 'gazeAndEyes'],
+    resources: ['root', 'support', 'pelvis', 'leg.L', 'leg.R', 'foot.L', 'foot.R', 'torso', 'head', 'gaze', 'arm.L', 'arm.R', 'hand.L', 'hand.R'],
+    cancelPolicy: 'recover_before_stop',
     timeout: 5.5,
-    onEntry({ P, args, state }) {
+    preconditions({ world }) {
+      return world.actor.posture === 'standing' && world.legIk.enabled
+        ? { ok: true } : { ok: false, reason: 'must_be_standing' };
+    },
+    onEntry({ P, legIk, bodyProfile, args, state }) {
+      state.baseRoot = legIk.rootPos.clone();
+      state.baseYaw = legIk.rootYaw;
+      state.standY = bodyProfile.dimensions.standingHipY;
       state.startL = P.L.pos.clone();
       state.startR = P.R.pos.clone();
       state.startLean = P.lean.clone();
@@ -802,6 +809,11 @@ export function registerViralDanceSkills(registry) {
           });
           enforceTwoHandSeparation(P, 0.12);
 
+          // 两脚落地，骨盆先换重心，膝盖在每次翻腕时轻轻屈伸。
+          applyStandingGroove(ctx.legIk, P, state.baseRoot, state.standY, {
+            baseYaw: state.baseYaw, swayX: .037*wave,
+            bobY: -.022*Math.sin(om*.5)**2, yawOffset: .065*wave,
+          });
           const groove = 0.55*wave;
           P.lean.x = state.startLean.x - 0.105 * Math.abs(groove) * intensity;
           P.lean.z = state.startLean.z + 0.235 * groove * intensity - 0.10 * bloomOut;
@@ -815,7 +827,7 @@ export function registerViralDanceSkills(registry) {
       },
       {
         id: 'B3_bloom_finish_lower',
-        label: '中割3：45°斜向高低双扇亮相定格颤腕后平稳落回桌面',
+        label: '中割3：45°斜向高低双扇亮相颤腕后双手落回身侧',
         nominalDur: 0.64,
         minDur: 0.52,
         drive(ctx, u) {

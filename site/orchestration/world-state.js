@@ -367,15 +367,16 @@ export class WorldState {
     };
 
     // Floor (top at y = 0.000) & subtle grid lines + room walls
-    addBox(3.6, 0.05, 3.2, 0, -0.025, 0.15, 0x6b5a48);
+    // 跟拍离座动作时镜头也向前移动，布景要延伸到镜头两侧。可走范围仍由 roomBounds 限定。
+    addBox(3.6, 0.05, 5.4, 0, -0.025, 1.15, 0x6b5a48);
     const grid = new THREE.GridHelper(3.2, 16, 0x85735f, 0x776654);
     grid.position.set(0, 0.001, 0.15);
     if (this.player) this.roomGroup.add(grid);
     this.roomBounds = { minX: -1.30, maxX: 1.65, minZ: -1.38, maxZ: 1.38 };
 
-    addBox(3.6, 2.4, 0.05, 0, 1.2, -1.45, 0x9c9690);       // Back wall
-    addBox(0.05, 2.4, 3.2, -1.35, 1.2, 0.15, 0x8e8984);    // Left wall (hosts casement window)
-    addBox(0.05, 2.4, 3.2, 1.78, 1.2, 0.15, 0x8e8984);     // Right wall
+    addBox(3.6, 3.4, 0.05, 0, 1.7, -1.45, 0x9c9690);       // Back wall
+    addBox(0.05, 3.4, 5.4, -1.35, 1.7, 1.15, 0x8e8984);    // Left wall (hosts casement window)
+    addBox(0.05, 3.4, 5.4, 1.78, 1.7, 1.15, 0x8e8984);     // Right wall
 
     const athleticMode = opts.athleticLayout ?? preset.athleticLayout ?? null;
     this._punchArmed = false;
