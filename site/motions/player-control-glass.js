@@ -102,11 +102,10 @@ function posture(c,stand,lean,near,lock,impact=0) {
   P.lid*=1-lock;
   Object.assign(P.hl,{body:.053-.042*impact,head:.044-.029*impact,gazeHead:.055,pole:.06});
   rig.hairFront=.54*near;
-  // 说话和按下时保持近景。停顿结束才跟着手往下看，把桌面带回画面。
-  const rise = c.inst.name==='player_control_rebuke';
-  const lower = rise ? smoother(c,TOUCH+.06,HIT-.24) : 0;
-  const zoom = rise ? 1+.46*smoother(c,.43,1.74)+.20*smoother(c,1.56,SPEAK)-.56*lower : 1+.48*near;
-  c.env.controlShot(zoom,rise ? .035+.92*lower : .39);
+  // 收手时仍盯住她的脸。右掌开始下砸时，整间房一帧切到桌边。
+  if (c.inst.name!=='player_control_rebuke') c.env.controlShot(1+.48*near,.39);
+  else if (c.t>=HIT-.22) c.env.controlShot(1.10,.955);
+  else c.env.controlShot(1+.46*smoother(c,.43,1.74)+.20*smoother(c,1.56,SPEAK),.035);
 }
 
 function standUp(c,stand,back) {
