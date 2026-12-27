@@ -1,4 +1,6 @@
-# 中式白衣女鬼：终局模型与四拍追猎动作
+# 白衣女鬼原版制作记录
+
+当前游戏使用[裂口版及配套动作](../site/models/wraith-v2/SOURCES.md)。下文记录原版 VRM，供模型预览对照。
 
 这份文档记录为 `Momo` 终局的「阴间筒子楼逃杀」和「筒子楼暗室丢手绢」做的第二个核心角色：模型 `site/models/momo-wraith.vrm`，生成它的离线确定性脚本 `tools/build_momo_wraith.py`，以及四拍节奏的恐怖动作模组 `site/motions/horror-wraith-stalk.js`。
 
@@ -30,8 +32,7 @@
 ## 4. 复现构建命令
 
 ```bash
-# 筒子楼不读 vrm，女鬼写死在页面的 MOMO_WRAITH_BUNDLE 那一行里：--tower 重新导出并只换那一行
-# 导出的这份和 vrm 有两处不同：头发换成粗发束（那里隔着几步，细发丝会碎成黑点），每根手指三节骨头都补齐
+# --tower 只读取页面中的基础骨架，另存 wraith-v2/watcher-data.js。
 python3 tools/build_momo_wraith.py --tower ../site/dev/tongzilou.html
 python3 tools/build.py
 python3 tools/smoke.py

@@ -1482,17 +1482,15 @@ def finger_joints(gltf: dict, bones: list[dict]) -> list[dict]:
     return out
 
 
-def export_tongzilou_wraith_bundle(
+def export_watcher(
     tower_html: Path,
+    output: Path,
     gltf: dict,
     bin_buf: bytearray,
     prim_records: list[dict],
     textures_data_urls: dict[str, str],
 ) -> None:
-    """
-    Pack `momo-wraith` into the compact quantized binary `MOMO_WRAITH_BUNDLE` format consumed by
-    `tongzilou.html`, mapping each primitive's skin joints onto the shared 49 runtime bones plus her missing finger joints.
-    """
+    """从 314 角色取公共骨架，导出白脸替身和裂口共用的手脚。"""
     html = tower_html.read_bytes().decode("utf-8")
     m = re.search(r"const MOMO_VRM_BUNDLE = (\{.*?\});", html)
     if not m:
@@ -1669,15 +1667,6 @@ def export_tongzilou_wraith_bundle(
         }
         if rec.get("alphaCutoff") is not None:
             p_meta["alphaCutoff"] = float(rec["alphaCutoff"])
-        if rec.get("morph0") is not None and rec.get("morph1") is not None:
-            m0_i16 = np.clip(np.round(rec["morph0"] * 16384.0), -32767, 32767).astype(np.int16)
-            m1_i16 = np.clip(np.round(rec["morph1"] * 16384.0), -32767, 32767).astype(np.int16)
-            m0_off = align(2)
-            raw_out += m0_i16.tobytes()
-            m1_off = align(2)
-            raw_out += m1_i16.tobytes()
-            p_meta["morph0Off"] = m0_off
-            p_meta["morph1Off"] = m1_off
         out_prims.append(p_meta)
 
     out_bundle = {
@@ -1686,12 +1675,13 @@ def export_tongzilou_wraith_bundle(
         "textures": textures_data_urls,
         "binB64": base64.b64encode(bytes(raw_out)).decode("ascii"),
     }
-    line = "const MOMO_WRAITH_BUNDLE = " + json.dumps(out_bundle, separators=(",", ":")) + ";"
-    html, count = re.subn(r"const MOMO_WRAITH_BUNDLE = \{[^\r\n]*\};", lambda _: line, html)
-    if count != 1:
-        raise RuntimeError("Could not locate MOMO_WRAITH_BUNDLE")
-    tower_html.write_bytes(html.encode("utf-8"))
-    print(f"Replaced MOMO_WRAITH_BUNDLE in {tower_html} ({len(line):,} chars)")
+    output.parent.mkdir(exist_ok=True, parents=True)
+    output.write_text(
+        "// 走廊里白脸替身的网格和材质。追逐时只用骨架和手脚。\n"
+        "export default " + json.dumps(out_bundle, separators=(",", ":")) + ";\n",
+        encoding="utf-8",
+    )
+    print(f"Exported {output}")
 
 
 def pil_to_data_url(im: Image.Image, fmt: str = "JPEG", quality: int = 86, max_dim: int | None = None) -> str:
@@ -1812,7 +1802,6 @@ def build_wraith(src_path: Path, out_path: Path, tower_html: Path | None = None)
     idx_eye_wide_r = t_idx["Momo_EYE_Wide_R"]
     idx_smile_l = t_idx["Momo_MTH_DetachedSmile_L"]
 
-    face_morphs_by_prim: list[tuple[np.ndarray, np.ndarray]] = []
     for pr in face_mesh["primitives"]:
         p_base = read_accessor(gltf, bin_buf, pr["attributes"]["POSITION"])
         targets = pr["targets"]
@@ -1857,7 +1846,6 @@ def build_wraith(src_path: Path, out_path: Path, tower_html: Path | None = None)
                 turned = np.zeros_like(base_nrm)
             target["NORMAL"] = append_delta(gltf, bin_buf, turned.astype(np.float32), False)
             targets.append(target)
-        face_morphs_by_prim.append((m0, m1))
 
     idx_whisper = len(target_names)
     idx_rattle = len(target_names) + 1
@@ -2062,7 +2050,7 @@ def build_wraith(src_path: Path, out_path: Path, tower_html: Path | None = None)
             "FaceEyeline_00_FACE": "eyeline",
             "FaceBrow_00_FACE": "brow",
         }
-        for pr, (m0, m1) in zip(face_mesh["primitives"], face_morphs_by_prim):
+        for pr in face_mesh["primitives"]:
             mname = gltf["materials"][pr["material"]]["name"]
             fp = read_accessor(gltf, bin_buf, pr["attributes"]["POSITION"])
             fn = read_accessor(gltf, bin_buf, pr["attributes"]["NORMAL"])
@@ -2082,8 +2070,6 @@ def build_wraith(src_path: Path, out_path: Path, tower_html: Path | None = None)
                     "wgt": fw,
                     "tris": ft,
                     "skin_names": skin1_names,
-                    "morph0": m0,
-                    "morph1": m1,
                 }
             )
 
@@ -2107,24 +2093,19 @@ def build_wraith(src_path: Path, out_path: Path, tower_html: Path | None = None)
             "gown": pil_to_data_url(gown_diff, "PNG", max_dim=1024),
             "gownNml": pil_to_data_url(gown_nml, "JPEG", quality=84, max_dim=512),
             "gownRough": pil_to_data_url(gown_rough, "JPEG", quality=84, max_dim=512),
-            "face": pil_to_data_url(out_face_img, "JPEG", quality=88, max_dim=1024),
-            "faceRough": pil_to_data_url(face_rough_img, "JPEG", quality=84, max_dim=512),
-            "eyeIris": pil_to_data_url(out_iris_img, "JPEG", quality=90, max_dim=512),
-            "eyeWhite": pil_to_data_url(out_white_img, "JPEG", quality=88, max_dim=512),
-            "mouth": pil_to_data_url(out_mouth_img, "JPEG", quality=85, max_dim=512),
             "eyeline": pil_to_data_url(out_eyeline_img, "PNG", max_dim=256),
             "brow": pil_to_data_url(out_brow_img, "PNG", max_dim=256),
             "hair": pil_to_data_url(out_hair_img, "JPEG", quality=86, max_dim=512),
             "hairBack": pil_to_data_url(out_hback_img, "JPEG", quality=85, max_dim=512),
         }
-        export_tongzilou_wraith_bundle(tower_html, gltf, bin_buf, prim_records, textures_urls)
+        export_watcher(tower_html, out_path.parent / "wraith-v2/watcher-data.js", gltf, bin_buf, prim_records, textures_urls)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description="Build momo-wraith.vrm and optional tongzilou bundle")
     ap.add_argument("--src", type=Path, default=DEFAULT_SRC)
     ap.add_argument("--out", type=Path, default=DEFAULT_OUT)
-    ap.add_argument("--tower", type=Path, default=None, help="筒子楼页面：重新导出并只换 MOMO_WRAITH_BUNDLE 那一行")
+    ap.add_argument("--tower", type=Path, default=None, help="从筒子楼页面读入骨架，另存白脸替身数据")
     args = ap.parse_args()
     build_wraith(args.src, args.out, args.tower)
 

@@ -774,6 +774,8 @@ export class Rig {
   // feet at y=0, facing +Z. Leaves her own pose untouched.
   bakeStanding(variant = {}) {
     const H = this.vrm.humanoid, names = ['hips', 'spine', 'chest', 'upperChest', 'neck', 'head', 'leftShoulder', 'rightShoulder', 'leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm', 'leftHand', 'rightHand'];
+    const springs = [...this.vrm.springBoneManager.joints].map(j =>
+      [j, j.bone.quaternion.clone(), j._currentTail.clone(), j._prevTail.clone()]);
     const saved = names.map((n) => [n, this.nb(n).quaternion.clone()]), hip = this.nb('hips').position.clone();
     const E = (x, y, z) => new Q().setFromEuler(new THREE.Euler(x, y, z, 'YXZ'));
     for (const n of names) this.nb(n).quaternion.identity();
@@ -817,7 +819,12 @@ export class Rig {
       for (let k = 0; k < list.length; k++) { const i = list[k]; P.push(verts[i * 3], verts[i * 3 + 1], verts[i * 3 + 2]); N.push(norms[i * 3], norms[i * 3 + 1], norms[i * 3 + 2]); C.push(col[0], col[1], col[2]); G.push(glow); }
     });
     for (const [nme, q] of saved) this.nb(nme).quaternion.copy(q);
-    this.nb('hips').position.copy(hip); H.update(); this.vrm.springBoneManager?.reset(); this.vrm.scene.updateMatrixWorld(true);
+    this.nb('hips').position.copy(hip); H.update();
+    for (const [j, q, tail, prev] of springs) {
+      j.bone.quaternion.copy(q); j.bone.updateMatrix();
+      j._currentTail.copy(tail); j._prevTail.copy(prev);
+    }
+    this.vrm.scene.updateMatrixWorld(true);
     let geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
     geo.setAttribute('color', new THREE.Float32BufferAttribute(C, 3));
@@ -2347,6 +2354,9 @@ export class Rig {
       this._updateProps(pose, dt);
     }
     if (this.poseHook) { try { this.poseHook(dt, pose); } catch (e) { console.error('[rig] poseHook', e); } if (!frozen) this._placePen(pose, 0); } // stage-owned whole-body pose (approach, pound): before the hair sees the bones; the pen follows the hand it moved
+    // A cut from the page to the lens can rotate the head without translating the roots.
+    // Lay the locks on the new pose before that first frame can be held.
+    if (pose.hl.head <= 0.002 || pose.hl.body <= 0.002) this._locks?.snap();
     if (dt > 0) { this._applyHairBack(); this._vrmUpdate(dt); }
     else { const v = this.vrm; v.humanoid.update(); v.expressionManager?.update(); v.nodeConstraintManager?.update(); } // paused: hair holds still too
     this._applyMorphs();
@@ -2549,7 +2559,12 @@ export class Rig {
     this._inSnapAll = prevInSnap;
     this._snapEpoch = (this._snapEpoch || 0) + 1;
   }
-  resetPhysics() { this.vrm.springBoneManager?.reset(); this._locks?.snap(); }
+  resetPhysics() {
+    this.vrm.springBoneManager?.reset();
+    // reset() puts every lock back in its bind pose. A render can precede the next tick.
+    this._locks?.snap();
+    this._locks?.update(0);
+  }
 }
 
 // the spot of the pen her fingers hold, in the pen's own frame (2.6 cm above the tip)

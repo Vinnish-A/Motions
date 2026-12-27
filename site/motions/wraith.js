@@ -1,12 +1,32 @@
 // 筒子楼女鬼的全部动作。位置、速度、碰撞、什么时候现身归 Momo；这里只管身体。
 // 脚踩地、手扒墙、手够镜头都用反解落到实处；坐标是她自己的：+x 左手边，+y 上，+z 正前。
 import * as THREE from 'three';
+import {glide,sidle,rush} from './wraith-v2-walk.js';
+
+const walks={glide,sidle,rush};
+// 只有筒子楼给实际位移。预览与其他场景保留自己的距离和节拍。
+function walkingPose(rig, m, S, distance, now) {
+  if(m.gait) return m.gait;
+  if(!rig.poses)return 'butoh_limp_drag';
+  const fast=m.mode==='chase';
+  if(m.yaw!=null) {
+    const angle=m.yaw-(S.heading??m.yaw);
+    if(Math.cos(angle)<.71 && distance>4.8) S.cornerUntil=now+.91;
+    S.heading=m.yaw;
+  }
+  // 远处掠地。过门和转角先送肩，进入冲刺距离就压低上身。
+  if(fast && distance<(S.id==='rush'?7.6:6.6))return 'rush';
+  if(m.prevInWashroomDoorway||now<S.cornerUntil)return 'sidle';
+  if(fast && distance<(S.id==='sidle'?9.8:9.2))return 'sidle';
+  if(!fast && (m.speed<.85||distance>11))return 'butoh_limp_drag';
+  return 'glide';
+}
 
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const mix = (a, b, t) => a + (b - a) * t;
 const ramp = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
-const FPS = 11;          // 拖行和爬行一格一格地动
+const FPS = 11;          // 保留旧拖步的顿挫，碎步、斜行、疾行和新版爬行按实际路程连续更新
 const CYCLE = 1.75;      // 一重一轻两步走过的距离，和脚步声的落点一致
 
 // ---------------------------------------------------------------- 骨架解算
@@ -73,18 +93,22 @@ function body(rig) {
 export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   const m = state.monster;
   const S = rig.motion ||= { id: null, t: 0, dist: 0, tick: -1, qDist: 0, q: 0, slope: 0, gaze: 0, y: m.y, jaw: 0, whisper: .1 };
-  if (!rig.initialized) Object.assign(S, { id: null, slope: 0, gaze: 0, y: m.y });
+  if (!rig.initialized) Object.assign(S, { id: null, slope: 0, gaze: 0, y: m.y, heading: m.yaw, cornerUntil: 0 });
 
-  const moved = m.speed * dt, dy = m.y - S.y; S.y = m.y;
+  const moved = m.travel ?? m.speed * dt, dy = m.y - S.y; S.y = m.y;
   S.dist += moved;
   if (moved > .002) S.slope += ((Math.abs(dy) < .5 ? clamp(dy / moved, -.9, .9) : 0) - S.slope) * Math.min(1, dt * 9);
-  S.gaze += ((m.gaze || 0) - S.gaze) * Math.min(1, dt * 14);
+  const watching = rig.poses && rig.freezeStareTimer > .001;
+  S.gaze += ((watching ? 1 : m.gaze || 0) - S.gaze) * Math.min(1, dt * 14);
   const chase = m.mode === 'chase', still = m.speed < .06;
+  // 远处借熄灯靠近时仍要迈步，够得到玩家再伸手。旧版留给对照预览。
+  const attack = rig.poses ? dist3D < 2.5 :
+    dist3D < 3.2 || m.screamPoseTimer > 0 || rig.freezeStareTimer > .001 || rig.blinkCooldown > 3.15;
   const id = m.whisper ? 'gonjiam_whisper_spasm'
     : m.peek ? 'doorway_half_face'
     : m.onStairs && Math.abs(S.slope) > .2 && !still ? 'stair_crawl'
-    : chase && (dist3D < 3.2 || m.screamPoseTimer > 0 || rig.freezeStareTimer > .001 || rig.blinkCooldown > 3.15) ? 'blackout_blink_lunge'
-    : still ? (m.gaze > 0 ? 'stare_head_lift' : 'dead_stillness') : 'butoh_limp_drag';
+    : chase && attack ? 'blackout_blink_lunge'
+    : still ? (watching || m.gaze > 0 ? 'stare_head_lift' : 'dead_stillness') : walkingPose(rig,m,S,dist3D,nowSec);
 
   action.frame('wraith', id, () => {
     const b = body(rig), ch = rig.ch, hips = b.B('hips'), k = ch.restPos[ch.boneIndexByName.hips];
@@ -92,12 +116,13 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
       // 站着不动和被盯着是同一个姿势接着演，不重新起
       rig.from = ch.bones.map(x => x.quaternion.clone()); rig.hipFrom = hips.position.clone();
       rig.blend = rig.initialized ? 0 : 1; rig.initialized = true;
+      S.walk=null;
       S.id = rig.poseId = id; S.t = 0; S.tick = -1;
     }
     S.t += dt;
     const tick = Math.floor(nowSec * FPS);
     if (tick !== S.tick) { S.tick = tick; S.qDist = S.dist; S.q = nowSec; }
-    const stepped = id === 'butoh_limp_drag' || id === 'stair_crawl';
+    const stepped = id === 'butoh_limp_drag' || (id === 'stair_crawl' && !rig.poses);
     const lag = stepped ? Math.min(.4, S.dist - S.qDist) : 0;      // 身体也一格一格往前跳
     ch.modelPivot.position.set(0, id === 'stair_crawl' ? -lag * S.slope : 0, -lag);
     rig.root.updateMatrixWorld(true);
@@ -132,18 +157,20 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     };
     b.turn('shoulderL', 0, 0, 0); b.turn('shoulderR', 0, 0, 0);
     S.want = { jaw: 0, whisper: .1 }; S.eye = 0;
-    POSES[id](p);
+    (walks[id] || (rig.poses || POSES)[id])(p);
 
     S.jaw += (S.want.jaw - S.jaw) * Math.min(1, dt * 22);
     S.whisper += (S.want.whisper - S.whisper) * Math.min(1, dt * 40);
-    ch.setFacialHorrorMorph(S.whisper * (1 - S.jaw * .55), S.jaw);
+    if (!rig.updateSurface) ch.setFacialHorrorMorph(S.whisper * (1 - S.jaw * .55), S.jaw);
 
-    rig.blend = Math.min(1, rig.blend + dt / (id === 'blackout_blink_lunge' ? .07 : id === 'stair_crawl' ? .24 : .16));
+    rig.blend = Math.min(1, rig.blend + dt / (id === 'blackout_blink_lunge' ? .07 : id === 'stair_crawl' ? .24 : walks[id] ? .29 : .16));
     if (rig.blend < 1) {
       const old = 1 - rig.blend * rig.blend * (3 - 2 * rig.blend);
       ch.bones.forEach((x, i) => x.quaternion.slerp(rig.from[i], old)); hips.position.lerp(rig.hipFrom, old);
     }
-    hair(b, S, nowSec, m.speed);
+    if (rig.updateSurface) {
+      if (!rig.deferSurface) rig.updateSurface(p);
+    } else hair(b, S, nowSec, m.speed);
   });
 }
 
@@ -272,4 +299,59 @@ function gait(p, height, rate) {
 function legs(p, r) {
   p.foot('L', .1, r.L.y, r.L.z, r.L.pitch, .06);
   p.foot('R', -.27, .1 + .07 * r.R.pitch, r.R.z, r.R.pitch, -.95, V(-.5, 0, 1));
+}
+
+// 丢手绢沿用原来的绕圈、俯身和占座节拍。三段共用一具身体，手绢跟着右掌。
+export function handkerchiefFigure(rig,cloth) {
+  const b=body(rig),hip=b.B('hips'), mount=new THREE.Group();
+  const hand=b.B('handR');
+  mount.quaternion.copy(rig.ch.worldRestQuats[rig.ch.boneIndexByName.handR]).invert();
+  hand.add(mount);
+  mount.add(cloth);
+  const S={id:'hanky',gaze:0,eye:0,dist:0};
+  const eye=new THREE.Vector3();
+  return (time,kid,crouched,seat,camera)=>{
+    const up=seat && (seat.faceMe || seat.turned);
+    const half=seat && !up && seat.forceFrame===3;
+    const beat=Math.floor(time*11)/11;
+    const phase=kid?.walking ? Math.floor(kid.phase*11)/11*Math.PI : 0;
+    const stride=Math.sin(phase);
+    cloth.visible=!!kid?.hk && !crouched && !seat;
+    b.turn('shoulderL',0,0,seat?0:-.09);
+    b.turn('spine',seat ? (up ? .14 : .24) : (crouched ? .32 : .16),half ? .16 : .04*stride,seat ? -.03 : -.05);
+    b.turn('chest',seat ? (up ? .08 : .16) : (crouched ? .48 : .1),half ? .14 : 0,crouched ? .03 : -.03);
+    if(seat){
+      hip.position.y=.392;
+      b.turn('neck',up?-.10:half ? .12:.30,half ? .28:0,.05);
+      b.turn('head',up?-.16:half ? .14:.5,half ? .36:0,-.08);
+    }else if(crouched){
+      hip.position.y=.74;
+      b.turn('neck',.03,0,.08);
+      b.turn('head',.05+.025*Math.sin(beat*2.3),.014*Math.sin(time*19),-.14+.012*Math.cos(time*17.3));
+    }else{
+      hip.position.y=.84-.035*Math.max(0,stride);
+      b.turn('neck',.20,0,.06);
+      b.turn('head',.34+.02*Math.sin(beat*2.1),.01*Math.sin(time*18),-.11);
+    }
+    for(const side of ['L','R']){
+      const left=side==='L',s=left?1:-1;
+      const leg=seat ? V(s*.108,.087,.38) : V(s*.103,.087, crouched ? .073:(left ? .202:.118)*stride-.02);
+      b.limb('upperLeg'+side,'lowerLeg'+side,'foot'+side,leg,V(.13*s,0,1));
+      b.face('foot'+side,0,.105*s,0);
+      const knee=b.at('lowerLeg'+side);
+      const wrist=seat ? knee.add(V(.037*s,.108,-.053)) :
+        b.at('upperArm'+side).add(V((left ? .091 : .145)*s,-.412,crouched ? .078:.045+.048*s*stride));
+      b.limb('upperArm'+side,'lowerArm'+side,'hand'+side,wrist,V(.42*s,-.48,-1));
+      const dir=b.at('hand'+side).sub(b.at('lowerArm'+side)).normalize();
+      b.hand(side,dir,seat ? V(0,-1,0) : V(-s,0,.22));
+      b.fingers(side,!left && cloth.visible ? 1.04:.27,.056);
+    }
+    rig.root.updateMatrixWorld(true);
+    camera.getWorldPosition(eye);
+    rig.ch.modelPivot.worldToLocal(eye);
+    S.dist=kid?.phase||0;
+    S.whisper=.42+.45*Math.abs(Math.sin(time*18.5));
+    S.jaw=crouched ? .32:up ? .22:.07;
+    rig.updateSurface({b,S,eye,now:time,m:{speed:kid?.walking?1:0}});
+  };
 }

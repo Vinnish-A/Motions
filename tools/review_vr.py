@@ -8,8 +8,6 @@ from playwright.sync_api import sync_playwright
 
 root=Path(__file__).resolve().parents[1]
 site=root.parent/'site'
-html=(site/'dev/tongzilou.html').read_text()
-bundle=html[html.index('    const MOMO_WRAITH_BUNDLE'):html.index('    const monsterRig = createMomoWraithMonster();')]
 class Files(SimpleHTTPRequestHandler):
     def log_message(self,*args): pass
     def translate_path(self,path):
@@ -26,7 +24,10 @@ setup="""async () => {
  const {SONGS,beatAt,secondsAt}=await import('/js/games/vr/tongzilou-314-songs.js');
  const dancer=await loadDancer('/motions/models/momo-aloof.vrm'), vrm=dancer.rig.vrm;
  dancer.eye.set(.12,1.4,2.48);
- const ghost=makeGhost(THREE);
+ const {towerWraith}=await import('/js/games/vr/tongzilou-wraith.js');
+ const actor=towerWraith();
+ await actor.ready();
+ const ghost=actor.rig;
  const scene=new THREE.Scene(), cam=new THREE.PerspectiveCamera(47,1.15,.01,40);
  const renderer=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});
  renderer.setSize(368,320);
@@ -100,7 +101,6 @@ with ThreadingHTTPServer(('127.0.0.1',0),Files) as server,sync_playwright() as p
     imports=next(l for l in (site/'index.html').read_text().splitlines() if 'importmap' in l)
     p.route('**/vr.html',lambda r:r.fulfill(content_type='text/html',body=imports+'<script src="/js/world/action.js"></script>'))
     p.goto(f'http://127.0.0.1:{server.server_port}/vr.html')
-    p.add_script_tag(content='function makeGhost(THREE){'+bundle+'return createMomoWraithMonster()}')
     ids=p.evaluate(setup)
     for name in sys.argv[1:] or ids:
         frames=p.evaluate('id=>sample(id)',name)
