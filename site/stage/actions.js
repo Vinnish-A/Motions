@@ -2248,6 +2248,11 @@ export class Performer {
     P.R.key = P.L.key = this._handKey;
     if (this.penHand === 'L') this._penMirror(P);
     if (!this.hooks?.rigUpdate?.(P, dt)) this.rig.update(P, dt); // host hook: e.g. a frozen tableau updates without time
+    if (body?.afterPose) {
+      const contact = body.afterPose;
+      body.afterPose = null;
+      try { contact(); } catch (e) { console.error("[clip contact]", body.name, e); body.done = body.cancelAfterLanding = true; }
+    }
     this.leaf.follow();
     if (this._hairReset) { this._hairReset = false; this.rig.resetPhysics?.(); } // a snapped pose would fling the hair
   }

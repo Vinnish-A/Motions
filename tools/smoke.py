@@ -120,6 +120,26 @@ with ThreadingHTTPServer(
             assert interrupted == {"name": "volume_reach", "done": False}, interrupted
             assert volume_control.input_value() == "53"
             assert volume_control.is_enabled()
+            for clip, phases in [
+                ("player_mute_tap", ["tap", "tap"]),
+                ("player_pause_stare", ["touch"]),
+                ("player_control_rebuke", ["touch", "slam"]),
+            ]:
+                glass = page.evaluate(
+                    """async id => {
+                        const done = motionLab.play(id);
+                        motionLab.step(680, {render:false});
+                        const result = await Promise.race([done, new Promise(resolve => setTimeout(resolve, 2000))]);
+                        const cues = motionLab.state().events.filter(event => event.name === 'motionCue');
+                        const points = cues.flatMap(({payload:p}) => p.palms
+                            ? [p.palms.R, p.palms.L] : [[p.x,p.y]]);
+                        const canvas = motionLab._preview.perf.env.renderer.domElement;
+                        return [result?.done, cues.map(event => event.detail),
+                            points.every(([x,y]) => x>0 && x<1 && y>0 && y<1),
+                            canvas.style.transform];
+                    }""", clip,
+                )
+                assert glass == [True, phases, True, ""], (clip, glass)
             page.set_viewport_size({"width": 390, "height": 844})
             assert volume_control.is_visible()
             assert page.get_by_role("button", name="播放动作").is_visible()

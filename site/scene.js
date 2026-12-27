@@ -198,6 +198,7 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
   let orchEventListener = null;
 
   const env = {
+    camera, renderer,
     cfg,
     points: {
       monitor: new THREE.Vector3(0.56, 1.23, 0.14),
