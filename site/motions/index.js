@@ -17,7 +17,7 @@ import { PEN_HOLDER_SUITE_CLIPS } from './pen-holder-suite.js';
 import thunderStartleReact from './thunder-startle-react.js';
 import tipPenHolder from './tip-pen-holder.js';
 import touchSideMonitor from './touch_side_monitor.js';
-import volumeReach from './volume-reach.js';
+import volumeReach, { playerControls } from './volume-reach.js';
 import act1PhoneDropStare from './act1_phone_drop_stare.js';
 import act1PhoneLaugh from './act1_phone_laugh.js';
 import act1PhonePickup from './act1_phone_pickup.js';
@@ -109,7 +109,7 @@ const modules = [
   emptyChairYaw,
   thunderStartleReact,
   touchSideMonitor,
-  volumeReach,
+  volumeReach, playerControls,
   act1PhoneDropStare,
   act1PhoneLaugh,
   act1PhonePickup,

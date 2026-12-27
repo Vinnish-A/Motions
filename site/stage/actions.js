@@ -1991,6 +1991,16 @@ export class Performer {
     // 点播和聊天可能在同一次起身中到达，不能覆盖动作本身的完成回执。
     return body.rise ||= new Promise(resolve => { body.seated = resolve; });
   }
+  async freeHandsForControls() {
+    const body = this.layers.body;
+    if (leaveDeskRest(this) || body?.name === 'act1_rest_phone' || body?.def.mug || body?.name === 'cup2_sip') {
+      await this._seated(body);
+    }
+    if (!this.ph) return;
+    if (this.ph.mode === 'put' || this.ph.mode === 'drop') {
+      await new Promise(resolve => { this.ph.landed = resolve; });
+    } else await this.phonePut({ms:1850});
+  }
   async prepareReply() {
     const body = this.layers.body;
     const rise = leaveDeskRest(this);
@@ -2013,7 +2023,7 @@ export class Performer {
     if (on) {
       this.typingOff = -1;
       this.typingOn = true;
-      if (this.layers.body?.name === 'type_loop') return;
+      if (this.controlsPending || this.layers.body?.name === 'type_loop') return;
       if (this.special || this.rig.frozen) return;
       const b = this.layers.body;
       // 直接叫她打字也要等手空出来。_nextBody 在落座后接手，途中取消不再敲键。
@@ -2469,7 +2479,7 @@ export class Performer {
       if (t >= d) { this.ph = null; P.phoneHeld = 0; P.phoneMix = 0; this._phoneEnd2(h, { name: 'phone_drop', done: true }); }
     }
   }
-  _phoneEnd2(h, v) { const f = h.res; h.res = null; f?.(v); }
+  _phoneEnd2(h, v) { h.landed?.(); const f = h.res; h.res = null; f?.(v); }
   // hand from the phone pose (k=1) back to whatever the body layer wants (k=0)
   _blendOut(pos, q, k, grip) {
     const L = this.P.L, R = this.rig;
@@ -2500,6 +2510,7 @@ export class Performer {
     if (!this.forceWrite && !g.lock) this.writePause = true;
   }
   _nextBody() {
+    if (this.controlsPending) return;
     if (this.queue.length) { const it = this.queue.shift(); this._start('body', it); return; }
     if (this.typingOn) { this._start('body', { name: 'type_loop', opts: {} }); return; }
     if (this.ph && (this.ph.mode === 'pick' || this.ph.mode === 'hold')) { this._start('body', { name: 'phone_hold', opts: {} }, true); return; }

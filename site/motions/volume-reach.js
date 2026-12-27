@@ -1,143 +1,117 @@
-// Wu's desktop volume prototype. The preview supplies the slider's screen-space target.
-import { Vector3 } from 'three';
-import { handHang } from '../stage/actions.js';
+// 播放器和预览共用。让食指在实际按钮上落下，桌前拍摄距离、播放器宽度都可能变。
+import { Vector3 as V } from 'three';
+import { handAsWrist, handFlat } from '../stage/actions.js';
 import { ease } from '../stage/rig.js';
 
-const touch = 2.18;
-const dragStart = 2.43;
-const dragEnd = 3.42;
-const lift = dragEnd + 0.16;
-const duration = lift + 1.42;
+const tip = rig => rig.nb('rightIndexDistal').localToWorld(new V(-.022,-.003,0));
+const touch = 2.18, dragStart = 2.39, dragEnd = 3.55;
 
-function volumeSliderPoint(desk, value) {
-  return new Vector3(desk.x - 0.39 + 0.15 * value, desk.top + 0.055, desk.front - 0.30);
+function hand(c, side, target, forward, palm, pole, grip, amount, arc) {
+  const h = c.P[side], home = handAsWrist(c.rig,side,h);
+  h.eff='wrist'; h.a1='f'; h.a2='p';
+  h.d1.copy(home.f).lerp(forward,amount).normalize();
+  h.d2.copy(home.p).lerp(palm,amount).normalize();
+  h.pole.lerp(pole,amount);
+  h.pos.lerpVectors(home.pos,target,amount);
+  h.pos.y+=arc*Math.sin(Math.PI*amount);
+  h.grip2=grip; h.gmix=amount; h.fingers=null;
 }
 
-export default {
-  name: 'volume_reach',
-  zh: '退椅撑桌起身探出，左手撑桌，右手捏住滑块拉高音量，再坐回去',
-  group: 'body',
-  layer: 'body',
-  hands: 'both',
-  pen: 'free',
-  dur: () => duration,
+const controls = {
+  name:'player_controls', zh:'看向播放器，撑桌探身按播放键或把音量推回去，再收回手',
+  group:'story', layer:'body', hands:'both', pen:'free', interruptible:false,
+  dur:(_r,o)=>o?.drag || !o?.target ? 5.3 : 4.18,
   run(c) {
-    const { P, rig } = c;
-    rig._allowWideSeatedArm = true;
-    const t = c.u * duration;
-    const fade = (start, end) => ease.sine((t - start) / (end - start));
-    const sit = fade(lift + 0.77, duration);
-    const stand=fade(.55,1.38)*(1-sit);
-    const scoot=fade(.05,.50)*(1-fade(duration-.38,duration));
-    c.env.setChairOffset?.(0,0,-.115*scoot,0);
-    const seatFold = Math.sin(Math.PI * sit);
-    const brace = fade(1.03, 1.64) * (1 - fade(lift + 0.55, lift + 0.83));
-    const risingLoad = fade(0, 0.33) * (1 - fade(0.32, 0.83));
-    const pushLoad = fade(lift + 0.10, lift + 0.31) * (1 - fade(lift + 0.48, lift + 0.68));
-    const load = Math.max(risingLoad, pushLoad);
-    const lean = fade(1, 1.9) * (1 - fade(lift + 0.24, lift + 0.85));
-    const reach = fade(1.48, touch) * (1 - fade(lift, lift + 0.55));
-    const grip = fade(touch, dragStart) * (1 - fade(dragEnd, lift + 0.06));
-    const value = fade(dragStart, dragEnd);
-    const { desk } = c.cfg;
-    c.env.showVolumeSlider?.(value);
-    const target = c.env.volumeTarget?.(desk.front - 0.30) ?? volumeSliderPoint(desk, value);
-
-    // Correct the aim from the previous solved pinch, as Wu does against its player control.
-    const handCorrection = c.saved('handCorrection', () => new Vector3());
-    if (reach > 0.92) {
-      const bone = (name) => rig.nb('right' + name).getWorldPosition(new Vector3());
-      const index = bone('IndexDistal');
-      const thumb = bone('ThumbDistal');
-      index.addScaledVector(index.clone().sub(bone('IndexIntermediate')), 0.48);
-      thumb.addScaledVector(thumb.clone().sub(bone('ThumbProximal')), 0.42);
-      const pinch = index.lerp(thumb, 0.5);
-      const aim = c.env.volumeTarget?.(pinch.z) ?? target;
-      handCorrection.addScaledVector(aim.clone().sub(pinch), 0.22);
-      handCorrection.clampLength(0, 0.075);
-    } else handCorrection.multiplyScalar(0.7);
-    target.add(handCorrection);
-    target.y = Math.max(desk.top + 0.026, target.y);
-
-    const poseWeight = fade(0, 0.38) * (1 - fade(lift + 0.96, duration));
-    const pitch = (0.12 + 0.08 * stand + 0.18 * load + 0.19 * seatFold) * (1 - lean) + 1.05 * lean;
-    P.hip.set(0, 0.19 * stand - 0.08 * lean, -.045*lean-.035*seatFold-.088*scoot*(1-stand));
-    P.lean.lerp(new Vector3(pitch, -0.15 * lean, 0.44 * lean), poseWeight);
-    P.head.set(0.03 * lean, 0, 0.05 * lean);
-    P.shL.set((-0.04 * stand - 0.07 * lean + 0.045 * load * brace) * poseWeight, (0.13 + 0.09 * load) * poseWeight);
-    P.shR.set(-0.12 * lean, 0.37 * reach);
-    P.gaze.lerp(lean > 0.30 ? target : c.look('camera'), poseWeight);
-    P.headFollow += (0.52 - P.headFollow) * poseWeight;
-    P.still = 0.45 * poseWeight;
-    P.noise *= 1 - poseWeight;
-    Object.assign(P.hl, { body: 0.03, head: 0.04, gazeHead: 0.05, pole: 0.05 });
-
-    const armHeight = 0.84 + 0.11 * stand;
-    const rest = poseWeight < 1 ? {
-      L: { ...P.L, pos: rig.wristFor('L', P.L), d1: P.L.d1.clone(), d2: P.L.d2.clone(), pole: P.L.pole.clone() },
-      R: { ...P.R, pos: rig.wristFor('R', P.R), d1: P.R.d1.clone(), d2: P.R.d2.clone(), pole: P.R.pole.clone() },
-    } : null;
-    P.L.grip2 = P.R.grip2 = null;
-    const support = P.L;
-    handHang(support, 'L', new Vector3(0.21, armHeight, -0.09));
-    if (brace > 0) {
-      support.pos.lerp(new Vector3(0.23, desk.top + 0.15, 0.17), ease.io(brace * 1.7));
-      support.pos.lerp(new Vector3(0.22, desk.top + 0.034, 0.31), ease.io((brace - 0.62) / 0.38));
-      support.d1.lerp(new Vector3(0.10, -0.05, 1), brace).normalize();
-      support.d2.lerp(new Vector3(0, -1, 0), brace).normalize();
-      support.pole.lerp(new Vector3(0.74, -0.36, -0.48), brace);
-      if (brace > 0.72) support.eff = 'palm';
-      support.grip2 = 'flat';
-      support.gmix = brace;
+    const {rig,P,opts,env,inst}=c, p=inst.params;
+    const live=!!opts.target, button=opts.control==='resume';
+    const sliding=!!opts.drag || !live;
+    const release=sliding ? dragEnd+.18 : touch+.28;
+    const t=c.t, k=sliding ? c.w(dragStart,dragEnd) : 0;
+    if (!live) env.showVolumeSlider?.(k);
+    if (!p.abort && (p.cancel || opts.valid?.()===false)) {
+      p.abort=t; inst.cancelAfterLanding=true;
+      inst.dur=Math.min(inst.dur,t+1.2);
     }
-    support.hl = 0.030;
-
-    const hand = P.R;
-    handHang(hand, 'R', new Vector3(-0.21, armHeight, -0.09));
-    if (reach > 0) {
-      hand.pos.lerp(new Vector3(-0.27, desk.top + 0.18, 0.11), ease.io(reach / 0.30));
-      hand.pos.lerp(new Vector3(-0.33, desk.top + 0.19, 0.41), ease.io((reach - 0.26) / 0.44));
-      hand.pos.lerp(target, ease.io((reach - 0.64) / 0.36));
-      const turn = ease.io((reach - 0.45) / 0.53);
-      hand.d1.lerp(new Vector3(-0.46, -0.64, 0.62), turn).normalize();
-      hand.d2.lerp(new Vector3(-0.16, -0.63, -0.77), turn).normalize();
-      hand.pole.lerp(new Vector3(-0.72, -0.40, -0.12), reach);
-      if (turn > 0.65) hand.eff = 'volumeGrip';
-      hand.grip2 = 'pinch';
-      hand.gmix = grip;
-    }
-    hand.hl = 0.036;
-
-    if (rest) {
-      for (const side of ['L', 'R']) {
-        const h = P[side], base = rest[side];
-        h.pos.lerp(base.pos, 1 - poseWeight);
-        h.pos.y += 0.12 * Math.sin(Math.PI * poseWeight);
-        h.d1.lerp(base.d1, 1 - poseWeight).normalize();
-        h.d2.lerp(base.d2, 1 - poseWeight).normalize();
-        h.pole.lerp(base.pole, 1 - poseWeight);
-        h.grip2 = base.grip;
-        h.gmix = 1 - poseWeight;
+    const waitForContact=time=>{
+      p.delay=(p.delay||0)+Math.max(0,t-time);
+      if (p.delay>.85) p.cancel=true;
+      else inst.t=time;
+    };
+    // 中断也从此刻的姿态收回，已经放下的手不能重新抬一次。
+    const phase=(a,b,r,s)=>{
+      const at=p.abort ?? t;
+      const rising=ease.smoother((at-a)/(b-a));
+      const back=ease.smoother((at-release-r)/(s-r));
+      return rising*(1-back)*(p.abort ? 1-c.w(p.abort,inst.dur) : 1);
+    };
+    const reach=phase(.73,2.04,.04,1.12), lean=phase(.38,1.84,.29,1.36);
+    const brace=phase(.14,.86,.82,1.46), look=phase(0,.56,.38,1.31);
+    const stand=phase(.22,1.15,.58,1.49);
+    const hit=tip(rig);
+    const target = live ? (p.abort ? p.screen : opts.target(sliding ? k : undefined)) : null;
+    if (target) p.screen=target;
+    const aim=z=>live && target ? env.controlPoint(target,z) :
+      env.volumeTarget?.(z) || new V(-.39+.15*k,1.055,z);
+    const focus=aim(button ? .705 : .605);
+    const offset=c.saved('offset',()=>new V());
+    if (reach>.985 && !p.abort) {
+      const err=aim(hit.z).sub(hit);
+      offset.addScaledVector(err,.36).clampLength(0,.13);
+      // 骨骼是上一帧解出来的。拖动回执对应刚到达的刻度，手再去下一格。
+      const reached = p.lastK ?? 0;
+      p.lastK=k;
+      const close=!live || env.controlDistance(hit,sliding ? opts.target(reached) : target)<5;
+      if(t>=touch && !p.touched) {
+        if (close) {
+          p.touched=true; c.emit(0,'motionCue',{phase:'grip'});
+          if(opts.touch?.()===false) p.cancel=true;
+        } else waitForContact(touch);
       }
+      if (p.touched && sliding && !p.released && !p.cancel && t>=dragStart) {
+        c.emit(0,'motionCue',{phase:'drag'});
+        if (close) {
+          if(opts.drag?.(reached)===false) p.cancel=true;
+          if(reached===1) p.released=true;
+        } else if (k===1) waitForContact(dragEnd);
+      }
+      if (p.touched && ((!sliding && t>=release) || p.released)) c.emit(0,'motionCue',{phase:'release'});
     }
-
-    const press=Math.max(fade(.05,.41)*(1-fade(1.14,1.58)),fade(4.10,4.43)*(1-fade(4.68,4.99)));
-    for(const [arm,s] of [[P.L,1],[P.R,-1]]){
-      if(!press)break;
-      arm.pos.lerp(new Vector3(.19*s,desk.top+.018,desk.front-desk.depth+.04),press);
-      arm.d1.lerp(new Vector3(0,-.06,1),press).normalize();
-      arm.d2.lerp(new Vector3(0,-1,0),press).normalize();
-      if(press>.42){arm.eff='palm';arm.grip='desk_brace';arm.grip2=null;}
-    }
-    P.lean.x+=.26*press;
-    const timeScale = c.dur / duration;
-    c.emit(touch * timeScale, 'motionCue', { phase: 'grip' });
-    c.emit(dragStart * timeScale, 'motionCue', { phase: 'drag' });
-    c.emit(dragEnd * timeScale, 'motionCue', { phase: 'release' });
+    rig._allowWideSeatedArm=true;
+    const second=rig.cup2?.visible;
+    const left=button ? (second ? .04 : -.11) : .32;
+    P.hip.set(button ? .014*lean:-.053*lean,.052*stand-.03*lean,-.025*stand);
+    P.lean.lerp(new V(button ? .72:.84,button ? .12:-.16,left),lean);
+    P.lean.x+=.1*Math.sin(Math.PI*stand);
+    P.shL.set(-.03*brace,.14*brace);
+    P.shR.set(-.10*lean,.33*reach);
+    P.gaze.lerp(focus,look);
+    P.headFollow+=((button ? .74:.62)-P.headFollow)*look;
+    P.head.z-=.06*lean; P.eyeSoft=.08;
+    P.still=.37*lean; P.noise*=1-lean;
+    Object.assign(P.hl,{body:.054,head:.05,gazeHead:.06,pole:.07});
+    const hold={...P.L,pos:new V(),pole:new V(),d1:new V(),d2:new V()};
+    // 第二杯在键盘右边时，手留在杯子内侧，胳膊也绕开杯口。
+    const prop = second ? [.182,.27] : button ? [.261,.163] : [.205,.216];
+    handFlat(hold,new V(prop[0],c.cfg.desk.top+.018,prop[1]),'L',second ? -.32 : button ? -.28 : .46);
+    hand(c,'L',rig.wristFor('L',hold),hold.d1,hold.d2,hold.pole,'desk_brace',brace,.046);
+    P.L.straight=brace>.1;
+    P.L.hl=.045;
+    const f=button ? new V(.51,-.26,.82) : new V(-.30,-.58,.76);
+    const normal=button ? new V(.14,-.96,-.17) : new V(-.12,-.76,-.62);
+    const wrist=rig.wristFor('R',{...P.R,eff:'tip',pos:focus.clone().add(offset),a1:'f',a2:'p',d1:f,d2:normal});
+    hand(c,'R',wrist,f,normal,new V(-.72,-.64,-.15),'point',reach,button ? .065:.133);
+    // 先合拢拇指和后三指，留食指点在玻璃上。
+    const tuck=.72*ease.io((reach-.72)/.28);
+    if (tuck>0) { P.R.grip='fist'; P.R.gmix=1-tuck; }
+    P.R.fingers=[.03*reach,-1.41*tuck,0,0,0];
+    P.R.pos.x-=.052*Math.sin(Math.PI*reach);
+    P.R.straight=reach>.3;
+    P.R.hl=.047-.037*reach;
   },
   end(c) {
-    c.P.L.grip2 = c.P.R.grip2 = null;
-    c.env.setChairOffset?.(0,0,0,0);
-    c.env.showVolumeSlider?.(null,c.u>=1);
+    c.P.L.grip2=c.P.R.grip2=null;
+    if (!c.opts.target) c.env.showVolumeSlider?.(null,c.u>=1);
   },
 };
+export { controls as playerControls };
+export default {...controls,name:'volume_reach',zh:'伸手将音量滑块推高，再坐回去'};
