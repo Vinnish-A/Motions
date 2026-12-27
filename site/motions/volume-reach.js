@@ -52,8 +52,10 @@ const controls = {
     if (target) p.screen=target;
     const aim=z=>live && target ? env.controlPoint(target,z) :
       env.volumeTarget?.(z) || new V(-.39+.15*k,1.055,z);
-    const focus=aim(button ? .705 : .605);
-    const offset=c.saved('offset',()=>new V());
+    // 播放键靠近镜头中心，留出屈肘余量。手指弯下时提前带起手腕，
+    // 让指腹沿弧线抵达，最后几帧只补投影误差。
+    const focus=aim(button ? .612 : .605);
+    const offset=c.saved('offset',()=>button ? new V(-.015,.015,0) : new V());
     if (reach>.985 && !p.abort) {
       const err=aim(hit.z).sub(hit);
       offset.addScaledVector(err,.36).clampLength(0,.13);
