@@ -4,13 +4,13 @@ import { ease } from '../stage/rig.js';
 import { handAsWrist, handFlat } from '../stage/actions.js';
 import { turnChair } from './seat-return.js';
 
-const TOUCH = 2.45, READY = 7.75, HIT = 8.3;
+const TOUCH = 3.12, READY = TOUCH+4.34, HIT = READY+.58;
 const smoother = (c,a,b) => c.w(a,b,ease.smoother);
 const arc = k => Math.sin(Math.PI*k);
 
 function project(c,v) {
-  const p=v.project(c.env.camera), {scale,dy}=c.inst.params;
-  return [.5+p.x*scale/2,.5-p.y*scale/2+dy];
+  const p=v.project(c.env.camera);
+  return [.5+p.x/2,.5-p.y/2];
 }
 
 function contact(c,when,kind,index=0) {
@@ -45,7 +45,8 @@ function arm(c,side,brace,lift,reach,flat,ear=0,impact=0) {
   const {P,rig,cfg}=c, h=P[side], s=side==='L'?1:-1;
   const base=handAsWrist(rig,side,h);
   const pad={...h,pos:new V(),d1:new V(),d2:new V(),pole:new V()};
-  handFlat(pad,new V(s*.185,cfg.desk.top+.021,.26),side,-.12);
+  // 键盘两边可落手的空隙很窄。右掌靠本子左边，左掌避开右边的第二只杯子。
+  handFlat(pad,new V(s<0 ? -.152 : rig.cup2?.visible ? .162 : .19,cfg.desk.top+.024,.297),side,-.10);
   const at=base.pos.lerp(rig.wristFor(side,pad),brace);
   at.y+=.045*arc(brace);
   const finger=new V(.39,.57,.72).lerp(new V(s*.10,1,-.16),flat).normalize();
@@ -65,7 +66,7 @@ function arm(c,side,brace,lift,reach,flat,ear=0,impact=0) {
   h.eff='wrist'; h.a1='f'; h.a2='p';
   h.d1.copy(base.f).lerp(pad.d1,brace).lerp(finger,lift).normalize();
   h.d2.copy(base.p).lerp(pad.d2,brace).lerp(palm,lift).normalize();
-  h.pole.lerp(pad.pole,brace).lerp(new V(s*(.7+.45*impact),-.74-.65*impact,-.43),lift);
+  h.pole.lerp(pad.pole,brace).lerp(new V(s*(.7-.29*impact),-.74-1.25*impact,-.43),lift);
   h.grip2='desk_brace'; h.gmix=brace;
   if (lift>0) {
     h.grip='desk_brace'; h.grip2=flat===1 ? 'press' : 'point'; h.gmix=lift;
@@ -77,12 +78,11 @@ function arm(c,side,brace,lift,reach,flat,ear=0,impact=0) {
 }
 
 function posture(c,stand,lean,near,lock,impact=0) {
-  const {P,rig,inst}=c;
-  const p=inst.params;
+  const {P,rig}=c;
   rig._allowWideSeatedArm=true;
   c.perf.writePause=true;
   const height=c.cfg.desk.top+.033-rig.hipRest.y;
-  P.hip.set(-.014*arc(stand),height*stand,-.078*stand+.079*near);
+  P.hip.set(-.014*arc(stand),height*stand,-.122*stand+.070*near);
   P.lean.x+=.25*stand+.31*lean+.08*near+.078*arc(stand);
   P.lean.z+=.042*lean*(1-near);
   P.hinge=.086*lean+.066*near;
@@ -96,13 +96,10 @@ function posture(c,stand,lean,near,lock,impact=0) {
   P.lid*=1-lock;
   Object.assign(P.hl,{body:.053-.042*impact,head:.044-.029*impact,gazeHead:.055,pole:.06});
   rig.hairFront=.54*near;
-  const canvasEl=c.env.renderer.domElement, camera=c.env.camera;
-  const zoom=canvasEl.clientHeight>canvasEl.clientWidth ? .54 : 1;
-  p.scale=1+(.31*stand+(.75-.485*stand)*near+.145*impact)*zoom;
-  const faceY=c.head(0,.04,.066).project(camera).y;
-  const margin=(p.scale-1)*.5;
-  p.dy=Math.min(margin,Math.max(-margin,lock*(faceY*.5*p.scale-.10)*lean*stand));
-  canvasEl.style.transform='translateY('+100*p.dy+'%) scale('+p.scale+')';
+  // 双手按住玻璃后画面已经暂停，机位也必须停死。
+  const rise = c.inst.name==='player_control_rebuke';
+  const zoom = rise ? 1+.46*smoother(c,.43,1.74)+.20*smoother(c,1.56,TOUCH-.14) : 1+.48*near;
+  c.env.controlShot(zoom,rise ? .035 : .39);
 }
 
 function standUp(c,stand,back) {
@@ -118,29 +115,30 @@ function finish(c) {
   for(const {bone,from} of c.inst.params.legs||[]) bone.quaternion.copy(from);
   if (c.inst.params.legs) turnChair(c.env,0);
   c.rig.hairFront=0;
-  c.env.renderer.domElement.style.transform='';
+  c.env.controlShot(null);
   c.P.L.grip2=c.P.R.grip2=null;
 }
 const base={group:'story',layer:'body',hands:'both',pen:'free',interruptible:false,end:finish};
 
 export const rebuke={
   ...base,name:'player_control_rebuke',zh:'放笔撑桌站起，指尖按住画面慢慢划过，双掌拍向镜头',
-  dur:()=>HIT+.55,
+  dur:()=>HIT+1.03,
   run(c) {
     const p=c.inst.params;
-    if(p.waiting && c.t>READY) c.inst.t=READY;
-    const stand=smoother(c,.54,1.82), slide=smoother(c,TOUCH+.52,READY-.15);
+    // 不让上一帧多出来的时间反复抬起左手。后撤蓄力要等停顿真的结束。
+    if (p.waiting && c.t>READY) c.inst.t=READY;
+    const stand=smoother(c,.76,2.1), slide=smoother(c,TOUCH+.36,READY-.24);
     const pull=smoother(c,READY,READY+.36), strike=smoother(c,READY+.35,HIT-.04);
     const ready=pull*(1-strike), near=slide*(1-.32*ready);
     const impact=smoother(c,READY+.33,HIT-.02);
-    standUp(c,stand,smoother(c,.23,1.21));
-    posture(c,stand,smoother(c,.26,1.91),near,smoother(c,0,.51),impact);
+    standUp(c,stand,smoother(c,.40,1.54));
+    posture(c,stand,smoother(c,.25,1.83),near,smoother(c,0,.51),impact);
     const brace=smoother(c,.04,.58);
     const R=new V(-.166+.029*slide,1.494-.064*slide,.64);
-    R.lerp(new V(-.184,1.432,.635),pull);
-    R.z-=.22*ready;
-    arm(c,'R',brace,smoother(c,1.15,TOUCH-.14),R,smoother(c,READY-.18,READY+.23),0,impact);
-    arm(c,'L',brace,smoother(c,READY-1.24,READY+.16),new V(.184,1.432,.39+.245*strike),1,0,impact);
+    R.lerp(new V(-.184,1.396,.543),pull);
+    R.z-=.16*ready;
+    arm(c,'R',brace,smoother(c,1.71,TOUCH-.14),R,smoother(c,READY,READY+.23),0,impact);
+    arm(c,'L',brace,smoother(c,READY,READY+.35),new V(.184,1.396,.345+.198*strike),1,0,impact);
     contact(c,TOUCH,'touch'); contact(c,HIT,'slam');
   },
 };

@@ -199,6 +199,11 @@ export async function createPreview(viewport, player, onClip, initialModelId = '
 
   const env = {
     camera, renderer,
+    controlShot(zoom,anchorY) {
+      if (zoom == null) return camera.clearViewOffset();
+      const {clientWidth:w,clientHeight:h} = renderer.domElement;
+      camera.setViewOffset(w*zoom,h*zoom,w*(zoom-1)*.5,h*(zoom-1)*anchorY,w,h);
+    },
     cfg,
     points: {
       monitor: new THREE.Vector3(0.56, 1.23, 0.14),
