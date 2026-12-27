@@ -4,7 +4,7 @@ import { ease } from '../stage/rig.js';
 import { handAsWrist, handFlat } from '../stage/actions.js';
 import { turnChair } from './seat-return.js';
 
-const TOUCH = 3.12, READY = TOUCH+4.34, HIT = READY+.58;
+const SPEAK = 2.60, TOUCH = SPEAK+.51, HIT = TOUCH+1.57;
 const smoother = (c,a,b) => c.w(a,b,ease.smoother);
 const arc = k => Math.sin(Math.PI*k);
 
@@ -19,7 +19,8 @@ function contact(c,when,kind,index=0) {
     c.inst.afterPose=()=>{
       const {rig,opts,perf,inst}=c;
       let data;
-      if (kind==='tap' || kind==='touch' && inst.name==='player_control_rebuke') {
+      if (kind==='speak') data={};
+      else if (kind==='tap' || kind==='touch' && inst.name==='player_control_rebuke') {
         const [x,y]=project(c,rig.nb('rightIndexDistal').localToWorld(new V(-.022,-.003,0)));
         data={x,y,index};
       } else {
@@ -29,9 +30,9 @@ function contact(c,when,kind,index=0) {
       }
       perf.emit('motionCue',{phase:kind,...data});
       const pending=opts[kind]?.(data);
-      if (kind==='touch' && inst.name==='player_control_rebuke' && pending?.then) {
-        inst.params.waiting=true;
-        pending.then(()=>{ inst.params.waiting=false; },error=>{
+      if (inst.name==='player_control_rebuke' && pending?.then) {
+        inst.params.waiting=when;
+        pending.then(()=>{ inst.params.waiting=null; },error=>{
           console.error('[player_control_rebuke]',error);
           inst.cancelAfterLanding=inst.done=true;
         });
@@ -41,7 +42,7 @@ function contact(c,when,kind,index=0) {
 }
 
 // 按在玻璃上的手掌始终朝前，转腕时先让指尖离开桌面，手肘沿两侧张开。
-function arm(c,side,brace,lift,reach,flat,ear=0,impact=0) {
+function arm(c,side,brace,lift,reach,flat,ear=0,wind=0,impact=0) {
   const {P,rig,cfg}=c, h=P[side], s=side==='L'?1:-1;
   const base=handAsWrist(rig,side,h);
   const pad={...h,pos:new V(),d1:new V(),d2:new V(),pole:new V()};
@@ -57,6 +58,11 @@ function arm(c,side,brace,lift,reach,flat,ear=0,impact=0) {
     palm.lerp(new V(.87,-.45,-.16),ear).normalize();
     reach.lerp(c.head(-.133,.024,.059),ear);
   }
+  // 收回食指，肘向外让，掌心在下落前已经翻向桌面。
+  if (wind) {
+    finger.lerp(new V(.23,.31,1),wind).normalize();
+    palm.lerp(new V(0,-1,.31),wind).normalize();
+  }
   const goal={...h,eff:flat===1?'palm':'tip',pos:reach,a1:'f',a2:'p',d1:finger,d2:palm};
   const contact=rig.wristFor(side,goal);
   if (flat>0 && flat<1) contact.lerp(rig.wristFor(side,{...goal,eff:'palm'}),flat);
@@ -66,12 +72,12 @@ function arm(c,side,brace,lift,reach,flat,ear=0,impact=0) {
   h.eff='wrist'; h.a1='f'; h.a2='p';
   h.d1.copy(base.f).lerp(pad.d1,brace).lerp(finger,lift).normalize();
   h.d2.copy(base.p).lerp(pad.d2,brace).lerp(palm,lift).normalize();
-  h.pole.lerp(pad.pole,brace).lerp(new V(s*(.7-.29*impact),-.74-1.25*impact,-.43),lift);
+  h.pole.lerp(pad.pole,brace).lerp(new V(s*(.7+.48*wind),-.74+.26*wind,-.43),lift);
   h.grip2='desk_brace'; h.gmix=brace;
   if (lift>0) {
-    h.grip='desk_brace'; h.grip2=flat===1 ? 'press' : 'point'; h.gmix=lift;
+    h.grip='desk_brace'; h.grip2=wind===1 ? 'desk_brace' : flat===1 ? 'press' : 'point'; h.gmix=lift;
     if (lift===1) {
-      h.grip='point'; h.grip2='press'; h.gmix=flat;
+      h.grip='point'; h.grip2=wind ? 'desk_brace' : 'press'; h.gmix=wind || flat;
     }
   }
   h.hl=.036-.029*impact;
@@ -96,10 +102,11 @@ function posture(c,stand,lean,near,lock,impact=0) {
   P.lid*=1-lock;
   Object.assign(P.hl,{body:.053-.042*impact,head:.044-.029*impact,gazeHead:.055,pole:.06});
   rig.hairFront=.54*near;
-  // 双手按住玻璃后画面已经暂停，机位也必须停死。
+  // 说话和按下时保持近景。停顿结束才跟着手往下看，把桌面带回画面。
   const rise = c.inst.name==='player_control_rebuke';
-  const zoom = rise ? 1+.46*smoother(c,.43,1.74)+.20*smoother(c,1.56,TOUCH-.14) : 1+.48*near;
-  c.env.controlShot(zoom,rise ? .035 : .39);
+  const lower = rise ? smoother(c,TOUCH+.06,HIT-.24) : 0;
+  const zoom = rise ? 1+.46*smoother(c,.43,1.74)+.20*smoother(c,1.56,SPEAK)-.56*lower : 1+.48*near;
+  c.env.controlShot(zoom,rise ? .035+.92*lower : .39);
 }
 
 function standUp(c,stand,back) {
@@ -121,25 +128,28 @@ function finish(c) {
 const base={group:'story',layer:'body',hands:'both',pen:'free',interruptible:false,end:finish};
 
 export const rebuke={
-  ...base,name:'player_control_rebuke',zh:'放笔撑桌站起，指尖按住画面慢慢划过，双掌拍向镜头',
-  dur:()=>HIT+1.03,
+  ...base,name:'player_control_rebuke',zh:'撑桌站起，话说完才按停画面，收手猛拍桌面',
+  dur:()=>HIT+1.05,
   run(c) {
-    const p=c.inst.params;
-    // 不让上一帧多出来的时间反复抬起左手。后撤蓄力要等停顿真的结束。
-    if (p.waiting && c.t>READY) c.inst.t=READY;
-    const stand=smoother(c,.76,2.1), slide=smoother(c,TOUCH+.36,READY-.24);
-    const pull=smoother(c,READY,READY+.36), strike=smoother(c,READY+.35,HIT-.04);
-    const ready=pull*(1-strike), near=slide*(1-.32*ready);
-    const impact=smoother(c,READY+.33,HIT-.02);
+    const wait=c.inst.params.waiting;
+    if (wait!=null) c.inst.t=wait;
+    const stand=smoother(c,.76,2.1), brace=smoother(c,.04,.58);
+    const press=smoother(c,SPEAK+.09,TOUCH-.05);
+    const pull=smoother(c,TOUCH+.08,HIT-.49), wind=smoother(c,HIT-1.10,HIT-.39);
+    const strike=smoother(c,HIT-.26,HIT-.04), impact=smoother(c,HIT-.32,HIT-.15);
+    const dip=smoother(c,HIT-.24,HIT+.055)-.65*smoother(c,HIT+.065,HIT+.53);
     standUp(c,stand,smoother(c,.40,1.54));
-    posture(c,stand,smoother(c,.25,1.83),near,smoother(c,0,.51),impact);
-    const brace=smoother(c,.04,.58);
-    const R=new V(-.166+.029*slide,1.494-.064*slide,.64);
-    R.lerp(new V(-.184,1.396,.543),pull);
-    R.z-=.16*ready;
-    arm(c,'R',brace,smoother(c,1.71,TOUCH-.14),R,smoother(c,READY,READY+.23),0,impact);
-    arm(c,'L',brace,smoother(c,READY,READY+.35),new V(.184,1.396,.345+.198*strike),1,0,impact);
-    contact(c,TOUCH,'touch'); contact(c,HIT,'slam');
+    posture(c,stand,smoother(c,.25,1.83),.33*press*(1-pull)+.56*dip,smoother(c,0,.51),impact);
+    c.P.lean.z+=.074*wind*(1-strike)-.055*dip;
+    c.P.head.x+=.12*dip;
+    const R=new V(-.205+.045*press,1.43+.061*press,.49+.15*press);
+    R.lerp(new V(-.269,1.343,.353),pull);
+    R.y+=.117*wind;
+    arm(c,'R',brace,smoother(c,1.65,SPEAK-.14)*(1-strike),R,0,0,wind,impact);
+    arm(c,'L',brace,0,new V(),0);
+    contact(c,SPEAK,'speak');
+    contact(c,TOUCH,'touch');
+    contact(c,HIT,'slam');
   },
 };
 

@@ -123,7 +123,7 @@ with ThreadingHTTPServer(
             for clip, phases in [
                 ("player_mute_tap", ["tap", "tap"]),
                 ("player_pause_stare", ["touch"]),
-                ("player_control_rebuke", ["touch", "slam"]),
+                ("player_control_rebuke", ["speak", "touch", "slam"]),
             ]:
                 glass = page.evaluate(
                     """async id => {
@@ -131,7 +131,7 @@ with ThreadingHTTPServer(
                         motionLab.step(680, {render:false});
                         const result = await Promise.race([done, new Promise(resolve => setTimeout(resolve, 2000))]);
                         const cues = motionLab.state().events.filter(event => event.name === 'motionCue');
-                        const points = cues.flatMap(({payload:p}) => p.palms
+                        const points = cues.filter(event => event.detail !== "speak").flatMap(({payload:p}) => p.palms
                             ? [p.palms.R, p.palms.L] : [[p.x,p.y]]);
                         const canvas = motionLab._preview.perf.env.renderer.domElement;
                         return [result?.done, cues.map(event => event.detail),
