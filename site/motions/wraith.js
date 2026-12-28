@@ -1,24 +1,21 @@
 // 筒子楼女鬼的全部动作。位置、速度、碰撞、什么时候现身归 Momo；这里只管身体。
 // 脚踩地、手扒墙、手够镜头都用反解落到实处；坐标是她自己的：+x 左手边，+y 上，+z 正前。
 import * as THREE from 'three';
-import {glide,sidle,rush} from './wraith-v2-walk.js';
+import {glide,sidle,rush,stairRest} from './wraith-v2-walk.js';
 
 const walks={glide,sidle,rush};
 // 只有筒子楼给实际位移。预览与其他场景保留自己的距离和节拍。
 function walkingPose(rig, m, S, distance, now) {
   if(m.gait) return m.gait;
   if(!rig.poses)return 'butoh_limp_drag';
-  const fast=m.mode==='chase';
-  if(m.yaw!=null) {
-    const angle=m.yaw-(S.heading??m.yaw);
-    if(Math.cos(angle)<.71 && distance>4.8) S.cornerUntil=now+.91;
+  if(m.yaw!=null){
+    const delta=m.yaw-(S.heading??m.yaw);
+    if(Math.cos(delta)<.77)S.cornerUntil=now+.48;
     S.heading=m.yaw;
   }
-  // 远处掠地。过门和转角先送肩，进入冲刺距离就压低上身。
-  if(fast && distance<(S.id==='rush'?7.6:6.6))return 'rush';
   if(m.prevInWashroomDoorway||now<S.cornerUntil)return 'sidle';
-  if(fast && distance<(S.id==='sidle'?9.8:9.2))return 'sidle';
-  if(!fast && (m.speed<.85||distance>11))return 'butoh_limp_drag';
+  if(m.mode!=='chase'&&m.speed<1.7)return 'butoh_limp_drag';
+  if(m.speed>=3.25)return 'rush';
   return 'glide';
 }
 
@@ -92,6 +89,8 @@ function body(rig) {
 // ---------------------------------------------------------------- 主函数
 export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   const m = state.monster;
+  const reset=!rig.initialized||m.relocated||dt>.15;
+  if(reset) {rig.initialized=false;rig.motion=null;}
   const S = rig.motion ||= { id: null, t: 0, dist: 0, tick: -1, qDist: 0, q: 0, slope: 0, gaze: 0, y: m.y, jaw: 0, whisper: .1 };
   if (!rig.initialized) Object.assign(S, { id: null, slope: 0, gaze: 0, y: m.y, heading: m.yaw, cornerUntil: 0 });
 
@@ -100,36 +99,38 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   if (moved > .002) S.slope += ((Math.abs(dy) < .5 ? clamp(dy / moved, -.9, .9) : 0) - S.slope) * Math.min(1, dt * 9);
   const watching = rig.poses && rig.freezeStareTimer > .001;
   S.gaze += ((watching ? 1 : m.gaze || 0) - S.gaze) * Math.min(1, dt * 14);
-  const chase = m.mode === 'chase', still = m.speed < .06;
+  const chase = m.mode === 'chase', still = m.speed < .06 || (m.travel===0&&dt>0);
   // 远处借熄灯靠近时仍要迈步，够得到玩家再伸手。旧版留给对照预览。
   const attack = rig.poses ? dist3D < 2.5 :
     dist3D < 3.2 || m.screamPoseTimer > 0 || rig.freezeStareTimer > .001 || rig.blinkCooldown > 3.15;
   const id = m.whisper ? 'gonjiam_whisper_spasm'
     : m.peek ? 'doorway_half_face'
-    : m.onStairs && Math.abs(S.slope) > .2 && !still ? 'stair_crawl'
+    : (m.stair || (m.onStairs && Math.abs(S.slope) > .2)) && !still ? 'stair_crawl'
     : chase && attack ? 'blackout_blink_lunge'
-    : still ? (watching || m.gaze > 0 ? 'stare_head_lift' : 'dead_stillness') : walkingPose(rig,m,S,dist3D,nowSec);
+    : still ? (watching || m.gaze > 0 || m.offer>0 ? 'stare_head_lift' : 'dead_stillness') : walkingPose(rig,m,S,dist3D,nowSec);
 
+  rig.contacts=[];
   action.frame('wraith', id, () => {
     const b = body(rig), ch = rig.ch, hips = b.B('hips'), k = ch.restPos[ch.boneIndexByName.hips];
     if (S.id !== id) {
       // 站着不动和被盯着是同一个姿势接着演，不重新起
       rig.from = ch.bones.map(x => x.quaternion.clone()); rig.hipFrom = hips.position.clone();
       rig.blend = rig.initialized ? 0 : 1; rig.initialized = true;
-      S.walk=null;
+      if((still&&!m.stair)||m.peek||m.whisper)S.walk=null;
+      S.bracing=false;
       S.id = rig.poseId = id; S.t = 0; S.tick = -1;
     }
     S.t += dt;
     const tick = Math.floor(nowSec * FPS);
     if (tick !== S.tick) { S.tick = tick; S.qDist = S.dist; S.q = nowSec; }
-    const stepped = id === 'butoh_limp_drag' || (id === 'stair_crawl' && !rig.poses);
+    const stepped = !rig.poses && (id === 'butoh_limp_drag' || id === 'stair_crawl');
     const lag = stepped ? Math.min(.4, S.dist - S.qDist) : 0;      // 身体也一格一格往前跳
-    ch.modelPivot.position.set(0, id === 'stair_crawl' ? -lag * S.slope : 0, -lag);
+    ch.modelPivot.position.set(0, rig.pursuer ? -.01485 : -lag*S.slope, -lag);
     rig.root.updateMatrixWorld(true);
 
     const eye = b.local(V(state.px, (state.py ?? 0) + 1.6, state.pz));
     const buzz = f => Math.sin(nowSec * f);
-    const p = { b, S, m, eye, t: S.t, now: nowSec, q: S.q, dist3D, buzz, still, k, hips, chase };
+    const p = { b, S, m, eye, dt, reset, t: S.t, now: nowSec, q: S.q, dist3D, buzz, still, k, hips, chase };
     p.look = (pitch = 0, roll = 0, kYaw = 1) => {   // 脸朝玩家；pitch 是在这之上再低头多少
       const h = b.at('head'), v = eye.clone().sub(h), yaw = clamp(Math.atan2(v.x, v.z) * kYaw, -1.15, 1.15);
       const up = clamp(-Math.atan2(v.y, Math.hypot(v.x, v.z)), -.9, .7);
@@ -158,15 +159,21 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     b.turn('shoulderL', 0, 0, 0); b.turn('shoulderR', 0, 0, 0);
     S.want = { jaw: 0, whisper: .1 }; S.eye = 0;
     (walks[id] || (rig.poses || POSES)[id])(p);
+    const restOnSteps=rig.poses && still && m.stair;
+    if(restOnSteps)stairRest(p);
 
     S.jaw += (S.want.jaw - S.jaw) * Math.min(1, dt * 22);
     S.whisper += (S.want.whisper - S.whisper) * Math.min(1, dt * 40);
-    if (!rig.updateSurface) ch.setFacialHorrorMorph(S.whisper * (1 - S.jaw * .55), S.jaw);
+    if (!rig.poses) ch.setFacialHorrorMorph(S.whisper * (1 - S.jaw * .55), S.jaw);
 
     rig.blend = Math.min(1, rig.blend + dt / (id === 'blackout_blink_lunge' ? .07 : id === 'stair_crawl' ? .24 : walks[id] ? .29 : .16));
     if (rig.blend < 1) {
       const old = 1 - rig.blend * rig.blend * (3 - 2 * rig.blend);
-      ch.bones.forEach((x, i) => x.quaternion.slerp(rig.from[i], old)); hips.position.lerp(rig.hipFrom, old);
+      ch.bones.forEach((x,i)=>{
+        if((S.walk||restOnSteps) && /^(hips|upperLeg|lowerLeg|foot)/.test(x.name))return;
+        x.quaternion.slerp(rig.from[i],old);
+      });
+      if(!S.walk&&!restOnSteps)hips.position.lerp(rig.hipFrom,old);
     }
     if (rig.updateSurface) {
       if (!rig.deferSurface) rig.updateSurface(p);
@@ -308,6 +315,7 @@ export function handkerchiefFigure(rig,cloth) {
   mount.quaternion.copy(rig.ch.worldRestQuats[rig.ch.boneIndexByName.handR]).invert();
   hand.add(mount);
   mount.add(cloth);
+  let lastTime;
   const S={id:'hanky',gaze:0,eye:0,dist:0};
   const eye=new THREE.Vector3();
   return (time,kid,crouched,seat,camera)=>{
@@ -338,6 +346,10 @@ export function handkerchiefFigure(rig,cloth) {
       const leg=seat ? V(s*.108,.087,.38) : V(s*.103,.087, crouched ? .073:(left ? .202:.118)*stride-.02);
       b.limb('upperLeg'+side,'lowerLeg'+side,'foot'+side,leg,V(.13*s,0,1));
       b.face('foot'+side,0,.105*s,0);
+      if(left){
+        b.turn('upperArmL',-.12,seat?-.46:-.11,-1.22);
+        continue;
+      }
       const knee=b.at('lowerLeg'+side);
       const wrist=seat ? knee.add(V(.037*s,.108,-.053)) :
         b.at('upperArm'+side).add(V((left ? .091 : .145)*s,-.412,crouched ? .078:.045+.048*s*stride));
@@ -352,6 +364,8 @@ export function handkerchiefFigure(rig,cloth) {
     S.dist=kid?.phase||0;
     S.whisper=.42+.45*Math.abs(Math.sin(time*18.5));
     S.jaw=crouched ? .32:up ? .22:.07;
-    rig.updateSurface({b,S,eye,now:time,m:{speed:kid?.walking?1:0}});
+    const dt=lastTime==null ? 0 : time-lastTime;
+    lastTime=time;
+    rig.updateSurface({b,S,eye,now:time,dt:Math.max(dt,0),reset:dt<0||dt>.15,m:{speed:kid?.walking?1:0}});
   };
 }

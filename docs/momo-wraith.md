@@ -1,6 +1,6 @@
 # 白衣女鬼原版制作记录
 
-当前游戏使用[裂口版及配套动作](../site/models/wraith-v2/SOURCES.md)。下文记录原版 VRM，供模型预览对照。
+当前游戏使用[追逐中的寞寞](../site/models/pursuer/SOURCES.md)。下文记录原版 VRM，供模型预览对照。
 
 这份文档记录为 `Momo` 终局的「阴间筒子楼逃杀」和「筒子楼暗室丢手绢」做的第二个核心角色：模型 `site/models/momo-wraith.vrm`，生成它的离线确定性脚本 `tools/build_momo_wraith.py`，以及四拍节奏的恐怖动作模组 `site/motions/horror-wraith-stalk.js`。
 

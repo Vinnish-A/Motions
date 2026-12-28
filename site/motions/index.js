@@ -237,3 +237,6 @@ export const moduleActions = modules.map((mod) => {
 
 // storyline catalogue rows + live-room clips (live-room-suite.js) apply once every module clip is in
 registerLiveRoomCatalogue();
+
+// 单独由 WW.action.frame 驱动的场景角色，不能让直播间点播。
+export { ritualHost as ritual_seated_host } from './ritual-seated-host.js';
