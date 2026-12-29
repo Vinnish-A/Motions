@@ -16,3 +16,11 @@
 - [被动前臂](../../motions/pursuer-arm.js) 在主体姿势确定后求解，每实例单独保存摆速。大臂主动，肘下随动，不抓握。根位置突变清除历史。[诊断姿势](../../motions/pursuer-study.js) 只在预览和测试调用。抬臂只占左上臂，右手放松。急停中断主姿势，发梢和小臂继续摆动，无游戏接触音。实际动作接触由 pursuer-contacts.js 从最终姿势采样。
 - 12 月 29 日腿和头发修订。双腿沿原模型的横截面中心收细，大腿中段宽度约减 15%，小腿肚约减 12%，膝盖约减 4%，脚踝和裤腰逐渐过渡到原尺寸。伤痕沿用收细前的皮肤坐标，脚底高度、骨长、嘴部和表情不变。
 - 长发只在追逐装配上降低反光和饱和度。保留原配发根、发卡、分缝和 12 条发链，调整胸前及背后发束下段，错开发梢长度。碎发使用相邻发片的蒙皮，脸侧的几缕随头移动。干枯、黏连和积灰属于本版美术处理。
+
+## 小跑动捕
+
+[Open Motion Project](https://accad.osu.edu/research/motion-lab/mocap-system-and-data)，ACCAD/The Ohio State University，按 [CC BY 3.0 Unported](https://creativecommons.org/licenses/by/3.0/) 授权。使用 [Female 1 BVH](https://accad.osu.edu/sites/accad.osu.edu/files/Female1_bvh.zip) 中的 `Female1_C05_WalkToRun.bvh`。来源标记为女性，未注明表演者年龄。
+
+取第 127 到 152 帧（从 0 起算），以左、右、左三次着地对齐相位，去掉根位移，循环滤波，换算成米和弧度。髋、肩、肘、腕、踝等通道保存在 [wraith-run-data.js](../../motions/wraith-run-data.js)。运行时按游戏实际移动距离采样，缩短步幅和横摆，重新解算足底与手臂。左前臂继续被动下垂。侧身与折返由路径驱动。
+
+在 Motions 根目录使用装有 NumPy 和 SciPy 的 Python 3.10 以上版本重建。命令为 `python3 -B tools/bake_wraith_run.py /path/to/Female1_bvh.zip`。生成脚本校验原包摘要。游戏只加载随包的采样数据。

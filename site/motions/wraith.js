@@ -8,12 +8,7 @@ const walks={glide,sidle,rush};
 function walkingPose(rig, m, S, distance, now) {
   if(m.gait) return m.gait;
   if(!rig.poses)return 'butoh_limp_drag';
-  if(m.yaw!=null){
-    const delta=m.yaw-(S.heading??m.yaw);
-    if(Math.cos(delta)<.77)S.cornerUntil=now+.48;
-    S.heading=m.yaw;
-  }
-  if(m.prevInWashroomDoorway||now<S.cornerUntil)return 'sidle';
+  if(m.prevInWashroomDoorway||Math.abs(S.bank)>.12||now<S.cornerUntil)return 'sidle';
   if(m.mode!=='chase'&&m.speed<1.7)return 'butoh_limp_drag';
   if(m.speed>=3.25)return 'rush';
   return 'glide';
@@ -86,14 +81,54 @@ function body(rig) {
   };
 }
 
+// 寻路在路径点直接换朝向。模型的脚、肩和目光分别追上新方向，不动碰撞体。
+const wrap=angle=>Math.atan2(Math.sin(angle),Math.cos(angle));
+function steer(rig,S,m,dt,now,free){
+  const yaw=m.yaw??rig.root.rotation.y;
+  const old=S.facing??yaw;
+  const delta=wrap(yaw-old);
+  S.facing=yaw;
+  S.bank=0;
+  S.pivoting=false;
+  S.turnFoot=null;
+  if(!free||!dt){
+    S.cornerUntil=0;
+    S.headYaw=null;
+    S.steer=0;
+    S.pivot=null;
+    return;
+  }
+  const stationary=m.speed<.06||m.travel===0;
+  const limit=dt*(stationary ? 6.1 : 9.4);
+  const change=clamp(delta,-limit,limit);
+  S.facing=old+change;
+  rig.root.rotation.y=S.facing;
+  // 玩家在远处横移时只需跟踪目光。避免小角度修正打断直道的单次撑地。
+  const effort=Math.sign(change)*ramp(Math.abs(change)/dt,.58,2.55);
+  S.steer=mix(S.steer||0,effort,1-Math.exp(-dt*(effort?14:7)));
+  S.bank=S.steer;
+  if(Math.abs(delta)>.34)S.cornerUntil=now+.28;
+  if(!S.pivot && S.feet && Math.abs(delta)>.49){
+    // 直角弯分两次换重心，折返分三次。沿用上一帧的实际踝点。
+    const steps=Math.max(2,Math.ceil(Math.abs(delta)/1.1));
+    const lift=S.feet[0].point.y>S.feet[1].point.y+.006?0:
+      S.feet[1].point.y>S.feet[0].point.y+.006?1:delta>0?0:1;
+    S.pivot={steps,lift,count:0,elapsed:0,direction:Math.sign(delta),feet:S.feet,
+      standing:stationary,duration:stationary ? .14 : .126,height:rig.ch.bones[rig.ch.boneIndexByName.hips].position.y};
+  }
+  S.pivoting=!!S.pivot;
+}
+
 // ---------------------------------------------------------------- 主函数
 // 撑地中途失去视线时先收回悬空脚，再挪承重脚。直接插值髋、膝的
 // 旋转会把小腿拉直，脚掌可能在起身的中间几帧插进地面。
-function collectFeet(b,walk){
-  const lift=walk.feet.L.planted?'R':'L';
-  return ['L','R'].map(side=>{
-    const name='foot'+side;
-    return {side,from:b.at(name),pitch:b.pitchOf(name),first:side===lift};
+function collectFeet(b,S){
+  // 停步这一帧根节点可能仍走完最后一小段。承重脚用上一帧的世界落点。
+  const lift=S.walk.feet.L.planted?'R':'L';
+  return S.feet.map(({point,pitch,yaw},i)=>{
+    const side=i?'R':'L';
+    const angle=wrap(yaw-S.facing)+(i?-.058:.058);
+    return {side,from:b.local(point),pitch,angle,first:side===lift};
   });
 }
 
@@ -105,7 +140,7 @@ function settleFeet(p,feet,phase){
     const angle=mix(pitch,to.pitch,k);
     const arc=Math.min(.041,from.distanceTo(to.point)*.15)*Math.sin(k*Math.PI);
     ankle.y=Math.max(ankle.y,.101+.147*Math.sin(Math.max(0,angle)))+arc;
-    p.foot(side,ankle.x,ankle.y,ankle.z,angle,mix(side==='L' ? .058 : -.058,to.yaw,k));
+    p.foot(side,ankle.x,ankle.y,ankle.z,angle,mix(f.angle,to.yaw,k));
   }
 }
 
@@ -114,7 +149,7 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   const reset=!rig.initialized||m.relocated||dt>.15;
   if(reset) {rig.initialized=false;rig.motion=null;}
   const S = rig.motion ||= { id: null, t: 0, dist: 0, tick: -1, qDist: 0, q: 0, slope: 0, gaze: 0, y: m.y, jaw: 0, whisper: .1 };
-  if (!rig.initialized) Object.assign(S, { id: null, slope: 0, gaze: 0, y: m.y, heading: m.yaw, cornerUntil: 0 });
+  if (!rig.initialized) Object.assign(S, { id: null, slope: 0, gaze: 0, y: m.y, cornerUntil: 0 });
 
   const moved = m.travel ?? m.speed * dt, dy = m.y - S.y; S.y = m.y;
   S.dist += moved;
@@ -125,22 +160,27 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   // 远处借熄灯靠近时仍要迈步，够得到玩家再伸手。旧版留给对照预览。
   const attack = rig.poses ? dist3D < 2.5 :
     dist3D < 3.2 || m.screamPoseTimer > 0 || rig.freezeStareTimer > .001 || rig.blinkCooldown > 3.15;
+  const free=rig.pursuer&&!m.stair&&!m.onStairs&&!m.whisper&&!m.peek&&!(chase&&attack)&&m.travel!=null;
+  steer(rig,S,m,dt,nowSec,free);
   const id = m.whisper ? 'gonjiam_whisper_spasm'
     : m.peek ? 'doorway_half_face'
     : (m.stair || (m.onStairs && Math.abs(S.slope) > .2)) && !still ? 'stair_crawl'
     : chase && attack ? 'blackout_blink_lunge'
+    : S.pivoting ? 'sidle'
     : still ? (watching || m.gaze > 0 || m.offer>0 ? 'stare_head_lift' : 'dead_stillness') : walkingPose(rig,m,S,dist3D,nowSec);
 
   rig.contacts=[];
   action.frame('wraith', id, () => {
     const b = body(rig), ch = rig.ch, hips = b.B('hips'), k = ch.restPos[ch.boneIndexByName.hips];
-    if (S.id !== id) {
+    if (S.id !== id || S.exitPivot) {
+      S.exitPivot=false;
+      S.depart=free&&!still&&!S.pivoting&&S.feet&&!S.walk ? S.feet : null;
       // 站着不动和被盯着是同一个姿势接着演，不重新起
       rig.from = ch.bones.map(x => x.quaternion.clone()); rig.hipFrom = hips.position.clone();
       rig.blend = rig.initialized ? 0 : 1; rig.initialized = true;
       S.gather=rig.pursuer && S.walk && still && !m.stair && !m.peek && !m.whisper && m.travel!=null
-        ? collectFeet(b,S.walk) : null;
-      if((still&&!m.stair)||m.peek||m.whisper)S.walk=null;
+        ? collectFeet(b,S) : null;
+      if((still&&!m.stair&&!S.pivoting)||m.peek||m.whisper)S.walk=null;
       S.bracing=false;
       S.id = rig.poseId = id; S.t = 0; S.tick = -1;
     }
@@ -156,7 +196,16 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     const buzz = f => Math.sin(nowSec * f);
     const p = { b, S, m, eye, dt, reset, t: S.t, now: nowSec, q: S.q, dist3D, buzz, still, k, hips, chase };
     p.look = (pitch = 0, roll = 0, kYaw = 1) => {   // 脸朝玩家；pitch 是在这之上再低头多少
-      const h = b.at('head'), v = eye.clone().sub(h), yaw = clamp(Math.atan2(v.x, v.z) * kYaw, -1.15, 1.15);
+      const h = b.at('head'), v = eye.clone().sub(h);
+      let yaw=clamp(Math.atan2(v.x,v.z)*kYaw,-1.15,1.15);
+      if(free){
+        // 转身先看出口，等躯干转过来再回正。目标经过正后方时不左右跳。
+        if(S.headYaw!=null){
+          const previous=wrap(S.headYaw-S.facing);
+          yaw=clamp(previous+clamp(yaw-previous,-dt*11,dt*11),-1.25,1.25);
+        }
+        S.headYaw=S.facing+yaw;
+      }
       const up = clamp(-Math.atan2(v.y, Math.hypot(v.x, v.z)), -.9, .7);
       b.face('neck', up * .5 + pitch * .55, yaw * .5, roll * .4, .8);
       b.face('head', up + pitch, yaw, roll);
@@ -199,15 +248,19 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     if (rig.blend < 1) {
       const old = 1 - rig.blend * rig.blend * (3 - 2 * rig.blend);
       ch.bones.forEach((x,i)=>{
-        if((S.walk||restOnSteps) && /^(hips|upperLeg|lowerLeg|foot)/.test(x.name))return;
+        if((S.walk||restOnSteps||S.pivoting) && /^(hips|upperLeg|lowerLeg|foot)/.test(x.name))return;
         x.quaternion.slerp(rig.from[i],old);
       });
-      if(!S.walk&&!restOnSteps)hips.position.lerp(rig.hipFrom,old);
+      if(!S.walk&&!restOnSteps&&!S.pivoting)hips.position.lerp(rig.hipFrom,old);
       if(S.gather){
         p.settling=true;
         settleFeet(p,S.gather,rig.blend);
       }
     }else S.gather=null;
+    if(rig.pursuer)S.feet=['L','R'].map(side=>({
+      point:b.B('foot'+side).getWorldPosition(V()),pitch:b.pitchOf('foot'+side),
+      yaw:S.walk?.feet[side].yaw??S.facing
+    }));
     if (rig.updateSurface) {
       if (!rig.deferSurface) rig.updateSurface(p);
     } else hair(b, S, nowSec, m.speed);

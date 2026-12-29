@@ -36,7 +36,7 @@ export function contactSampler(rig){
     }
     for(const side of ['L','R']){
       const foot=S.walk?.feet[side];
-      floor('foot'+side,side==='L'?[4243,4182,4195]:[4836,4775,4788],!!foot?.planted);
+      floor('foot'+side,side==='L'?[4243,4182,4195]:[4836,4775,4788],!!foot?.planted||S.turnFoot===side);
     }
     // Include the thenar pad below the thumb, the first part of the palm to land.
     floor('palmR',[3540,3497,3485,3480,3481,3486],S.bracing);
