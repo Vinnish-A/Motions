@@ -39,16 +39,7 @@ export function passiveArm(ch) {
     rate.addScaledVector(normal,-drag*Math.min(0,rate.dot(normal)));
   }
 
-  // 双掌一起捧高时用要笔动作的屈肘和指形。打断时逐渐放开，重新随重力下垂。
-  const held=[lower,hand,...['index','mid','ring','little'].flatMap(f=>[1,2,3].map(i=>joint(f+i+'L')))];
-  const pose=held.map(()=>q());
-  let support=0;
-  return function update({dt,now,reset,m,S,cup}) {
-    if(reset)support=0;
-    if(cup!=null){
-      support=cup;
-      held.forEach((bone,i)=>pose[i].copy(bone.quaternion));
-    }else support=Math.max(0,support-dt/.26);
+  return function update({dt,now,reset,m,S}) {
     lower.getWorldPosition(anchor);
     ch.root.getWorldPosition(root);
     upper.getWorldPosition(shoulder);
@@ -138,7 +129,6 @@ export function passiveArm(ch) {
       ch.setBoneCharEuler(name+'3L',0,0,-.12-i*.027);
     }
     ch.setBoneCharEuler('thumb2L',0,.16,-.14);
-    if(support)held.forEach((bone,i)=>bone.quaternion.slerp(pose[i],support));
     lower.updateWorldMatrix(true,true);
     return {now,reset:restart,elbow:anchor.toArray(),wrist:hand.getWorldPosition(sample).toArray(),
       finger:joint('mid3L').getWorldPosition(sample).toArray(),direction:dir.toArray(),rate:rate.toArray()};

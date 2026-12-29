@@ -1,4 +1,4 @@
-// +X 是寞寞自己的左边。除双手捧笔外，左肘以下由被动摆臂解算。
+// +X 是寞寞自己的左边。左肘以下始终由被动摆臂解算。
 import {Vector3} from 'three';
 
 const v = (x,y,z) => new Vector3(x,y,z);
@@ -49,8 +49,7 @@ export function rollForearm({b,S}) {
   hand.quaternion.premultiply(roll.invert());
 }
 
-// 初见时她像直播间那样把两只手捧给玩家。两掌朝上，指尖相对，
-// 捧高后才朝前送一点。肩先动，头最后偏过来，视线始终留在玩家脸上。
+// 两肩同一拍朝前送。她还在等玩家把笔放进手里，没察觉左手垂在肘下。
 function askForPen(p){
   const {b,S,m}=p,t=m.offer;
   const drift=sway(p.now);
@@ -74,27 +73,23 @@ function askForPen(p){
   p.look(.23-.228*rise(t,0,.32)-.048*Math.sin(Math.PI*lift)+.039*back+.012*drift,
     -.096+.138*meet+.218*tilt+.017*buoy,.48+.52*meet);
 
-  // 先在身前并拢掌缘，随后共用一条托起的弧线。左侧指根稍高，指尖松落。
-  const center=v(-.052*shift+.003*back,.946+.317*lift-.038*send+.021*back+.006*buoy,
-    .203+.072*lift+.133*send-.041*back+.006*buoy);
-  const roll=rise(t,.07,.375);
+  // 只抬左大臂，肘随右掌一起向前，肘下始终不设目标。
+  b.face('upperArmL',.036-.36*meet-.62*lift-.24*send+.085*back,0,
+    -1.30-.20*meet-.147*lift-.085*send);
+
+  // 右掌仍沿原来的弧线捧到下巴前，偏头等人时略收回。
+  const wrist=b.at('upperArmR').add(v(-.108,-.415,.021));
+  wrist.lerp(v(-.071-.052*shift+.003*back,.94+.317*lift-.038*send+.021*back+.006*buoy,
+    .201+.072*lift+.133*send-.041*back+.006*buoy),meet);
+  wrist.x-=.04*dip+.028*rise(t,.16,.305)*(1-rise(t,.326,.542));
+  wrist.z+=.054*dip;
+  b.limb('upperArmR','lowerArmR','handR',wrist,v(-.68+.09*meet,-1,-.32-.32*lift));
+  const along=b.at('handR').sub(b.at('lowerArmR')).normalize();
+  const palm=v(1,0,.18).lerp(v(.39,.96,-.20),rise(t,.07,.375));
   const open=rise(t,.23,.55);
   const curl=rise(t,.69,.815)-.73*rise(t,.82,.956);
-  for(const side of ['L','R']){
-    const s=side==='L'?1:-1;
-    const wrist=b.at('upperArm'+side).add(v(s*.108,-.415,.021));
-    wrist.lerp(center.clone().add(v(s*.071,s*.006,s*.002)),meet);
-    wrist.x+=s*(.04*dip+.028*rise(t,.16,.305)*(1-rise(t,.326,.542)));
-    wrist.z+=.054*dip;
-    b.limb('upperArm'+side,'lowerArm'+side,'hand'+side,wrist,v(s*(.68-.09*meet),-1,-.32-.32*lift));
-    if(side==='L')b.face('upperArmL',.036,0,-1.30,1-meet);
-    const along=b.at('hand'+side).sub(b.at('lowerArm'+side)).normalize();
-    const fingers=v(-s*.226,side==='L'?.105:.19,.97).normalize();
-    const palm=v(-s,0,.18).lerp(v(-s*.39,.96,-.20),roll);
-    b.hand(side,along.lerp(fingers,open),palm);
-    b.fingers(side,.32-.16*open+(side==='R'?.16:.04)*curl,.06-.019*open);
-  }
-  p.cup=rise(t,.022,.14);
+  b.hand('R',along.lerp(v(.226,.19,.97).normalize(),open),palm);
+  b.fingers('R',.32-.16*open+.16*curl,.06-.019*open);
   rollForearm(p);
   S.want.brow=.27-.19*lift+.085*back;
   S.want.lids=.115*(1-meet)+.16*Math.sin(Math.PI*back);
