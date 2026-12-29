@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import {glide,sidle,rush,stairRest,brakePose} from './wraith-v2-walk.js';
 import {heel_peek} from './wraith-v2-presence.js';
-import {wraith_grab} from './wraith-v2-hunt.js';
+import {wraith_grab} from './wraith-grab.js';
 import {step_hop,skipping} from './wraith-step-hop.js';
 
 const walks={glide,sidle,rush,step_hop};

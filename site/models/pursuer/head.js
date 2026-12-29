@@ -120,8 +120,10 @@ export function head(ch,gltf){
       set('Momo_BRW_CalmFlat',.9*(1-brow));
       set('Fcl_BRW_Sorrow',brow);
       set('Fcl_MTH_A',p.grabFace?.open ?? clamp(p.S.jaw*.36+p.S.whisper*.24,0,1));
-      set('Fcl_MTH_O',.41*(p.grabFace?.open??0));
-      set('Fcl_MTH_Large',.3*(p.grabFace?.open??0));
+      set('Fcl_MTH_O',.48*(p.grabFace?.open??0));
+      set('Fcl_BRW_Angry',.32*(p.grabFace?.panic??0));
+      set('Fcl_EYE_Surprised',.25*(p.grabFace?.panic??0));
+      set('Fcl_MTH_Large',.49*(p.grabFace?.open??0));
       set('Momo_EYE_Wide_R',p.grabFace?.wide??0);
       set('Momo_MTH_DetachedSmile_R',p.grabFace?.smile??0);
       set('Momo_MTH_DetachedSmile_L',.39*(p.grabFace?.smile??0));
