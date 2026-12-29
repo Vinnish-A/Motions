@@ -3,9 +3,8 @@
 import {Vector3} from 'three';
 
 export function contactSampler(rig){
-  const {ch,root,pursuer}=rig, mesh=pursuer.parts.Body_00_SKIN;
-  const history=new Map(), a=new Vector3(), b=new Vector3(), at=new Vector3();
-  const bone=name=>ch.bones[ch.boneIndexByName[name]];
+  const {root,pursuer}=rig, mesh=pursuer.parts.Body_00_SKIN;
+  const history=new Map(), a=new Vector3(), at=new Vector3();
   const vertex=(i,v)=>mesh.getVertexPosition(i,v).applyMatrix4(mesh.matrixWorld);
   let frame=0;
   return function sample({m,dt,now,S,reset},arm){
@@ -15,7 +14,7 @@ export function contactSampler(rig){
     function check(part,surface,gap,enabled){
       const prev=history.get(part);
       // 放松的左指可能掠过地面，贴到约 5 mm 以内才算擦碰。
-      const threshold=part==='forearmL' ? .005 : .016;
+      const threshold=part==='fingerR' ? 0 : part==='forearmL' ? .005 : .016;
       const touching=enabled && gap<=(prev?.touching ? .028 : threshold);
       if(!fresh && touching&&!prev?.touching && dt>0){
         rig.contacts.push({instance:root.uuid,action:S.id,frame,time:now,part,surface,
@@ -43,11 +42,18 @@ export function contactSampler(rig){
     // 失衡时先擦到地板的是放松的指端。
     floor('forearmL',[2340,4397,4472],true);
     if(m.peek){
-      const {hand,along}=m.peek,depth=along==='x'?'z':'x';
-      bone('mid3R').getWorldPosition(at);
-      bone('mid2R').getWorldPosition(b);
-      at.addScaledVector(a.subVectors(at,b).normalize(),.023);
-      check('fingerR','frame',Math.abs(at[along]-hand[along]),Math.abs(at[depth]-hand[depth])<=.10);
+      const {hand,along,out}=m.peek,depth=along==='x'?'z':'x';
+      const forward=Math.sign(hand[depth]-root.position[depth]);
+      // 右手绕到开口一侧才扣指。取各指端蒙皮到门框两个面的有符号距离。
+      let gap=Infinity;
+      for(const i of [5065,5011,5019,5068,4936,3692,5036]){
+        vertex(i,a);
+        const edge=out*(hand[along]-a[along]);
+        const face=forward*(hand[depth]-a[depth]);
+        const d=Math.max(edge,face);
+        if(d<gap){gap=d;at.copy(a);}
+      }
+      check('fingerR','frame',gap,true);
     }else history.delete('fingerR');
   };
 }

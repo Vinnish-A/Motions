@@ -92,6 +92,14 @@ function steer(rig,S,m,dt,now,free){
   S.pivoting=false;
   S.turnFoot=null;
   if(!free||!dt){
+    // 到门边时寻路已转向玩家，脚和肩仍要从最后一步转过去。
+    if(m.peek && rig.pursuer){
+      // 身体朝着门洞站稳，玩家在门里横移时只用眼睛和头跟。
+      const {along,hand}=m.peek;
+      const normal=along==='x' && Math.abs(hand.z-m.z)<.30 ? Math.atan2(0,hand.z-m.z) : yaw;
+      S.facing=old+clamp(wrap(normal-old),-dt*8,dt*8);
+      rig.root.rotation.y=S.facing;
+    }
     S.cornerUntil=0;
     S.headYaw=null;
     S.steer=0;
@@ -135,7 +143,7 @@ function collectFeet(b,S){
   return S.feet.map(({point,pitch,yaw},i)=>{
     const side=i?'R':'L';
     const angle=wrap(yaw-S.facing)+(S.landing ? (i?-.11:.074) : (i?-.058:.058));
-    return {side,from:b.local(point),pitch,angle,first:side===lift};
+    return {side,from:b.local(point),point,yaw,pitch,angle,first:side===lift};
   });
 }
 
@@ -157,6 +165,11 @@ function settleFeet(p,feet,phase){
   for(const f of feet){
     const {side,from,to,pitch,first}=f;
     const k=first ? ramp(phase,0,.58) : ramp(phase,.45,1);
+    // 转向门框时，根节点仍在旋转，承重脚保持上一动作留下的世界落点。
+    if(p.m.peek){
+      from.copy(p.b.local(f.point));
+      f.angle=wrap(f.yaw-p.S.facing);
+    }
     const ankle=from.clone().lerp(to.point,k);
     const angle=mix(pitch,to.pitch,k);
     const arc=Math.min(.041,from.distanceTo(to.point)*.15)*Math.sin(k*Math.PI);
@@ -205,7 +218,7 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
       // 近扑已经收掉了走步器。转到静立时仍须从刚才的落脚点依次收脚。
       S.brake=free && id==='dead_stillness' && S.walk?.hurry && !S.bracing && !S.landing &&
         rig.hipFrom.y>.75 && walks[S.id] ? startBrake(b,S,rig.hipFrom) : null;
-      S.gather=!S.brake && rig.pursuer && (S.walk || S.landing) && still && !S.pivoting && !m.stair && !m.peek && !m.whisper && m.travel!=null
+      S.gather=!S.brake && rig.pursuer && (m.peek ? S.feet : (S.walk || S.landing) && still) && !S.pivoting && !m.stair && !m.whisper && m.travel!=null
         ? collectFeet(b,S) : null;
       S.landing=null;
       if((still&&!m.stair&&!S.pivoting)||m.peek||m.whisper)S.walk=null;
@@ -275,7 +288,7 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     S.whisper += (S.want.whisper - S.whisper) * Math.min(1, dt * 40);
     if (!rig.poses) ch.setFacialHorrorMorph(S.whisper * (1 - S.jaw * .55), S.jaw);
 
-    rig.blend = Math.min(1, rig.blend + dt / (S.brake ? .178 : S.pivoting ? .106 : S.gather ? (rig.hipFrom.y<.7 ? .36 : .23) : id === 'blackout_blink_lunge' ? .07 : id === 'stair_crawl' ? .24 : walks[id] ? .29 : .16));
+    rig.blend = Math.min(1, rig.blend + dt / (S.brake ? .178 : S.pivoting ? .106 : id === 'doorway_half_face' && rig.pursuer ? .34 : S.gather ? (rig.hipFrom.y<.7 ? .36 : .23) : id === 'blackout_blink_lunge' ? .07 : id === 'stair_crawl' ? .24 : walks[id] ? .29 : .16));
     if (rig.blend < 1) {
       const old = 1 - rig.blend * rig.blend * (3 - 2 * rig.blend);
       ch.bones.forEach((x,i)=>{

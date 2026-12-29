@@ -88,50 +88,61 @@ export function lift(p){ watch(p); }
 // 脸留在暗处，指节划完才从掌根上方探头。
 export function peek(p) {
   const {b,S,m,t}=p,{side:s,hand,along,out}=m.peek;
-  const reach=rise(t,.015,.33),hook=rise(t,.24,.49);
+  const reach=rise(t,.10,.43),hook=rise(t,.19,.39);
   // 先只露出一只眼，稍稍缩回，再把脸凑近右手。手指留在原处。
   const shy=rise(t,1.76,1.99)*(1-rise(t,2.04,2.42));
-  const show=.68*rise(t,1.20,1.80)+.32*rise(t,2.02,2.50)-.135*shy;
+  const show=.78*rise(t,1.20,1.80)+.22*rise(t,2.02,2.50)-.21*shy;
   const read=rise(t,2.12,2.58),cross=s>0?1:0;
   const anchor=v(hand.x,hand.y,hand.z);
   const through=along==='x'?'z':'x';
   const forward=Math.sign(hand[through]-b.ch.root.position[through]);
-  anchor[along]-=out*.007;
-  anchor[through]+=forward*.032;
+  anchor[along]-=out*.004;
+  anchor[through]+=forward*.041;
   const grip=b.local(anchor);
   grip.y-=.057*rise(t,.4,1.19);
   const advance=clamp((grip.z-.43)*1.16,0,.245);
-  const twist=.54*cross*reach;
+
   // 斜看门框时，探脸前先把重心送近，手指沿同一个落点滑下去。
   const lean=.042*rise(grip.z,.63,.70)*rise(t,.5,1.2);
-  p.hip(s*(.018+.024*show),.864-.14*advance,-.012+advance*.6+lean);
+  // 靠近门框时从胯部送出重心，让眼睛越过墙边。远处斜够仍需保留臂展。
+  const stretch=show*(1-rise(Math.abs(hand[through]-b.ch.root.position[through]),.29,.39));
+  const leanIn=stretch*(1-rise(p.eye.length(),2.4,4.0));
+  const twist=.54*cross*reach;
+  p.hip(s*(.018+.024*show+.06*stretch),.864-.14*advance-.025*stretch-.052*leanIn,
+    -.012+advance*.6+lean+.044*stretch+.12*leanIn+.045*cross*stretch);
   b.turn('hips',.056,twist*.28,0);
-  b.turn('spine',.081+advance*.82,twist*.44,-s*(.036+.33*show));
+  b.turn('spine',.081+advance*.82+.12*stretch+.42*leanIn+.11*cross*stretch,twist*.44,-s*(.036+.33*show+.19*stretch));
   b.turn('chest',.048+.04*read,twist*.28,-s*.17*show);
-  b.turn('shoulderR',0,.16+.35*reach,-.017);
+  b.turn('shoulderR',0,.16+.35*reach-1.5*cross*leanIn,-.017);
   b.turn('upperArmL',-.01,-.053,-1.25);
   planted(p);
   p.look(.33-.13*show-.078*read+.106*shy,-s*(.12+.274*show-.10*read));
   S.want.brow=.21+.3*show+.17*shy;
   S.want.lids=.08*(1-read)+.145*shy;
   const start=b.at('upperArmR').add(v(-.138,-.304,.077));
-  const wrist=grip.clone().add(v(s*.06,-.065,-.096));
-  const pole=v(s*.78,-.66,-.57);
-  const wall=v();wall[along]=out;
-  const palm=b.local(anchor.clone().add(wall)).sub(b.local(anchor)).normalize();
-  const curl=.2+.45*hook+.06*read;
-  const hooked=rise(t,.205,.36);
-  const correction=v(),target=grip.clone().add(v(s*.048*(1-hooked),0,0));
-  // 沿门框滑动时扭身会改变指尖相对腕骨的偏移，用中指末节重新找腕部落点。
-  for(let i=0;i<6;i++){
-    right(b,wrist,pole,palm,curl);
-    const tip=b.at('mid3R');
-    tip.add(tip.clone().sub(b.at('mid2R')).setLength(.023));
-    correction.subVectors(target,tip);
-    if(correction.lengthSq()<1e-7)break;
-    wrist.addScaledVector(correction,.74);
-  }
-  right(b,start.lerp(wrist,reach),pole,palm,curl);
+  // 掌心朝向门框侧面，先移到洞口，再贴近。让拇指留在掌侧，避开门框正面。
+  const wall=v(),axis=v();
+  wall[along]=out;
+  axis[through]=forward;
+  const local=dir=>b.local(anchor.clone().add(dir)).sub(b.local(anchor)).normalize();
+  const depth=local(axis);
+  axis.y=.90;
+  const palm=local(wall), fingers=local(axis);
+  const curl=.24+.30*hook;
+  const pole=fingers.clone().negate();
+  // 肩越过手时把右肘让到身侧，避免肘点在折叠极限翻到另一边。
+  pole.x+=.38*cross*stretch;
+  b.hand('R',fingers,palm);
+  b.fingers('R',curl,.038);
+  b.turn('thumb1R',.15,.069,.205);
+  // 在当前指节姿势下量出腕到指尖的偏移。反解肘点后保持同一个掌向。
+  const tip=b.at('mid3R');
+  tip.add(tip.clone().sub(b.at('mid2R')).setLength(.023));
+  const wrist=grip.clone().add(b.at('handR')).sub(tip);
+  wrist.addScaledVector(palm,-.08*(1-rise(t,.32,.46)));
+  wrist.addScaledVector(depth,-.30*(1-reach));
+  b.limb('upperArmR','lowerArmR','handR',start.lerp(wrist,reach),pole);
+  b.hand('R',fingers,palm);
   rollForearm(p);
   S.want.whisper=.085+.19*read;
   S.want.jaw=.043+.105*read;
