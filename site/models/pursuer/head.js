@@ -87,9 +87,11 @@ export function head(ch,gltf){
         if(index==null)throw new Error('Missing VRM expression '+key);
         m.morphTargetInfluences[index]=w;
       };
-      set('Fcl_EYE_Close_L',.44);
-      set('Fcl_EYE_Close_R',.06);
-      set('Momo_BRW_CalmFlat',.9);
+      const brow=p.S.brow??0, lids=p.S.lids??0;
+      set('Fcl_EYE_Close_L',.44+.56*lids);
+      set('Fcl_EYE_Close_R',.06+.94*lids);
+      set('Momo_BRW_CalmFlat',.9*(1-brow));
+      set('Fcl_BRW_Sorrow',brow);
       set('Fcl_MTH_A',clamp(p.S.jaw*.36+p.S.whisper*.24,0,1));
     }
   },read:()=>eyes.map(({name,marker})=>({eye:name,position:marker.getWorldPosition(v()).toArray(),

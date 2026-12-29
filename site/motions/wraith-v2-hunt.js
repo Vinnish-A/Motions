@@ -35,7 +35,11 @@ export function lunge(p){
   b.turn('shoulderR',0,.24*press,.044*press);
   b.turn('shoulderL',0,-.12*press,-.12);
   b.face('upperArmL',.25*press,0,-1.26);
-  p.look(.095-.086*press,-.15+.24*press);
+  // 扑空时手先落、脸慢半拍垂下，脚下仍在追。抓获特写没有这个停顿。
+  const empty=miss*(1-ease(t,.78,1.16));
+  p.look(.095-.086*press+.23*empty,-.15+.24*press-.07*empty);
+  S.want.brow=.49*empty;
+  S.want.lids=.22*empty;
   const sh=b.at('upperArmR');
   const aim=eye.clone().sub(sh);
   aim.z=Math.max(.35,aim.z);

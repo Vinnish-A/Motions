@@ -182,11 +182,15 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
       p.arm(side, sh.add(V(s * out, -.42, swing)), V(s * .04, -1, swing * .9), V(-s, 0, .25), curl, .04, V(s * .2, 0, -1));
     };
     b.turn('shoulderL', 0, 0, 0); b.turn('shoulderR', 0, 0, 0);
-    S.want = { jaw: 0, whisper: .1 }; S.eye = 0;
+    S.want = { jaw: 0, whisper: .1, brow: 0, lids: 0 }; S.eye = 0;
     (walks[id] || (rig.poses || POSES)[id])(p);
     const restOnSteps=rig.poses && still && m.stair;
     if(restOnSteps)stairRest(p);
 
+    // 眉眼跟随动作交接。瞬移或换实例不能继承上一姿势的神情。
+    const expression=reset ? 1 : 1-Math.exp(-20*dt);
+    S.brow=mix(S.brow??0,S.want.brow,expression);
+    S.lids=mix(S.lids??0,S.want.lids,expression);
     S.jaw += (S.want.jaw - S.jaw) * Math.min(1, dt * 22);
     S.whisper += (S.want.whisper - S.whisper) * Math.min(1, dt * 40);
     if (!rig.poses) ch.setFacialHorrorMorph(S.whisper * (1 - S.jaw * .55), S.jaw);
