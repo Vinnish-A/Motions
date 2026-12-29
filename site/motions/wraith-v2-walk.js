@@ -246,15 +246,19 @@ function landing(p,side){
 }
 
 // 膝盖不能靠伸长骨骼够地。落脚跨度较大时，骨盆顺着支撑腿弧线下降。
+export function lowerHipForFoot(p,side,target){
+  const hip=p.b.at('upperLeg'+side);
+  const dx=target.x-hip.x,dz=target.z-hip.z;
+  const available=Math.sqrt(Math.max(0,.758**2-dx*dx-dz*dz));
+  const excess=hip.y-target.y-available;
+  p.hips.position.y-=.5*(excess+Math.hypot(.008,excess));
+}
+
 function plant(p,crouch){
   const legs={};
   for(const side of sides){
     const target=legs[side]=landing(p,side);
-    const hip=p.b.at('upperLeg'+side);
-    const dx=target.x-hip.x,dz=target.z-hip.z;
-    const available=Math.sqrt(Math.max(0,.758**2-dx*dx-dz*dz));
-    const excess=hip.y-target.y-available;
-    p.hips.position.y-=.5*(excess+Math.hypot(.008,excess));
+    lowerHipForFoot(p,side,target);
   }
   for(const side of sides){
     const {x,y,z,pitch,yaw,twist}=legs[side];

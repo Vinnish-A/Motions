@@ -1,5 +1,5 @@
 import {Vector3} from 'three';
-import {travelPose} from './wraith-v2-walk.js';
+import {lowerHipForFoot,travelPose} from './wraith-v2-walk.js';
 import {rollForearm} from './wraith-v2-presence.js';
 
 const v=(x,y,z)=>new Vector3(x,y,z);
@@ -39,7 +39,10 @@ function launch(p,dip,drive,pull,recover){
   b.turn('hips',.037+.108*dip+.092*push,-.115*dip+.131*push,.053*dip-.052*push);
   const stop=p.S.landing;
   if(stop)p.hips.position.lerp(stop.hip,1-ease(t-stop.at,0,.173));
+  const legs=[];
   for(const [i,point] of [l,r].entries()){
+    const side=i?'R':'L';
+    let yaw=i?-.11:.074;
     let pitch=i?0:.14*lift;
     if(stop){
       const foot=stop.feet[i],age=t-stop.at,anchor=b.local(foot.point);
@@ -50,12 +53,18 @@ function launch(p,dip,drive,pull,recover){
       // 跑近后已经跨完这一步，不再叠加原地扑抓的左脚前冲和后撤。
       point.z=i?-.003:-.052;
       point.lerp(anchor,1-u);
+      // 脚踝不动也可能把脚尖转出几厘米。原落脚方向保持到离地。
+      const delta=foot.yaw-p.S.facing+(i?-.058:.058)-yaw;
+      yaw+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-u);
       pitch=foot.pitch*(1-flat);
       const clearance=.147*Math.sin(Math.max(0,pitch));
       point.y=.10065+Math.max(clearance,(anchor.y-.10065)*(1-flat))+.041*Math.sin(Math.PI*u);
+      lowerHipForFoot(p,side,point);
     }
-    p.foot(i?'R':'L',point.x,point.y,point.z,pitch,i?-.11:.074);
+    legs.push({side,point,pitch,yaw});
   }
+  // 先根据两腿可达范围调整髋高，再一起解算，避免后解的腿抬起支撑脚。
+  for(const {side,point,pitch,yaw} of legs)p.foot(side,point.x,point.y,point.z,pitch,yaw);
 }
 
 export function lunge(p){

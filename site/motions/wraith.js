@@ -127,10 +127,10 @@ function collectFeet(b,S){
   // 后脚已提跟、前脚即将接地时，先收抬得更高的脚。
   const [left,right]=S.feet;
   const lift=left.point.y>right.point.y+.01?'L':right.point.y>left.point.y+.01?'R':
-    S.walk.feet.L.planted?'R':'L';
+    S.walk?.feet.L.planted?'R':'L';
   return S.feet.map(({point,pitch,yaw},i)=>{
     const side=i?'R':'L';
-    const angle=wrap(yaw-S.facing)+(i?-.058:.058);
+    const angle=wrap(yaw-S.facing)+(S.landing ? (i?-.11:.074) : (i?-.058:.058));
     return {side,from:b.local(point),pitch,angle,first:side===lift};
   });
 }
@@ -163,7 +163,10 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   // 远处借熄灯靠近时仍要迈步，够得到玩家再伸手。旧版留给对照预览。
   const attack = rig.poses ? dist3D < 2.5 :
     dist3D < 3.2 || m.screamPoseTimer > 0 || rig.freezeStareTimer > .001 || rig.blinkCooldown > 3.15;
-  const free=rig.pursuer&&!m.stair&&!m.onStairs&&!m.whisper&&!m.peek&&!(chase&&attack)&&m.travel!=null;
+  // 水房停顿结束时可能仍在近扑距离内。保持动作计时，重新接回脚下的支撑。
+  const resume=rig.pursuer && S.id==='blackout_blink_lunge' && chase && attack && !still &&
+    !m.stair && !m.onStairs && !m.whisper && !m.peek && m.travel!=null && !!S.landing;
+  const free=rig.pursuer&&!m.stair&&!m.onStairs&&!m.whisper&&!m.peek&&(!(chase&&attack)||resume)&&m.travel!=null;
   steer(rig,S,m,dt,nowSec,free);
   const id = m.whisper ? 'gonjiam_whisper_spasm'
     : m.peek ? 'doorway_half_face'
@@ -175,18 +178,21 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   rig.contacts=[];
   action.frame('wraith', id, () => {
     const b = body(rig), ch = rig.ch, hips = b.B('hips'), k = ch.restPos[ch.boneIndexByName.hips];
-    if (S.id !== id || S.exitPivot) {
+    if (S.id !== id || S.exitPivot || resume) {
       S.exitPivot=false;
-      S.landing=null;
       S.depart=free&&!still&&!S.pivoting&&S.feet&&!S.walk ? S.feet : null;
       // 站着不动和被盯着是同一个姿势接着演，不重新起
       rig.from = ch.bones.map(x => x.quaternion.clone()); rig.hipFrom = hips.position.clone();
       rig.blend = rig.initialized ? 0 : 1; rig.initialized = true;
-      S.gather=rig.pursuer && S.walk && still && !m.stair && !m.peek && !m.whisper && m.travel!=null
+      // 近扑已经收掉了走步器。转到静立时仍须从刚才的落脚点依次收脚。
+      S.gather=rig.pursuer && (S.walk || S.landing) && still && !S.pivoting && !m.stair && !m.peek && !m.whisper && m.travel!=null
         ? collectFeet(b,S) : null;
+      S.landing=null;
       if((still&&!m.stair&&!S.pivoting)||m.peek||m.whisper)S.walk=null;
       S.bracing=false;
-      S.id = rig.poseId = id; S.t = 0; S.tick = -1;
+      S.id = rig.poseId = id;
+      if(!resume)S.t=0;
+      S.tick = -1;
     }
     S.t += dt;
     const tick = Math.floor(nowSec * FPS);
