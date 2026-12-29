@@ -10,6 +10,7 @@ export function head(ch,gltf){
   focus.position.set(0,1.443,.055);
   base.add(focus);
   const meshes=[];
+  const closeup={value:0},mouthShadow={value:0};
   for(const src of gltf.scene.getObjectByName('Face').children){
     const name=src.material.name;
     // The livestream sparkle is painted. The chase uses the light on the iris.
@@ -26,11 +27,24 @@ export function head(ch,gltf){
       color:iris?0x584f49:white?0x736762:line?0x453439:0x4b2a2d,
       roughness:iris?.33:white?.64:.77
     });
+    // 近景里灯照到唇缘，口腔深处吃不到逆光。用原模型的深度衰减直射和反光。
+    if(name.startsWith('FaceMouth')){
+      mat.customProgramCacheKey=()=>name;
+      mat.onBeforeCompile=sh=>{
+        sh.uniforms.mouthShadow=mouthShadow;
+        sh.vertexShader='varying float depthInMouth;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+          '#include <begin_vertex>\ndepthInMouth=1.-smoothstep(.042,.076,position.z);');
+        sh.fragmentShader='varying float depthInMouth; uniform float mouthShadow;\n'+sh.fragmentShader.replace(
+          '#include <opaque_fragment>',
+          'outgoingLight*=mix(1.,.016+.40*pow(1.-depthInMouth,2.),mouthShadow);\n#include <opaque_fragment>');
+      };
+    }
     if(iris||white)mat.specularIntensity=iris?.15:.085;
     if(iris){mat.clearcoat=.055;mat.clearcoatRoughness=.29;}
     if(white||iris){
       mat.customProgramCacheKey=()=>name;
       mat.onBeforeCompile=sh=>{
+        sh.uniforms.closeup=closeup;
         sh.vertexShader='varying vec3 rest;\n'+sh.vertexShader.replace('#include <begin_vertex>',
           '#include <begin_vertex>\nrest=position;');
         if(iris){
@@ -41,7 +55,7 @@ export function head(ch,gltf){
             objectNormal=normalize(vec3(radial*1.2,1.));
           `);
         }
-        sh.fragmentShader='varying vec3 rest;\n'+noise+sh.fragmentShader.replace('#include <map_fragment>',`
+        sh.fragmentShader='uniform float closeup; varying vec3 rest;\n'+noise+sh.fragmentShader.replace('#include <map_fragment>',`
           #include <map_fragment>
           vec2 q=vec2(abs(rest.x)-.04151,rest.y-1.4428)*1000.;
           float a=n3(rest*145.);
@@ -52,8 +66,18 @@ export function head(ch,gltf){
             float vein=1.-smoothstep(.007,.065,abs(a-.51));
             c*=vec3(.53,.49,.47)+.18*a;
             c*=1.-vec3(.55,.79,.80)*min(1.,rim+.3*vein);
+            float twig=1.-smoothstep(.001,.018,abs(n3(rest*342.+.6*a)-.46));
+            c*=1.-closeup*vec3(.23,.69,.63)*twig;
           `:`
             float textureGrain=n3(rest*1300.);
+            // 贴到眼前时，虹膜纹理沿瞳孔放射，边缘随镜头靠近显出细纹。
+            vec2 irisUV=q/vec2(11.5,13.25);
+            float r=length(irisUV);
+            vec2 ray=irisUV/max(r,.001);
+            float fibres=n3(vec3(ray*83.,r*4.))+.5*n3(vec3(ray*172.,r*7.));
+            float pupil=1.-smoothstep(.37,.395,r+.038*(fibres-.75));
+            float ring=smoothstep(.69,1.,r);
+            c*=mix(vec3(1.),vec3(1.25,.92,.76)*(.36+1.35*fibres)*(1.-.95*pupil)*(1.-.86*ring),closeup);
             c=mix(c,vec3(.041,.046,.043)*(.72+.28*a+.24*textureGrain),haze*.83);
           `}
           diffuseColor.rgb=c;
@@ -76,6 +100,8 @@ export function head(ch,gltf){
     return {name,start,marker};
   });
   return {focus,meshes,update(p){
+    closeup.value=p.grabFace?.close??0;
+    mouthShadow.value=p.grabFace?1:0;
     const target=base.worldToLocal(ch.modelPivot.localToWorld(p.eye.clone()));
     for(const {name,start} of eyes){
       const d=target.clone().sub(start);
@@ -93,7 +119,12 @@ export function head(ch,gltf){
       set('Fcl_EYE_Close_R',.06+.94*lids);
       set('Momo_BRW_CalmFlat',.9*(1-brow));
       set('Fcl_BRW_Sorrow',brow);
-      set('Fcl_MTH_A',clamp(p.S.jaw*.36+p.S.whisper*.24,0,1));
+      set('Fcl_MTH_A',p.grabFace?.open ?? clamp(p.S.jaw*.36+p.S.whisper*.24,0,1));
+      set('Fcl_MTH_O',.41*(p.grabFace?.open??0));
+      set('Fcl_MTH_Large',.3*(p.grabFace?.open??0));
+      set('Momo_EYE_Wide_R',p.grabFace?.wide??0);
+      set('Momo_MTH_DetachedSmile_R',p.grabFace?.smile??0);
+      set('Momo_MTH_DetachedSmile_L',.39*(p.grabFace?.smile??0));
     }
   },read:()=>eyes.map(({name,marker})=>({eye:name,position:marker.getWorldPosition(v()).toArray(),
     direction:marker.getWorldDirection(v()).toArray()}))};

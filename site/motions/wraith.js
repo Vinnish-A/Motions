@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import {glide,sidle,rush,stairRest,brakePose} from './wraith-v2-walk.js';
 import {heel_peek} from './wraith-v2-presence.js';
+import {wraith_grab} from './wraith-v2-hunt.js';
 import {step_hop,skipping} from './wraith-step-hop.js';
 
 const walks={glide,sidle,rush,step_hop};
@@ -222,7 +223,7 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   const waiting=free && !chase && (S.id==='heel_peek'||(S.id==='dead_stillness'&&S.t>=1));
   const rest=watching || m.gaze>0 || m.offer>0 ? 'stare_head_lift'
     : m.gait==='heel_peek'||(!m.gait&&waiting) ? 'heel_peek' : 'dead_stillness';
-  const id = m.whisper ? 'gonjiam_whisper_spasm'
+  const id = m.grip ? 'wraith_grab' : m.whisper ? 'gonjiam_whisper_spasm'
     : m.peek ? 'doorway_half_face'
     : (m.stair || (m.onStairs && Math.abs(S.slope) > .2)) && !still ? 'stair_crawl'
     : chase && attack ? 'blackout_blink_lunge'
@@ -306,6 +307,7 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     S.want = { jaw: 0, whisper: .1, brow: 0, lids: 0 }; S.eye = 0;
     if(S.brake)brakePose(p);
     else if(id==='heel_peek')heel_peek(p);
+    else if(id==='wraith_grab')wraith_grab(p);
     else (walks[id] || (rig.poses || POSES)[id])(p);
     const restOnSteps=rig.poses && still && m.stair;
     if(restOnSteps)stairRest(p);
