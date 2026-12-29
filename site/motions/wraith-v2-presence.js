@@ -97,7 +97,9 @@ export function peek(p) {
   const through=along==='x'?'z':'x';
   const forward=Math.sign(hand[through]-b.ch.root.position[through]);
   anchor[along]-=out*.004;
-  anchor[through]+=forward*.041;
+  // 近处从门洞绕到面向玩家的棱边，先让过正面，再朝里扣。
+  const close=1-rise(Math.abs(hand[through]-b.ch.root.position[through]),.29,.32);
+  anchor[through]+=forward*(.041+.098*close*rise(t,.335,.435));
   const grip=b.local(anchor);
   grip.y-=.057*rise(t,.4,1.19);
   const advance=clamp((grip.z-.43)*1.16,0,.245);
@@ -105,11 +107,11 @@ export function peek(p) {
   // 斜看门框时，探脸前先把重心送近，手指沿同一个落点滑下去。
   const lean=.042*rise(grip.z,.63,.70)*rise(t,.5,1.2);
   // 靠近门框时从胯部送出重心，让眼睛越过墙边。远处斜够仍需保留臂展。
-  const stretch=show*(1-rise(Math.abs(hand[through]-b.ch.root.position[through]),.29,.39));
+  const stretch=show*close;
   const leanIn=stretch*(1-rise(p.eye.length(),2.4,4.0));
   const twist=.54*cross*reach;
-  p.hip(s*(.018+.024*show+.06*stretch),.864-.14*advance-.025*stretch-.052*leanIn,
-    -.012+advance*.6+lean+.044*stretch+.12*leanIn+.045*cross*stretch);
+  p.hip(s*(.018+.024*show+(.06+.049*cross)*stretch),.864-.14*advance-.025*stretch-.052*leanIn,
+    -.012+advance*.6+lean+.044*stretch+.12*leanIn+.062*cross*stretch);
   b.turn('hips',.056,twist*.28,0);
   b.turn('spine',.081+advance*.82+.12*stretch+.42*leanIn+.11*cross*stretch,twist*.44,-s*(.036+.33*show+.19*stretch));
   b.turn('chest',.048+.04*read,twist*.28,-s*.17*show);
