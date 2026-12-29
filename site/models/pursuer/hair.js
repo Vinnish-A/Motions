@@ -9,6 +9,17 @@ const body = {J_Bip_C_Head:'head', J_Bip_C_Neck:'neck', J_Bip_C_UpperChest:'uppe
 const q = () => new T.Quaternion();
 const v = () => new T.Vector3();
 
+// 发底是盖在原头皮上的独立深色薄层。只退去受损侧鬓角的发底，留下原有头皮与耳朵。
+function recede(geo){
+  const pos=geo.attributes.position,tri=geo.index.array,kept=[];
+  for(let i=0;i<tri.length;i+=3){
+    const patch=[tri[i],tri[i+1],tri[i+2]];
+    if(patch.some(j=>pos.getX(j)>.008 && pos.getZ(j)>-.095 && pos.getY(j)>1.34))continue;
+    kept.push(...patch);
+  }
+  geo.setIndex(kept);
+}
+
 function fibres(map) {
   const mat = new T.MeshPhysicalMaterial({
     map,side:T.DoubleSide,roughness:.98,specularIntensity:.085,color:0xa5a19c
@@ -31,7 +42,12 @@ function fibres(map) {
       vec3 brown=mix(src,vec3(value),.31+.26*dusty);
       brown*=.65+.29*clump+.17*fibre+.08*sin(157.*twist+12.*t);
       brown*=.62+.66*soil;
-      diffuseColor.rgb=brown+vec3(.018,.014,.01)*dusty*smoothstep(.34,.67,soil);
+
+      float dry=smoothstep(.34,.74,soil+.14*fibre);
+      float age=smoothstep(0.,.75,t)*(.38+.55*clump);
+      brown=mix(brown,vec3(.043,.036,.027)*(.64+.44*fibre),dry*age);
+      brown*=.64+.38*soil;
+      diffuseColor.rgb=brown+vec3(.008,.006,.004)*dusty*smoothstep(.40,.67,soil);
     `);
   };
   return mat;
@@ -72,6 +88,9 @@ function weather(geo){
     }
     if(!start)indices.push(n-2,n-1,n,n-1,n+1,n);
   }
+  // 与发卡相反的一边丢失成束的头发。同一行连同端盖一起收窄，保留原配蒙皮。
+  const widths=new Map([[5,.67],[6,.44],[7,.027],[10,.12],[11,.57],[21,.44],
+    [28,.055],[29,.24],[30,.049],[32,.10],[35,.49],[17,.61],[25,.78],[27,.60]]);
   for(let i=0,id=0;i<position.count;id++){
     const start=i,rows=new Map();
     for(let part=0;part<4;part++){
@@ -88,7 +107,7 @@ function weather(geo){
     const long=id>=11, front=id>=25&&id<=30;
     if(long){
       // Uneven breaks in length and a slight kink where heavy locks bunch up.
-      const phase=id*2.4,shorten=.012+.026*sin(phase);
+      const phase=id*2.4,shorten=.012+.026*sin(phase)+(front?0:.063*Math.max(0,cos(id*4.21)));
       for(let j=start;j<i;j++){
         const t=uv.getY(j),tail=T.MathUtils.smoothstep(t,.67,1);
         const x=position.getX(j),y=position.getY(j),z=position.getZ(j);
@@ -99,13 +118,36 @@ function weather(geo){
     }
     const slices=[...rows.values()].sort((a,b)=>uv.getY(a[0])-uv.getY(b[0]));
     for(const row of slices)row.sort((a,b)=>uv.getX(a)-uv.getX(b));
-    const wisps=front ? 7 : 4;
+    if(long || widths.has(id)){
+      const width=widths.get(id)??1,centres=new Map();
+      for(const row of slices){
+        const middle=v();
+        for(const j of row)middle.add(P.fromBufferAttribute(position,j));
+        centres.set(uv.getY(row[0]),middle.multiplyScalar(1/row.length));
+      }
+      for(let j=start;j<i;j++){
+        const t=uv.getY(j),mid=centres.get(t);
+        const y=position.getY(j);
+        const thin=T.MathUtils.smoothstep(t,.025,.185);
+        const hold=front?.25*(1-T.MathUtils.smoothstep(y,1.22,1.43)):0;
+        const broken=long&&!front?T.MathUtils.smoothstep(t,.69,1)*(.24+.19*cos(4.7*id)):0;
+        const factor=(1-thin*(1-width-hold))*(1-broken);
+        P.fromBufferAttribute(position,j).lerp(mid,1-factor);
+        // 露出的几根发束贴向太阳穴，长发过耳后仍按原弧线垂到胸前。
+        const flat=T.MathUtils.smoothstep(y,1.407,1.50)*thin*(1-width);
+        P.x-=Math.sign(P.x)*flat*(front?.010:.004);
+        P.y-=.006*flat;
+        P.z+=.004*flat*sin(t*13.+id*7.);
+        position.setXYZ(j,P.x,P.y,P.z);
+      }
+    }
+    const wisps=front ? 7 : long ? 6 : 4;
     for(let k=0;k<wisps;k++){
       const col=[0,1,2,4][k%4],phase=random()*2*PI;
       const begin=Math.floor((.12+.39*random())*slices.length);
       const end=slices.length-1;
       const lift=long ? .003+.009*random() : .001+.003*random();
-      const fall=long ? .009+.023*random() : .004+.013*random();
+      const fall=long ? .009+.034*random() : .004+.013*random();
       const width=long ? .00068+.00115*random() : .00035+.00036*random();
       const tint=.48+.86*random();
       const curve=long ? null : new T.CatmullRomCurve3(
@@ -139,6 +181,24 @@ function weather(geo){
       P.x+=.0028*sin(phase+5*t)+.0007*cos(phase+12*t);
       P.z+=.0018*cos(7*t+phase);
       ribbon(P,width*(1-.9*t*t),.49,0,j===0);
+    }
+  }
+  // 分缝下方零星断发与鬓角的短绺，发根使用原刘海的头骨权重。
+  for(let k=0;k<44;k++){
+    const strand=k%4,phase=random()*PI*2,depth=random();
+    const width=.00024+.00046*random();
+    const path=strand<2
+      ? [[-5,1591,12],[22,1599,26],[50,1587,32],[71,1567,32],[88,1536,27],[94,1503,25],[96,1470,18]]
+      : [[81,1540,-8],[92,1522,-5],[98,1498,-3],[100,1464,-2],[98,1433,1],[97,1403,6]];
+    const curve=new T.CatmullRomCurve3(path.map(([x,y,z])=>v().set(x,y,z+depth*(strand<2?16:20)).multiplyScalar(.001)));
+    const reach=.25+.70*random(),amp=.003+random()*.005;
+    for(let j=0;j<=20;j++){
+      const t=j/20;
+      curve.getPoint(t*reach,P);
+      P.x+=amp*sin(t*6.+phase)*t;
+      P.z+=amp*sin(phase+7*t)+.002*sin(17*t+phase);
+      P.y-=.009*t*t;
+      ribbon(P,width*(1-.94*t*t),.54+.08*strand,0,j===0);
     }
   }
   const strands=new T.BufferGeometry();
@@ -289,6 +349,7 @@ export function hair(ch,gltf) {
       fine.frustumCulled=false;
       group.add(fine);
     }
+    if(src.material.name==='HairBack_00_HAIR')recede(geo);
     const map = src.material.map;
     const material = src.material.name==='HairPin_00_ACC'
       ? new T.MeshStandardMaterial({map,metalness:.23,roughness:.39,side:T.DoubleSide}) : fibres(map);

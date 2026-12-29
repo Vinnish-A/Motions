@@ -152,6 +152,82 @@ float lesion(vec2 q,vec2 size,float tilt,float fray){
   t.x+=.15*sin(6.*t.y)+.08*sin(13.*t.y+.4);
   return length(t)+fray;
 }
+// 在绑定空间中沿颈肌、膝盖和胫骨分布，头和身体共享同一段颈部坐标。
+vec3 decay(vec3 c,vec3 p,float blur,float grain,float micro,inout float relief){
+  if(p.y>1420. && p.x>0.){
+    // 与原脸共用皮肤，额侧断茬、坏死斑和眉尾之间留有不齐的发际线。
+    float edge=p.y-1556.+1.05*p.x+(.5-blur)*22.+(grain-.5)*16.;
+    float hairline=smoothstep(-12.,14.,edge)*smoothstep(5.,40.,p.x)*smoothstep(-85.,-44.,p.z);
+    float scalp=hairline*smoothstep(1420.,1482.,p.y);
+    float rot=.46*n3(p*.047)+.29*grain+.25*n3(p*.18);
+    float bruise=stain(vec2((p.x-78.)/27.,(p.y-1472.)/54.));
+    c*=1.-bruise*(.24+.55*blur)*vec3(.57,.81,.73);
+    float crust=smoothstep(.40,.70,rot+.11*blur);
+    vec3 roots=mix(vec3(.192,.156,.116),vec3(.047,.015,.012),crust);
+    roots*=.50+.72*micro;
+    roots*=1.-.76*smoothstep(.65,.8,n3(p*1.65));
+    c=mix(c,roots,scalp);
+    relief+=.0009*scalp*(.45-crust);
+    return c;
+  }
+  bool throat=p.y>1250. && p.y<1378. && abs(p.x)<77.;
+  bool legs=p.y<746. && p.y>48.;
+  if(!throat&&!legs)return c;
+  float coarse=n3(p*vec3(.032,.018,.032));
+  float bloom=coarse*.46+blur*.25+grain*.29;
+  float fray=.79*(grain-.5)+.4*(micro-.5)+.44*(coarse-.5);
+  float d, field;
+  if(throat){
+    vec2 q=vec2(p.x,p.y-1319.);
+    float left=smoothstep(-12.,36.,p.x);
+    float jaw=1.-smoothstep(1343.,1376.,p.y);
+    field=stain(vec2((q.x-21.)/62.,(q.y-.23*q.x)/72.))*jaw;
+    float lateral=smoothstep(12.,32.,q.x);
+    float bruise=stain(vec2((p.z+25.)/48.,(p.y-1330.)/49.));
+    field=max(field,bruise*lateral*jaw);
+    float cord=abs(q.x)-(.33*q.y+10.)+2.*(blur-.5);
+    c*=1.-field*(.37+.48*stain(vec2(cord/4.,0.)))*vec3(.67,.75,.70);
+    relief+=.0018*field*stain(vec2((cord-5.)/3.4,0.));
+    d=lesion(q-vec2(23.,-2.),vec2(17.,39.),-.42,fray);
+    d=min(d,lesion(q-vec2(-8.,-12.),vec2(12.,7.),.14,fray));
+    d=min(d,lesion(p.zy-vec2(-24.,1329.),vec2(18.,17.),.61,fray)+2.*(1.-left));
+    d+=2.*(1.-jaw)+1.8*(1.-smoothstep(-51.,-7.,p.z))*(1.-left);
+    d=min(d,lesion(p.zy-vec2(-16.,1339.),vec2(9.,25.),.22,fray)+2.*(1.-lateral)+1.5*(1.-jaw));
+  }else{
+    bool left=p.x>0.;
+    vec2 q=vec2(abs(p.x)-80.,p.y);
+    float shin=smoothstep(-44.,7.,p.z);
+    float knee=stain((q-vec2(0.,left?444.:469.))/vec2(59.,92.));
+    float ankle=stain((q-vec2(0.,left?203.:136.))/vec2(51.,95.));
+    float thigh=stain((q-vec2(left?-18.:29.,left?613.:656.))/vec2(58.,98.));
+    field=clamp(knee*.81+ankle*.92+thigh*.83+.17,0.,1.);
+    d=lesion(q-vec2(left?10.:-16.,left?333.:455.),vec2(left?15.:22.,left?72.:40.),left?-.14:.29,fray);
+    d=min(d,lesion(q-vec2(left?-18.:14.,left?565.:169.),vec2(10.,28.),-.33,fray));
+    d+=1.68*(1.-shin);
+    float side=smoothstep(6.,31.,q.x);
+    d=min(d,lesion(p.zy-vec2(-38.,left?481.:617.),vec2(24.,47.),.47,fray)+2.*(1.-side));
+    d=min(d,lesion(q-vec2(left?-7.:21.,left?248.:357.),vec2(17.,51.),.32,fray)+2.*shin);
+    field*=smoothstep(48.,120.,p.y)*(1.-smoothstep(702.,746.,p.y));
+  }
+  float border=throat?smoothstep(1250.,1272.,p.y)*(1.-smoothstep(1352.,1378.,p.y)):1.;
+  field*=border;
+  float spread=smoothstep(.32,.68,bloom+.32*field-.15);
+  float veins=(1.-smoothstep(.007,.064,abs(n3(p*vec3(.084,.028,.079)+.29*grain)-.5)))*smoothstep(.26,.58,coarse);
+  vec3 tarnish=mix(vec3(.165,.157,.092),vec3(.078,.039,.044),smoothstep(.35,.68,blur));
+  c=mix(c,tarnish*(.42+.98*grain),field*(.31+.65*spread));
+  c*=1.-.34*veins*spread*field;
+  float rim=1.-smoothstep(.96,1.77,d);
+  float peel=1.-smoothstep(.82,1.07,d);
+  float hollow=1.-smoothstep(.21,.9,d);
+  c*=1.-rim*vec3(.38,.63,.52);
+  float cord=n3(p*vec3(.41,.065,.36));
+  vec3 bed=mix(vec3(.017,.004,.006),vec3(.138,.042,.024),smoothstep(.26,.72,cord+.32*(grain-.5)));
+  bed=mix(bed,vec3(.32,.237,.115),smoothstep(.68,.83,.64*cord+.36*micro)*(1.-hollow)*.83);
+  c=mix(c,bed*(.52+.73*micro)*(1.-.51*hollow),peel);
+  relief=mix(relief,.0008*rim*(1.-peel)-.0019*hollow+.00023*cord*peel,peel);
+  relief+=.00017*(micro-.5)*field;
+  return c;
+}
 vec3 skinMarks(vec3 c,vec3 p,float blur,float grain,float micro,out float relief){
   relief=0.;
   if(p.y>1335.)return c;
@@ -263,6 +339,7 @@ function surface(src){
         float relief;
         c=skinMarks(c,p,blur,n,grit,relief);
         c=complexion(c,p);
+        c=decay(c,p,blur,n,grit,relief);
         if(p.y<54. && p.z>80.) {
           float w=abs(p.x);
           float ax=w-.14*(p.z-118.);
@@ -300,8 +377,12 @@ function surface(src){
       vec3 du=cross(dy,normal),dv=cross(normal,dx);
       float det=dot(dx,du);
       vec3 gradient=sign(det)*(dFdx(relief)*du+dFdy(relief)*dv);
-      normal=normalize(normal-gradient/max(abs(det),1.e-10));
-      roughnessFactor=mix(roughnessFactor,.39,smoothstep(.0004,.003,-relief));
+      vec3 slope=gradient/max(abs(det),1.e-10);
+      bool throat=clothPoint.y>1.25 && abs(clothPoint.x)<.077;
+      bool leg=clothPoint.y<.746;
+      if(throat||leg) slope*=min(1.,(throat?.26:.64)/max(length(slope),.0001));
+      normal=normalize(normal-slope);
+      roughnessFactor=mix(roughnessFactor,throat?.70:(leg?.59:.39),smoothstep(.0004,.003,-relief));
     `);
   };
   return mat;

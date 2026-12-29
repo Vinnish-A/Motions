@@ -30,3 +30,7 @@
 上行参考 [CMU Graphics Lab Motion Capture Database](https://mocap.cs.cmu.edu/) 的 83_31，观察到前足接重以后髋继续上升、支撑膝逐渐伸直。上下行使用项目自己的踏面和骨架解算，没有打包 CMU 原始轨道。The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
 扑抓采样来自 [Open Motion Project](https://accad.osu.edu/research/motion-lab/mocap-system-and-data)，ACCAD/The Ohio State University，按 [CC BY 3.0 Unported](https://creativecommons.org/licenses/by/3.0/) 授权。使用上节 Female 1 原包。对 BVH 依层级做正向运动学，将水平前向对齐第 22 至 48 帧髋位移，取 Female1_C27_CrouchToRun1 第 29 至 38 帧右手相对右肩的竖向、前向距离。另取 Female1_C21_RunToPickUpBox 第 44 至 62 帧每隔三帧的髋高。均从零计帧，以厘米取整。将腕部上抄和重心前冲分别缩时、调幅，叠加角色自身的肩、肘、手指和目标跟踪。两段原片是蹲姿起跑与跑动拾物，没有现成的抓腕动作。
+
+## 局部脱发与颈腿腐化试装
+
+沿用同一份 VRM、头颈接缝和发链，未增加外部贴图。按发束编号收窄人物左侧的头发，移除盖在太阳穴上的局部深色发底，在原头皮上表现发茬与色斑。保留栗色长发、双侧前束、分缝和发卡。颈部、膝盖和小腿在绑定空间着色，沿用原追逐版的腿部截面。分开检查未移动的面部接缝和有意收窄的发片。该试装没有改动直播间和房间里的原版人物。
