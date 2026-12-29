@@ -75,6 +75,7 @@ function gait(p,id){
     const offset=approach&&direction<0&&approach.R.planted?.5:0;
     // 平地起步从左脚接重之后起算，避免右脚在重定位首帧假落地。
     w=S.walk={stride,phase:landing ? 0 : .022,offset,dist:S.dist,direction,step:0,side:'',feet:{}};
+    if(approach)w.stairHeight=p.hips.position.y;
   }else if(direction&&direction!==w.direction)reverse(p,w,direction);
   // 下完末级，前脚还在落向平台。沿用梯段预计的落脚距离，换脚后才收短，
   // 否则平台第一帧的新步长会把脚跟拉回混凝土阶沿。
@@ -90,7 +91,10 @@ function gait(p,id){
   w.id=id;
   w.run=run;
   w.hurry=hurry;
-  w.support=landing ? mix(.52,.325,run) : mix(.505,.317,run);
+  // 直线小跑提早收后脚，着地时脚跟靠近身下。近扑和失衡仍接原支撑时序。
+  const quick=landing ? 0 : run*(p.chase ? ease(p.dist3D,2.53,4.2) : 1)*(w.dive?ease(p.t,.90,1.24):1);
+  w.quick=quick;
+  w.support=landing ? mix(.52,.325,run) : mix(.505,.317,run)-.074*quick;
   const moved=S.dist-w.dist;
   w.stride=mix(w.stride,stride,1-Math.exp(-4*moved));
   // 只让赶路时的双脚少跟一小段。起步、转向、撑地和上下梯不补位移。
@@ -134,7 +138,7 @@ function gait(p,id){
       const support=stair ? .5 : w.support;
       const lead=w.exitLead??leadFor(m,direction,w.stride,support);
       w.exitLead=null;
-      const x=s*(stair ? .082 : landing ? .068+.008*run : .079+.006*run+.084*Math.abs(S.bank));
+      const x=s*(stair ? .068 : landing ? .068+.008*run : .079+.006*run+.084*Math.abs(S.bank));
       const z=(lead-f*w.stride)/scale;
       const height=m.groundAt ? m.groundAt(x,z)/scale : 0;
       const anchor=b.ch.modelPivot.localToWorld(v(x,ankle+height,z));
@@ -198,7 +202,7 @@ function landing(p,side){
   const climb=m.stair && w.direction>0;
   // 踏步时同一只脚要跨过两条阶沿。上行先拔跟，下行先把脚越过阶沿。
   const swing=m.stair ? (climb?ease(u,.12,1):ease(u,0,.785)) : m.onStairs ? ease(u,0,1) :
-    mix(mix(walk,1,brake),reach,foot.start?0:w.jog);
+    mix(mix(walk,1,brake),reach-.042*w.quick*ease(u,.59,.86)*(1-ease(u,.86,1)),foot.start?0:w.jog);
   const planted=m.travel==null ? v(foot.x,ankle,(lead-f*w.stride)/scale) : b.local(foot.anchor);
   const previous=foot.swing||0;
   const advance=swing>previous?(swing-previous)/(1-previous):0;
@@ -229,13 +233,13 @@ function landing(p,side){
     ease(f,foot.support-.135,foot.support)*(1-ease(u,0,.25));
   const heel=.12*brisk*ease(u,.54,.80)*(1-ease(u,.80,1));
   // 支撑末段绕前脚掌提跟，离地后再收小腿，落脚时把脚掌摊平。
-  const toe=climb?.147*ease(f,.32,.50)*(1-ease(u,.1,.42))+.20*air:.199*ease(u,.14,.47)*(1-ease(u,.785,1));
+  const toe=climb?.147*ease(f,.32,.50)*(1-ease(u,.1,.42))+.155*air:.157*ease(u,.14,.47)*(1-ease(u,.785,1));
   const pitch=m.stair ? toe : rollOut-heel+mix(roll*(m.onStairs ? .16+.52*w.run : .12+.15*w.hurry+.18*w.run),
     sample ? air*clamp(.82*sample.pitch,-.13,.84) : 0,w.jog*load)+(1-load)*(foot.start?.pitch??0);
   const clear=pitch>0?.147*sin(pitch):-.057*sin(pitch);
   // 膝盖不过分前送。提跟的峰值落在脚还处于髋后的时刻。
   const raise=sample ? Math.max(clear+.032*flight,(sample.y-.12)*(.60-.21*ease(u,.37,.67))*air) : 0;
-  const y=surface+mix(clear+flight*(m.stair ? (climb?.038:.026) : .034+.067*w.run),raise,w.jog*load)+(1-load)*((foot.start?.y??ankle)-ankle);
+  const y=surface+mix(clear+flight*(m.stair ? (climb?.023:.014) : .034+.067*w.run),raise,w.jog*load)+(1-load)*((foot.start?.y??ankle)-ankle);
   // 支撑脚在世界坐标里锁住整只脚掌。转弯时，离地的脚按剩余摆幅转向。
   const delta=w.heading-foot.yaw;
   foot.yaw+=Math.atan2(sin(delta),cos(delta))*advance;
@@ -260,11 +264,13 @@ function plant(p,crouch){
     const target=legs[side]=landing(p,side);
     lowerHipForFoot(p,side,target);
   }
+  if(p.m.stair)p.S.walk.stairHeight=p.hips.position.y;
   for(const side of sides){
     const {x,y,z,pitch,yaw,twist}=legs[side];
     // p.foot 会自行加地高。这里的 y 已经沿两个世界落点之间的轨迹插值。
     const ground=p.m.groundAt ? p.m.groundAt(x,z) : 0;
-    const knee=v(side==='L' ? .11+.24*crouch : -.11-.16*crouch,0,1);
+    const outside=p.m.stair ? .018 : .11+(side==='L'?.24:.16)*crouch;
+    const knee=v(side==='L'?outside:-outside,0,1);
     if(twist)knee.applyAxisAngle(v(0,1,0),.65*twist);
     p.foot(side,x,y-ground,z,pitch,yaw,knee);
   }
@@ -412,15 +418,27 @@ function pivotStep(p){
 }
 
 // 蹬阶的腿把人往上送，肩随支撑侧前压。下行先屈膝卸力，右手略张开稳身。
+function stairHips(p,w,a,weight){
+  // 踩住下一级时让支撑腿接近伸直。髋的起伏随一级台阶走一圈，停步沿用落点。
+  const up=w.direction>0;
+  // 从平台进入梯段时，后腿可能还没收回，髋从上一帧实际高度逐渐抬起。
+  const strideHeight=up ? .937-.023*cos(2*a+.15) : .922-.024*cos(2*a-.12);
+  // 末段的坡度会延续到平台上。看前方还剩多少高差，提前过渡到平地站高。
+  const ahead=p.m.groundAt(0,(p.m.stair.run*(up?1.10:2.10))/p.b.ch.modelPivot.scale.x);
+  const target=mix(.840,strideHeight,ease(Math.abs(ahead),0,p.m.stair.rise));
+  const height=Math.min(target,(w.stairHeight??target)+.72*p.dt);
+  p.hip(.024*weight,height,up?-.005:-.020);
+}
+
 function stairs(p,w,a){
   const {b,S}=p,up=w.direction>0;
   const weight=sin(a+.36),step=cos(a-.21),load=cos(2*a-.84);
   const turn=w.pivot?w.pivot.yaw*(1-ease(w.phase-w.offset,w.pivot.start,w.pivot.end+.3)):0;
   w.jog=0;
   w.sample=null;
-  p.hip(.036*weight,up?.807-.019*load:.836-.015*load,up?.013:-.042);
+  stairHips(p,w,a,weight);
   b.turn('hips',up?.10:.044,turn-.114*step,.061*cos(a+.43));
-  b.turn('spine',up?.264+.034*load:.154+.024*load,.141*step,-.069*weight);
+  b.turn('spine',up?.264+.020*load:.154+.015*load,.141*step,-.069*weight);
   b.turn('chest',up?.092:.036,.113*step,-.063-.032*weight);
   b.turn('shoulderL',0,-.06+.072*step,-.162);
   b.turn('shoulderR',0,.093*step,.046-.052*weight);
@@ -475,6 +493,15 @@ export function travelPose(p,id,offset){
   const brisk=w.hurry*(1-rise);
   let hips=stair ? .82+.012*weight*weight :
     mix(.847-.014*run*rise+.008*weight*weight-.013*w.hurry+.017*w.hurry*cos(2*a+.54),.821+.66*(sample?.height??0),jog*rise)-.012*side-.045*bank;
+  // 直线走路时，支撑腿经过身下，髋应在这时最高。小跑保留触地屈膝，
+  // 但把动捕的下沉量换到这副骨架的腿长，离地时由腿长约束最后的伸展。
+  if(!stair&&!p.m.onStairs){
+    const walking=.843+.038*weight*weight;
+    const running=.849+.56*(sample?.height??0);
+    const upright=mix(walking,running,jog*rise)-.006*side-.018*bank;
+    const attack=p.chase ? 1-ease(p.dist3D,2.5,3.40) : 0;
+    hips=mix(upright,hips,Math.max(stumble,attack));
+  }
   if(w.started!=null)hips=mix(w.fromHeight,hips,ease(S.dist-w.started,0,.37));
   const turn=w.pivot?w.pivot.yaw*(1-ease(w.phase-w.offset,w.pivot.start,w.pivot.end+.3)):0;
   const hipYaw=mix(-(stair ? .132 : .128)*cos(a),.76*(sample?.hip??0),carry);
@@ -518,7 +545,7 @@ export function stairRest(p){
   const w=gait(p,'stair_crawl'),a=2*PI*w.phase,weight=sin(a);
   w.jog=0;
   w.sample=null;
-  p.hip(.023*weight,.82+.012*weight*weight,-.016);
+  stairHips(p,w,a,weight);
   p.b.turn('hips',.032,-.132*cos(a),.033*weight);
   plant(p,0);
 }
