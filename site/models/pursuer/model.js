@@ -11,7 +11,12 @@ import {wardrobe} from './wardrobe.js';
 
 export async function rebuild(rig){
   const ch=rig.ch;
-  ch.modelPivot.scale.setScalar(1.01205);
+  // 原配裸足底高 14.703 mm，直立时从足底到发顶 1.600715 m。
+  // 身高在动作反解之前生效，门框和台阶仍用关卡里的实际坐标。
+  rig.standingHeightM=1.80;
+  ch.modelPivot.scale.setScalar(rig.standingHeightM/1.600715);
+  const soleOffset=.014703*ch.modelPivot.scale.y;
+  ch.modelPivot.position.y=-soleOffset;
   ch.modelPivot.getObjectByName('body').visible=false;
   rig.poses={
     dead_stillness:still,stare_head_lift:lift,doorway_half_face:peek,
@@ -24,7 +29,7 @@ export async function rebuild(rig){
   elbow(ch,parts['Body_00_SKIN']);
   const arm=passiveArm(ch);
   const locks=hair(ch,gltf);
-  rig.pursuer={head:portrait,parts,locks,source:gltf.scene};
+  rig.pursuer={soleOffset,head:portrait,parts,locks,source:gltf.scene};
   const sample=contactSampler(rig);
   rig.updateSurface=p=>{
     ch.root.updateMatrixWorld(true);

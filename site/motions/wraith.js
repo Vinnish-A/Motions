@@ -258,7 +258,7 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     if (tick !== S.tick) { S.tick = tick; S.qDist = S.dist; S.q = nowSec; }
     const stepped = !rig.poses && (id === 'butoh_limp_drag' || id === 'stair_crawl');
     const lag = stepped ? Math.min(.4, S.dist - S.qDist) : 0;      // 身体也一格一格往前跳
-    ch.modelPivot.position.set(0, rig.pursuer ? -.01485 : -lag*S.slope, -lag);
+    ch.modelPivot.position.set(0, rig.pursuer ? -rig.pursuer.soleOffset : -lag*S.slope, -lag);
     rig.root.updateMatrixWorld(true);
 
     const eye = b.local(V(state.px, (state.py ?? 0) + 1.6, state.pz));

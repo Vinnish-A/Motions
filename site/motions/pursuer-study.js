@@ -10,7 +10,8 @@ export function fixture(rig,opts) {
   const raise=pose==='raise'?smooth(.1,1.05,t)-smooth(1.67,2.51,t):0;
   const watch=pose==='idle'?1:0;
   const near=watch*(1-smooth(.65,3.1,opts.eyeDistance??3.1));
-  ch.root.position.set(x,-.01485,0);
+  ch.root.position.set(x,0,0);
+  ch.modelPivot.position.set(0,-rig.pursuer.soleOffset,0);
   ch.root.rotation.y=turn*.56;
   // Weight on the nearer foot. The shoulder of the working arm turns forward
   // while the head stays trained on the observer.
