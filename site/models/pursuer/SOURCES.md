@@ -24,3 +24,9 @@
 取第 127 到 152 帧（从 0 起算），以左、右、左三次着地对齐相位，去掉根位移，循环滤波，换算成米和弧度。髋、肩、肘、腕、踝等通道保存在 [wraith-run-data.js](../../motions/wraith-run-data.js)。运行时按游戏实际移动距离采样，缩短步幅和横摆，重新解算足底与手臂。左前臂继续被动下垂。侧身与折返由路径驱动。
 
 在 Motions 根目录使用装有 NumPy 和 SciPy 的 Python 3.10 以上版本重建。命令为 `python3 -B tools/bake_wraith_run.py /path/to/Female1_bvh.zip`。生成脚本校验原包摘要。游戏只加载随包的采样数据。
+
+## 楼梯和扑抓试做
+
+上行参考 [CMU Graphics Lab Motion Capture Database](https://mocap.cs.cmu.edu/) 的 83_31，观察到前足接重以后髋继续上升、支撑膝逐渐伸直。上下行使用项目自己的踏面和骨架解算，没有打包 CMU 原始轨道。The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+扑抓采样来自 [Open Motion Project](https://accad.osu.edu/research/motion-lab/mocap-system-and-data)，ACCAD/The Ohio State University，按 [CC BY 3.0 Unported](https://creativecommons.org/licenses/by/3.0/) 授权。使用上节 Female 1 原包。对 BVH 依层级做正向运动学，将水平前向对齐第 22 至 48 帧髋位移，取 Female1_C27_CrouchToRun1 第 29 至 38 帧右手相对右肩的竖向、前向距离。另取 Female1_C21_RunToPickUpBox 第 44 至 62 帧每隔三帧的髋高。均从零计帧，以厘米取整。将腕部上抄和重心前冲分别缩时、调幅，叠加角色自身的肩、肘、手指和目标跟踪。两段原片是蹲姿起跑与跑动拾物，没有现成的抓腕动作。

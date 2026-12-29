@@ -22,7 +22,7 @@ function right(b,wrist,pole,palm,curl,spread=.075) {
 }
 
 // 四元数相反时姿势相同。分摊旋转前沿用最接近上一帧的半角，避免突然翻腕。
-function rollForearm({b,S}) {
+export function rollForearm({b,S}) {
   // 翻掌时前臂分担旋转。单靠腕骨拧半圈会使掌根缩成一根细线。
   const fore=b.B('lowerArmR'),hand=b.B('handR'),axis=hand.position.clone().normalize();
   const rest=n=>b.ch.worldRestQuats[b.ch.boneIndexByName[n]];

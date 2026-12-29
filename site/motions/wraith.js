@@ -177,6 +177,7 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     const b = body(rig), ch = rig.ch, hips = b.B('hips'), k = ch.restPos[ch.boneIndexByName.hips];
     if (S.id !== id || S.exitPivot) {
       S.exitPivot=false;
+      S.landing=null;
       S.depart=free&&!still&&!S.pivoting&&S.feet&&!S.walk ? S.feet : null;
       // 站着不动和被盯着是同一个姿势接着演，不重新起
       rig.from = ch.bones.map(x => x.quaternion.clone()); rig.hipFrom = hips.position.clone();
