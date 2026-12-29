@@ -181,7 +181,10 @@ function settleFeet(p,feet,phase){
     const distance=from.distanceTo(to.point);
     const height=first||p.m.peek ? Math.min(.041,distance*.15) : .045*ramp(distance,0,.04);
     const arc=height*Math.sin(k*Math.PI);
-    ankle.y=Math.max(ankle.y,.101+.147*Math.sin(Math.max(0,angle)))+arc;
+    const floor=.101+.147*Math.sin(Math.max(0,angle));
+    // 失衡时掌根离地，较低的脚先接重，不能在空中等另一只脚收完。
+    if(!first&&!p.m.peek)ankle.y=mix(ankle.y,floor,ramp(p.t,0,.06));
+    ankle.y=Math.max(ankle.y,floor)+arc;
     p.foot(side,ankle.x,ankle.y,ankle.z,angle,mix(f.angle,to.yaw,k));
   }
 }
