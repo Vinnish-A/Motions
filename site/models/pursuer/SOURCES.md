@@ -46,3 +46,20 @@
 [Poly Molly · High-school student (girl)](https://polymolly.dev/characters/student-jp-f) 的 Basic GLB，按 [Poly Molly Free License 1.2](https://polymolly.dev/license) 在作品中改绑。下载文件 SHA-256 为 `313aaa1cb3373d2f98139360827a8b36da9ec0307f02583e29d3fcc676ba6c39`。在 Motions 根目录用 `python3 -B tools/bake_wraith_arms.py /path/to/student.glb` 生成 walkKeys 和 runKeys，需 NumPy 和 SciPy。源文件留在本地，不作为素材包分发。
 
 源 Walk 与 Run 是作者制作的程序动画。仅取肩臂运动，在寞寞身上与上文 ACCAD 的落脚、肩胯和上臂偏差合用。左大臂跟步，肘下继续被动。急停从当下的快走或小跑进入，以当前脚位收步。转身让肩胸先转，外侧手臂随后收回。两者均不持物，重启沿用实际脚位。近扑、贴耳、失衡撑地和瞬移打断另走原状态。眼球沿用项目原模型，降低角膜镜面反光，眼白与浊眼分别压暗。
+
+## 2026-12-30 · 跳步、背手与伸手要笔
+
+沿用 `8a0281b` 的追逐者和上面的走跑数据。这次只在原骨架上编动作。新参考不打包，不换模型、衣服或左肘约束。左右按角色本人看。
+
+| 参考 | 取样和用法 |
+| --- | --- |
+| CMU [104_14 HappyStartWalk](https://github.com/una-dinosauria/cmu-mocap/blob/master/data/104/104_14.bvh)、[104_11](https://github.com/una-dinosauria/cmu-mocap/blob/master/data/104/104_11.bvh) | 去掉 T 姿，120 Hz 从第 0 帧起计。104_14 第 320、380、410 帧依次左脚、左脚、右脚着地。取同脚起落与换边约 2∶1 的长短拍。保留 104_11 的先屈肘后到髋顶，降低抬腿幅度。 |
+| [XSTAGE 俏皮跳步](https://www.xstage.co/jp/motions/products/24106)、[普通跳步](https://www.xstage.co/en/motions/products/24108)、[轻步](https://www.xstage.co/en/motions/products/27006)、[CMU 82_12](https://github.com/una-dinosauria/cmu-mocap/blob/master/data/082/82_12.bvh) | 俏皮版 3.3–4.2 秒先折后腿再提膝，普通版 4.9–5.5 秒的手摆得低。慢走参考 82_12 的 120–300 帧，胸线直立，摆肘时手让过衣摆。 |
+| [Sway Motion 待机](https://booth.pm/ja/items/8280932)、[Quzenix 伸手请求](https://booth.pm/ja/items/7854474)、[XSTAGE 翻掌](https://www.xstage.co/en/motions/products/25263) | 参考公开姿态图的背手、歪头和轻托手势，以及翻掌样片 1.3–2.2 秒的肘与掌的先后顺序。以上商店素材只看公开展示。 |
+| CMU [144_25 Reach_Right](https://github.com/una-dinosauria/cmu-mocap/blob/master/data/144/144_25.bvh)、[79_16](https://github.com/una-dinosauria/cmu-mocap/blob/master/data/079/79_16.bvh) | 144_25 第 1280–1380 帧伸手时腰背仍然直立，肩头前送。79_16 第 300–410 帧腕先抬再送，肘从屈到伸再收回。要笔时保留弯肘，手指错开一小拍轻勾。 |
+
+[CMU 与 BVH 转换说明](https://github.com/una-dinosauria/cmu-mocap/blob/master/READMEFIRST.txt#L169-L184)。The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
+
+- `step_hop` 从平地直道快步的前脚落稳时开始。每拍行进 98 厘米，按剩余距离跳两到五拍，先迈再弹。右臂与左膝相对，左肘以下被动。双手空着。急转、停步或扑抓可打断，收步时先让较低的脚着地。落地只认实际脚底，原地跨步和退步也算，站稳后重启不补响。
+- `heel_peek` 从平地非追赶的普通静立进入，右脚承重，左脚提跟，右手背到身后，四秒回到起势。注视、要笔、转身、迈步都可接管。无持物和定时音效。
+- `stare_head_lift` 的要笔段沿用关卡给的进度。她想托腮时仍看笔，左手自然落下。右手屈肘、翻掌、递出、勾指。玩家走开可以打断，无接笔事件。近扑仍由 `blackout_blink_lunge` 执行，抓获只认关卡判定。

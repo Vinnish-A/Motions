@@ -15,8 +15,10 @@ export function contactSampler(rig){
       const prev=history.get(part);
       // 放松的左指可能掠过地面，贴到约 5 mm 以内才算擦碰。
       const threshold=part==='fingerR' ? 0 : part==='forearmL' ? .005 : .016;
-      const touching=enabled && gap<=(prev?.touching ? .028 : threshold);
-      if(!fresh && touching&&!prev?.touching && dt>0){
+      // 收步和站立也要记住哪只脚贴地。直到真的抬脚，再起步不能补响。
+      const resting=part.startsWith('foot') && prev?.touching;
+      const touching=(enabled||resting) && gap<=(prev?.touching ? .028 : threshold);
+      if(enabled && !fresh && touching&&!prev?.touching && dt>0){
         rig.contacts.push({instance:root.uuid,action:S.id,frame,time:now,part,surface,
           point:at.toArray(),gap,speed:prev?at.distanceTo(prev.point)/dt:0});
       }
@@ -35,7 +37,9 @@ export function contactSampler(rig){
     }
     for(const side of ['L','R']){
       const foot=S.walk?.feet[side];
-      floor('foot'+side,side==='L'?[4243,4182,4195]:[4836,4775,4788],!!foot?.planted||S.turnFoot===side);
+      // 原地跨步、刹停收脚没有步相，由脚底的实际离地与落地决定。
+      const support=foot ? foot.planted : !S.pivoting||S.turnFoot===side;
+      floor('foot'+side,side==='L'?[4243,4182,4195]:[4836,4775,4788],support);
     }
     // Include the thenar pad below the thumb, the first part of the palm to land.
     floor('palmR',[3540,3497,3485,3480,3481,3486],S.bracing);

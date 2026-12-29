@@ -2,8 +2,10 @@
 // 脚踩地、手扒墙、手够镜头都用反解落到实处；坐标是她自己的：+x 左手边，+y 上，+z 正前。
 import * as THREE from 'three';
 import {glide,sidle,rush,stairRest,brakePose} from './wraith-v2-walk.js';
+import {heel_peek} from './wraith-v2-presence.js';
+import {step_hop,skipping} from './wraith-step-hop.js';
 
-const walks={glide,sidle,rush};
+const walks={glide,sidle,rush,step_hop};
 // 只有筒子楼给实际位移。预览与其他场景保留自己的距离和节拍。
 function walkingPose(rig, m, S, distance, now) {
   if(m.gait) return m.gait;
@@ -11,6 +13,7 @@ function walkingPose(rig, m, S, distance, now) {
   if(m.prevInWashroomDoorway||Math.abs(S.bank)>.12||now<S.cornerUntil)return 'sidle';
   if(m.mode!=='chase'&&m.speed<1.7)return 'butoh_limp_drag';
   if(m.speed>=3.25)return 'rush';
+  if(rig.pursuer && m.travel!=null && skipping(m,S,distance))return 'step_hop';
   return 'glide';
 }
 
@@ -173,7 +176,10 @@ function settleFeet(p,feet,phase){
     }
     const ankle=from.clone().lerp(to.point,k);
     const angle=mix(pitch,to.pitch,k);
-    const arc=Math.min(.041,from.distanceTo(to.point)*.15)*Math.sin(k*Math.PI);
+    // 起身时后脚也要提起再挪。短步按脚长留足离地高度，否则会贴着地横移。
+    const distance=from.distanceTo(to.point);
+    const height=first||p.m.peek ? Math.min(.041,distance*.15) : .045*ramp(distance,0,.04);
+    const arc=height*Math.sin(k*Math.PI);
     ankle.y=Math.max(ankle.y,.101+.147*Math.sin(Math.max(0,angle)))+arc;
     p.foot(side,ankle.x,ankle.y,ankle.z,angle,mix(f.angle,to.yaw,k));
   }
@@ -202,18 +208,23 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   if(m.peek)S.releasing=false;
   else if(rig.pursuer && S.id==='doorway_half_face')S.releasing=true;
   steer(rig,S,m,dt,nowSec,free);
+  const waiting=free && !chase && (S.id==='heel_peek'||(S.id==='dead_stillness'&&S.t>=1));
+  const rest=watching || m.gaze>0 || m.offer>0 ? 'stare_head_lift'
+    : m.gait==='heel_peek'||(!m.gait&&waiting) ? 'heel_peek' : 'dead_stillness';
   const id = m.whisper ? 'gonjiam_whisper_spasm'
     : m.peek ? 'doorway_half_face'
     : (m.stair || (m.onStairs && Math.abs(S.slope) > .2)) && !still ? 'stair_crawl'
     : chase && attack ? 'blackout_blink_lunge'
     : S.pivoting ? 'sidle'
-    : still ? (watching || m.gaze > 0 || m.offer>0 ? 'stare_head_lift' : 'dead_stillness') : walkingPose(rig,m,S,dist3D,nowSec);
+    : still ? rest : walkingPose(rig,m,S,dist3D,nowSec);
 
   rig.contacts=[];
   action.frame('wraith', id, () => {
     const b = body(rig), ch = rig.ch, hips = b.B('hips'), k = ch.restPos[ch.boneIndexByName.hips];
     if (S.id !== id || S.exitPivot || resume) {
       S.exitPivot=false;
+      // 跳步有两个独立落点。交回普通步态时从实脚重新定相，急停仍沿用收步器。
+      if(S.id==='step_hop'&&(!still||m.stair))S.walk=null;
       S.depart=free&&!still&&!S.pivoting&&S.feet&&!S.walk ? S.feet : null;
       // 站着不动和被盯着是同一个姿势接着演，不重新起
       rig.from = ch.bones.map(x => x.quaternion.clone()); rig.hipFrom = hips.position.clone();
@@ -283,6 +294,7 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     b.turn('shoulderL', 0, 0, 0); b.turn('shoulderR', 0, 0, 0);
     S.want = { jaw: 0, whisper: .1, brow: 0, lids: 0 }; S.eye = 0;
     if(S.brake)brakePose(p);
+    else if(id==='heel_peek')heel_peek(p);
     else (walks[id] || (rig.poses || POSES)[id])(p);
     const restOnSteps=rig.poses && still && m.stair;
     if(restOnSteps)stairRest(p);

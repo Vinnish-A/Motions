@@ -103,15 +103,15 @@ export function lunge(p){
   // 收右肩、低头看笔，跨出时扭肩。手抓空后头肩还有一拍向前的惯性。
   const drive=push*(1-.41*slip);
   const twist=-.34*dip+.47*drive-.28*pull+.26*slip;
-  b.turn('spine',.113+.20*dip+.284*drive+.327*slip-.087*pull,.55*twist,.112*dip-.133*drive);
-  b.turn('chest',.063+.057*dip+.12*drive+.204*slip,.45*twist,.065*dip+.103*drive-.124*slip);
+  b.turn('spine',.062+.137*dip+.245*drive+.31*slip-.052*pull,.55*twist,.112*dip-.133*drive);
+  b.turn('chest',.031+.035*dip+.086*drive+.157*slip,.45*twist,.065*dip+.103*drive-.124*slip);
   b.turn('shoulderR',0,-.167*dip+.287*drive-.17*pull,.041+.067*set*(1-recover)-.12*slip);
   b.turn('shoulderL',0,.1*dip-.176*drive,-.154-.082*slip);
   b.face('upperArmL',.132-.225*dip+.541*drive-.78*slip,0,-1.28+.155*drive);
   const down=slip*(1-ease(t,.596,.786));
   eye.y-=.29*scan+.14*down+.119*drive;
   eye.x+=.18*scan;
-  p.look(.112+.153*scan+.071*drive+.386*down+.06*pull,-.14+.184*dip+.235*drive-.231*pull-.17*slip);
+  p.look(.053+.13*scan+.061*drive+.264*down+.06*pull,-.14+.184*dip+.235*drive-.231*pull-.17*slip);
   S.want.brow=.38*scan+.48*down;
   S.want.lids=.24*scan+.22*down;
   S.want.jaw=.064+.67*drive-.26*pull-.25*slip;
@@ -119,7 +119,7 @@ export function lunge(p){
 
   // 从下方穿入持笔侧。先翻掌，再由小指至食指依次合拢，最后拇指压上。
   const sh=b.at('upperArmR');
-  const wrist=start.clone().lerp(v(-.142,-.347,-.134),set);
+  const wrist=start.clone().lerp(v(-.133,-.236,.094),set);
   const scoop=clamp((t-.083)/.215,0,1);
   const hand=eye.clone().sub(sh);
   // 玩家迎面时持笔手在她自己的左侧。先向前伸，再从右肩斜跨到持笔侧。
@@ -137,8 +137,8 @@ export function lunge(p){
     hand.x=clamp(eye.x-sh.x+.11,-.112,.087+.121*cross);
     hand.z=Math.sqrt(.425**2-hand.y**2-hand.x**2);
   }
-  const arc=v(-.126+.061*scoop,.009*sample(wristHeight,scoop),
-    -.128+.020*(sample(wristDepth,scoop)-6));
+  const arc=v(-.126+.061*scoop,.006*sample(wristHeight,scoop),
+    .055+.013*(sample(wristDepth,scoop)-6));
   wrist.lerp(arc,ease(t,.066,.144)).lerp(hand,ease(t,.197,.303));
   wrist.x+=.085*pull+.121*slip;
   wrist.z-=.14*pull+.252*carry;
