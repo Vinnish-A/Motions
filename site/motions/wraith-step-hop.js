@@ -73,12 +73,14 @@ export function step_hop(p){
   let w=S.walk;
   if(w?.id!=='step_hop'){
     const lead=w && w.phase%1>=.5?'R':'L';
-    const feet={};
+    const feet={}, pivot=b.ch.modelPivot;
+    // 起步时沿用快步的实脚。前伸距离和步长以米计，骨架局部坐标随身高缩放。
+    const scale=pivot.scale.z;
     for(const [i,side] of ['L','R'].entries()){
-      const anchor=S.feet?.[i].point??b.ch.modelPivot.localToWorld(new Vector3(i?-.062:.062,.10065,i?-.26:.224));
+      const anchor=S.feet?.[i].point??pivot.localToWorld(new Vector3(i?-.062:.062,.10065,(i?-.26:.224)/scale));
       feet[side]={anchor,yaw:S.facing,strike:side===lead?0:-1};
     }
-    const start=Math.max(0,(.224-b.local(feet[lead].anchor).z)/beat);
+    const start=Math.max(0,(.224-b.local(feet[lead].anchor).z*scale)/beat);
     S.skipped=true;
     w=S.walk={id:'step_hop',feet,lead,step:w?.step??0,hurry:1,beats:start};
   }else w.beats+=m.travel/beat;
