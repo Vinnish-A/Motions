@@ -39,7 +39,7 @@ export function passiveArm(ch) {
     rate.addScaledVector(normal,-drag*Math.min(0,rate.dot(normal)));
   }
 
-  return function update({dt,now,reset,m}) {
+  return function update({dt,now,reset,m,S}) {
     lower.getWorldPosition(anchor);
     ch.root.getWorldPosition(root);
     upper.getWorldPosition(shoulder);
@@ -78,7 +78,7 @@ export function passiveArm(ch) {
         const steps=Math.ceil(elapsed*120), h=elapsed/steps;
         const damping=Math.exp(-10*h);
         for(let i=0;i<steps;i++){
-          rate.addScaledVector(impulse,.44/(length*steps));
+          rate.addScaledVector(impulse,(.44-.19*(S.walk?.jog||0))/(length*steps));
           rate.addScaledVector(down,9.81*h/length).addScaledVector(drag,h/length);
           tangent(rate,dir).multiplyScalar(damping);
           dir.addScaledVector(rate,h).normalize();

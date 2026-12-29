@@ -124,7 +124,10 @@ function steer(rig,S,m,dt,now,free){
 // 旋转会把小腿拉直，脚掌可能在起身的中间几帧插进地面。
 function collectFeet(b,S){
   // 停步这一帧根节点可能仍走完最后一小段。承重脚用上一帧的世界落点。
-  const lift=S.walk.feet.L.planted?'R':'L';
+  // 后脚已提跟、前脚即将接地时，先收抬得更高的脚。
+  const [left,right]=S.feet;
+  const lift=left.point.y>right.point.y+.01?'L':right.point.y>left.point.y+.01?'R':
+    S.walk.feet.L.planted?'R':'L';
   return S.feet.map(({point,pitch,yaw},i)=>{
     const side=i?'R':'L';
     const angle=wrap(yaw-S.facing)+(i?-.058:.058);
