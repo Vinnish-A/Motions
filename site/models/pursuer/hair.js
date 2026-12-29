@@ -118,28 +118,30 @@ function weather(geo){
     }
     const slices=[...rows.values()].sort((a,b)=>uv.getY(a[0])-uv.getY(b[0]));
     for(const row of slices)row.sort((a,b)=>uv.getX(a)-uv.getX(b));
-    if(long || widths.has(id)){
-      const width=widths.get(id)??1,centres=new Map();
-      for(const row of slices){
-        const middle=v();
-        for(const j of row)middle.add(P.fromBufferAttribute(position,j));
-        centres.set(uv.getY(row[0]),middle.multiplyScalar(1/row.length));
-      }
-      for(let j=start;j<i;j++){
-        const t=uv.getY(j),mid=centres.get(t);
-        const y=position.getY(j);
-        const thin=T.MathUtils.smoothstep(t,.025,.185);
-        const hold=front?.25*(1-T.MathUtils.smoothstep(y,1.22,1.43)):0;
-        const broken=long&&!front?T.MathUtils.smoothstep(t,.69,1)*(.24+.19*cos(4.7*id)):0;
-        const factor=(1-thin*(1-width-hold))*(1-broken);
-        P.fromBufferAttribute(position,j).lerp(mid,1-factor);
-        // 露出的几根发束贴向太阳穴，长发过耳后仍按原弧线垂到胸前。
-        const flat=T.MathUtils.smoothstep(y,1.407,1.50)*thin*(1-width);
-        P.x-=Math.sign(P.x)*flat*(front?.010:.004);
-        P.y-=.006*flat;
-        P.z+=.004*flat*sin(t*13.+id*7.);
-        position.setXYZ(j,P.x,P.y,P.z);
-      }
+    const width=widths.get(id)??1,centres=new Map();
+    // 保留发根，已脱落的细束按剩余宽度少收。后发收得多些，刘海和胸前两绺仍留出轮廓。
+    const densityLoss=width*(long ? (front ? .17 : .21) : .09)*(1+.26*sin(id*2.73));
+    for(const row of slices){
+      const middle=v();
+      for(const j of row)middle.add(P.fromBufferAttribute(position,j));
+      centres.set(uv.getY(row[0]),middle.multiplyScalar(1/row.length));
+    }
+    for(let j=start;j<i;j++){
+      const t=uv.getY(j),mid=centres.get(t);
+      const y=position.getY(j);
+      const thin=T.MathUtils.smoothstep(t,.025,.185);
+      const hold=front?.25*(1-T.MathUtils.smoothstep(y,1.22,1.43)):0;
+      const broken=long&&!front?T.MathUtils.smoothstep(t,.69,1)*(.24+.19*cos(4.7*id)):0;
+      // 贴近头皮的长发少收，避免斜后方露出笔直的头皮缝。
+      const taper=long ? 1-T.MathUtils.smoothstep(y,1.325,1.425) : 1;
+      const factor=(1-thin*(1-width-hold))*(1-broken)*(1-densityLoss*thin*taper);
+      P.fromBufferAttribute(position,j).lerp(mid,1-factor);
+      // 露出的几根发束贴向太阳穴，长发过耳后仍按原弧线垂到胸前。
+      const flat=T.MathUtils.smoothstep(y,1.407,1.50)*thin*(1-width);
+      P.x-=Math.sign(P.x)*flat*(front?.010:.004);
+      P.y-=.006*flat;
+      P.z+=.004*flat*sin(t*13.+id*7.);
+      position.setXYZ(j,P.x,P.y,P.z);
     }
     const wisps=front ? 7 : long ? 6 : 4;
     for(let k=0;k<wisps;k++){
