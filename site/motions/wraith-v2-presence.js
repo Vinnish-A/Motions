@@ -53,20 +53,21 @@ function watch(p) {
   const falter=rise(offer,.88,1);
   const drift=.65*Math.sin(.91*p.now+.43)+.35*Math.sin(1.67*p.now);
   const guard=(1-up)*(1-reach);
-  p.hip(-.014+.003*drift-.012*reach,.859-.01*chin,-.02+.042*reach);
+  // 等人时先垂眼低头，腰背仍立着。托腮落空时才向伤臂俯过去。
+  p.hip(-.014+.003*drift-.012*reach,.873-.01*chin,-.012+.034*reach);
   b.turn('hips',.04,-.053+.03*reach,-.036);
-  b.turn('spine',.105-.052*up+.067*reach+.075*glance,.086-.18*listen-.08*reach,.054-.17*chin);
-  b.turn('chest',.081-.04*up+.051*reach+.048*guard,-.11+.14*reach,-.045+.02*drift-.091*chin);
-  b.turn('shoulderL',0,-.11-.2*chin,-.126+.195*chin);
+  b.turn('spine',.053-.014*up+.079*reach+.095*glance,.086-.18*listen-.08*reach,.054-.17*chin);
+  b.turn('chest',.019-.009*up+.062*reach+.015*guard,-.11+.14*reach,-.045+.02*drift-.091*chin);
+  b.turn('shoulderL',0,-.11-.2*chin,-.085+.164*chin);
   b.turn('shoulderR',0,.089+.116*reach,.035-.09*reach-.085*guard+.064*falter);
   planted(p);
   // 目光先落向笔，左手落下时再看肘边。仍然用关卡给的玩家位置对焦。
   const pen=rise(offer,0,.16)*(1-rise(offer,.2,.42));
   p.eye.x+=pen*.21+glance*.69;
   p.eye.y-=pen*.85+glance*1.34;
-  p.look(.68-.52*up-.091*snap+.012*drift+.295*glance+.07*falter,
-    -.144-.168*listen+.154*up-.292*chin-.156*reach,.48+.52*up);
-  b.face('upperArmL',.036-1.15*chin,0,-1.30+.30*chin);
+  p.look(.48-.42*up-.074*snap+.012*drift+.295*glance+.07*falter,
+    -.096-.168*listen+.106*up-.292*chin-.156*reach,.48+.52*up);
+  b.face('upperArmL',.036-1.23*chin,0,-1.30+.30*chin);
   const wrist=b.at('upperArmR').add(v(-.094,-.415,.021));
   wrist.lerp(v(-.218,1.175-.088*falter,.466-.074*falter),reach);
   wrist.x-=.068*Math.sin(reach*Math.PI);
