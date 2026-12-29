@@ -330,16 +330,23 @@ function armKeys(phase,run){
 
 // 摆臂时从垂下的姿势绕肩屈伸，肘的位置只由大臂决定。
 // 袖子跟着肱骨转，手经过衣摆时只调整前臂，不能用腕点反推肩肘。
-function freeRight(b,upper,fore,open,roll,curl){
+function freeRight(b,upper,fore,open,roll,curl,run=0){
   b.face('upperArmR',-upper,0,PI/2-open);
   const elbow=b.at('lowerArmR'),hip=b.at('hips');
   const length=elbow.distanceTo(b.at('handR'));
-  const reach=elbow.z+length*sin(fore)-hip.z;
+  // Run 原片的肘内角约 95°，前摆时补足寞寞大臂较小的抬角。保留大臂轨迹，跟着肘转动前臂，避免后摆时手掉到裤腰。
+  const flex=(92-18*ease(upper,-.59,-.015))*PI/180+.25*roll;
+  const reach=elbow.z+length*sin(mix(fore,upper+PI-flex,run))-hip.z;
   const front=ease(reach,-.052,.338);
   const edge=hip.x-.224+(.062+.092*ease(fore,.46,1.52))*front;
   const x=elbow.x+length*(.018+.55*front+.045*roll);
   const offset=x-elbow.x-.5*(x-edge+Math.hypot(.023,x-edge));
   const across=Math.asin(clamp(offset/length,-.56,.56));
+  // 横向绕开衣服后，在三维空间保持肘内角。两段骨长始终取自寞寞。
+  if(run){
+    const dot=(sin(open)*sin(across)-cos(flex))/(cos(open)*cos(across));
+    fore=mix(fore,upper+Math.acos(clamp(dot,-1,1)),run);
+  }
   b.face('lowerArmR',-fore,0,PI/2+across);
   const dir=b.at('handR').sub(elbow).normalize().applyAxisAngle(v(1,0,0),.06+roll*.4);
   b.hand('R',dir,v(.96,.04+roll,.14-roll));
@@ -364,7 +371,7 @@ function arms(p,swing,side,stair,jog,keys){
   const fold=fore+mix(.065,lift,jog)+.19*bend;
   freeRight(b,mix(-.19+.23*swing,upperSwing,fast),mix(.29+.24*swing,fold,fast),
     .284-.042*lead+.12*bend+.10*Math.max(0,bank)+.05*side+.04*stair,
-    fast*(.19*follow-.06*lead),.38*slow+fast*(1.10+.09*lead-.12*follow));
+    fast*(.19*follow-.06*lead),.38*slow+fast*(1.10+.09*lead-.12*follow),jog);
 }
 // 她失去平衡时右掌接住重心，离地才能前扑。腕高按裸掌压平时的厚度设置。
 const touch=.355,lift=.455;
