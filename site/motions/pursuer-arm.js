@@ -12,12 +12,14 @@ export function passiveArm(ch) {
   const joint=name=>ch.bones[id[name]];
   const upper=joint('upperArmL'), lower=joint('lowerArmL'), hand=joint('handL');
   const bind=ch.worldRestQuats[id.lowerArmL].clone().normalize();
-  const anchor=v(), last=v(), speed=v(), lastSpeed=v(), impulse=v();
+  const anchor=v(), last=v(), speed=v(), lastSpeed=v(), impulse=v(), drag=v();
+  const root=v(), lastRoot=v();
   const dir=v(), rate=v(), palm=v(), axis=v(), side=v(), normal=v(), sample=v();
   const shoulder=v(), thigh=v(), knee=v(), hip=v(), chest=v();
   const upperQ=q(), swing=q(), wrist=q(), rest=q();
   const body=new T.Line3(), leg=new T.Line3();
-  let fresh=true;
+  const length=.225; // 肘到腕的有效摆长，骨骼本身不伸缩。
+  let fresh=true, elapsed=0;
 
   // Test the moving forearm, wrist, palm and relaxed fingers against the torso
   // and near thigh. Project the swing, removing only inward angular velocity.
@@ -37,8 +39,9 @@ export function passiveArm(ch) {
     rate.addScaledVector(normal,-drag*Math.min(0,rate.dot(normal)));
   }
 
-  return function update({dt,now,reset}) {
+  return function update({dt,now,reset,m}) {
     lower.getWorldPosition(anchor);
+    ch.root.getWorldPosition(root);
     upper.getWorldPosition(shoulder);
     upper.getWorldQuaternion(upperQ);
     axis.subVectors(anchor,shoulder).normalize();
@@ -55,20 +58,34 @@ export function passiveArm(ch) {
       dir.copy(down);
       rate.set(0,0,0);
       lastSpeed.set(0,0,0);
+      last.copy(anchor);
+      lastRoot.copy(root);
+      elapsed=0;
     } else if(dt>0) {
-      speed.subVectors(anchor,last).divideScalar(dt);
-      // Integrate the pivot acceleration over one sample. Effective length
-      // includes the hand mass. Substep gravity at both 20 and 60 Hz.
-      impulse.subVectors(lastSpeed,speed).clampLength(0,2.6).divideScalar(.225);
-      lastSpeed.copy(speed);
-      const steps=Math.ceil(dt*120), h=dt/steps;
-      for(let i=0;i<steps;i++){
-        rate.addScaledVector(impulse,1/steps).addScaledVector(down,9.81*h/.225);
-        tangent(rate,dir).multiplyScalar(Math.exp(-4.6*h));
-        dir.addScaledVector(rate,h).normalize();
+      // 拼在帧末的极短一步可能只有几微秒。合并位移和时间后再求肘速。
+      elapsed+=dt;
+      if(elapsed>=1/240){
+        speed.subVectors(anchor,last).divideScalar(elapsed).clampLength(0,6.5);
+        // 残连组织分担肘部加速度，尤其限制横甩。向前移动时手随阻力稍稍落后，
+        // 急停后的前摆只来自肘速的变化，没有单独的停步动画。
+        impulse.subVectors(lastSpeed,speed).clampLength(0,3.2);
+        impulse.addScaledVector(side,-.70*impulse.dot(side));
+        lastSpeed.copy(speed);
+        drag.subVectors(lastRoot,root).setY(0).divideScalar(elapsed).clampLength(0,3.7);
+        drag.multiplyScalar(.19*drag.length());
+        last.copy(anchor);
+        lastRoot.copy(root);
+        const steps=Math.ceil(elapsed*120), h=elapsed/steps;
+        const damping=Math.exp(-10*h);
+        for(let i=0;i<steps;i++){
+          rate.addScaledVector(impulse,.44/(length*steps));
+          rate.addScaledVector(down,9.81*h/length).addScaledVector(drag,h/length);
+          tangent(rate,dir).multiplyScalar(damping);
+          dir.addScaledVector(rate,h).normalize();
+        }
+        elapsed=0;
       }
     }
-    last.copy(anchor);
     if(restart||dt>0){
       exclude(body,.167,.12,dt);
       exclude(body,.191,.217,dt);
@@ -76,11 +93,26 @@ export function passiveArm(ch) {
       exclude(leg,.145,.28,dt);
       exclude(leg,.145,.35,dt);
     }
-    // Keep the hand in the lower hemisphere, allowing the upper arm to lift
-    // independently. Orient the palm by transporting the upper-arm frame.
-    if(dir.y>-.42){
-      dir.setY(0).setLength(Math.sqrt(1-.42*.42)).setY(-.42);
-      rate.y=Math.min(0,rate.y);
+    // 束带绷紧时只卸掉继续向外甩的速度，急转后仍可靠重力落回身侧。
+    const limit=.79; // 与重力的夹角不超过 38 度。
+    if(dir.y>-limit){
+      dir.setY(0).setLength(Math.sqrt(1-limit*limit)).setY(-limit);
+      normal.copy(down).multiplyScalar(-1);
+      tangent(normal,dir).normalize();
+      rate.addScaledVector(normal,-Math.max(0,rate.dot(normal)));
+    }
+    // 膝盖折下去时，指尖能擦地，不能把肘和身子顶起来。
+    // 从肘轴到原模型放松后的指尖约 37 厘米。地面只能让下臂继续偏开。
+    if(m?.travel!=null && anchor.y-m.y<.53){
+      sample.copy(anchor).addScaledVector(dir,.37);
+      const floor=m.floorAt ? m.floorAt(sample.x,sample.z) : m.y;
+      const minY=Math.min(-limit,(floor-anchor.y+.006)/.37);
+      if(dir.y<minY){
+        if(Math.hypot(dir.x,dir.z)<.05)dir.addScaledVector(side,.08);
+        dir.setY(0).setLength(Math.sqrt(1-minY*minY)).setY(minY);
+        tangent(normal.copy(down),dir).normalize();
+        rate.addScaledVector(normal,-Math.max(0,rate.dot(normal)));
+      }
     }
     tangent(rate,dir);
     if(restart)palm.copy(dir);

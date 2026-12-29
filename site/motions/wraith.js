@@ -87,6 +87,28 @@ function body(rig) {
 }
 
 // ---------------------------------------------------------------- 主函数
+// 撑地中途失去视线时先收回悬空脚，再挪承重脚。直接插值髋、膝的
+// 旋转会把小腿拉直，脚掌可能在起身的中间几帧插进地面。
+function collectFeet(b,walk){
+  const lift=walk.feet.L.planted?'R':'L';
+  return ['L','R'].map(side=>{
+    const name='foot'+side;
+    return {side,from:b.at(name),pitch:b.pitchOf(name),first:side===lift};
+  });
+}
+
+function settleFeet(p,feet,phase){
+  for(const f of feet){
+    const {side,from,to,pitch,first}=f;
+    const k=first ? ramp(phase,0,.58) : ramp(phase,.45,1);
+    const ankle=from.clone().lerp(to.point,k);
+    const angle=mix(pitch,to.pitch,k);
+    const arc=Math.min(.041,from.distanceTo(to.point)*.15)*Math.sin(k*Math.PI);
+    ankle.y=Math.max(ankle.y,.101+.147*Math.sin(Math.max(0,angle)))+arc;
+    p.foot(side,ankle.x,ankle.y,ankle.z,angle,mix(side==='L' ? .058 : -.058,to.yaw,k));
+  }
+}
+
 export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   const m = state.monster;
   const reset=!rig.initialized||m.relocated||dt>.15;
@@ -116,6 +138,8 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
       // 站着不动和被盯着是同一个姿势接着演，不重新起
       rig.from = ch.bones.map(x => x.quaternion.clone()); rig.hipFrom = hips.position.clone();
       rig.blend = rig.initialized ? 0 : 1; rig.initialized = true;
+      S.gather=rig.pursuer && S.walk && still && !m.stair && !m.peek && !m.whisper && m.travel!=null
+        ? collectFeet(b,S.walk) : null;
       if((still&&!m.stair)||m.peek||m.whisper)S.walk=null;
       S.bracing=false;
       S.id = rig.poseId = id; S.t = 0; S.tick = -1;
@@ -144,6 +168,7 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     };
     // m.groundAt(x, z)：这只脚底下的地比她站的地方高多少。站在台阶上时由 Momo 给，平地不用给
     p.foot = (side, x, y, z, pitch = 0, yaw = 0, knee = V(side === 'L' ? .15 : -.15, 0, 1)) => {
+      if(S.gather && !p.settling)S.gather[side==='L'?0:1].to={point:V(x,y,z),pitch,yaw};
       b.limb('upperLeg' + side, 'lowerLeg' + side, 'foot' + side, V(x, y + (m.groundAt ? m.groundAt(x, z) : 0), z), knee);
       b.face('foot' + side, pitch, yaw, 0);
     };
@@ -166,7 +191,7 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     S.whisper += (S.want.whisper - S.whisper) * Math.min(1, dt * 40);
     if (!rig.poses) ch.setFacialHorrorMorph(S.whisper * (1 - S.jaw * .55), S.jaw);
 
-    rig.blend = Math.min(1, rig.blend + dt / (id === 'blackout_blink_lunge' ? .07 : id === 'stair_crawl' ? .24 : walks[id] ? .29 : .16));
+    rig.blend = Math.min(1, rig.blend + dt / (S.gather ? (rig.hipFrom.y<.7 ? .36 : .23) : id === 'blackout_blink_lunge' ? .07 : id === 'stair_crawl' ? .24 : walks[id] ? .29 : .16));
     if (rig.blend < 1) {
       const old = 1 - rig.blend * rig.blend * (3 - 2 * rig.blend);
       ch.bones.forEach((x,i)=>{
@@ -174,7 +199,11 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
         x.quaternion.slerp(rig.from[i],old);
       });
       if(!S.walk&&!restOnSteps)hips.position.lerp(rig.hipFrom,old);
-    }
+      if(S.gather){
+        p.settling=true;
+        settleFeet(p,S.gather,rig.blend);
+      }
+    }else S.gather=null;
     if (rig.updateSurface) {
       if (!rig.deferSurface) rig.updateSurface(p);
     } else hair(b, S, nowSec, m.speed);

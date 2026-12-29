@@ -14,7 +14,9 @@ export function contactSampler(rig){
     if(fresh)history.clear();
     function check(part,surface,gap,enabled){
       const prev=history.get(part);
-      const touching=enabled && gap<=(prev?.touching ? .028 : .016);
+      // 放松的左指可能掠过地面，贴到约 5 mm 以内才算擦碰。
+      const threshold=part==='forearmL' ? .005 : .016;
+      const touching=enabled && gap<=(prev?.touching ? .028 : threshold);
       if(!fresh && touching&&!prev?.touching && dt>0){
         rig.contacts.push({instance:root.uuid,action:S.id,frame,time:now,part,surface,
           point:at.toArray(),gap,speed:prev?at.distanceTo(prev.point)/dt:0});
@@ -38,7 +40,8 @@ export function contactSampler(rig){
     }
     // Include the thenar pad below the thumb, the first part of the palm to land.
     floor('palmR',[3540,3497,3485,3480,3481,3486],S.bracing);
-    floor('forearmL',[2340,4397],true);
+    // 失衡时先擦到地板的是放松的指端。
+    floor('forearmL',[2340,4397,4472],true);
     if(m.peek){
       const {hand,along}=m.peek,depth=along==='x'?'z':'x';
       bone('mid3R').getWorldPosition(at);
