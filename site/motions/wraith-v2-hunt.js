@@ -28,6 +28,8 @@ export function lunge(p){
     p.foot('L',.10,.10065,-.038,.02,.08);
     p.foot('R',-.10,.10065+.082*Math.sin(Math.PI*reach)**2,.066+.266*reach,0,-.08);
   }else travelPose(p,'blackout_blink_lunge');
+  // 保留迈步时手腕的实际位置，扑空后也能回到这一拍。
+  const start=p.still ? v(-.11,-.32,.12) : b.at('handR').sub(b.at('upperArmR'));
   b.turn('spine',.146+.21*press,.12*press,.078*press);
   b.turn('chest',.092+.17*press,.245*press,-.089*press);
   b.turn('shoulderR',0,.24*press,.044*press);
@@ -40,11 +42,15 @@ export function lunge(p){
   aim.y=clamp(aim.y-.21,-.12,.19);
   aim.x=clamp(aim.x-.13,-.12,.10);
   aim.setLength(.424);
-  const target=sh.clone().add(v(-.11,-.32,.12).lerp(aim,press));
-  b.limb('upperArmR','lowerArmR','handR',target,v(-.78,-.82,-.28));
+  const target=sh.clone().add(start.lerp(aim,press));
+  // 先绕过衣摆再向内扣，手腕沿弧线抬起，避免手指从腰间穿过。
+  const forward=ease(target.z-sh.z,.135,.395);
+  target.x=Math.min(target.x,p.hips.position.x-.254+.26*forward);
+  const pole=v(-.15,-.62,-.85).lerp(v(-.78,-.82,-.28),forward);
+  b.limb('upperArmR','lowerArmR','handR',target,pole);
   const axis=b.at('handR').sub(b.at('lowerArmR')).normalize();
-  b.hand('R',axis,v(.64,.66-.95*close,-.06));
-  b.fingers('R',.27-.19*reach+.88*close*(1-miss),.085+.07*reach-.084*close);
+  b.hand('R',axis,v(.96,.08,.18).lerp(v(.64,.66-.95*close,-.06),reach));
+  b.fingers('R',.46-.38*reach+.88*close*(1-miss),.035+.12*reach-.084*close);
   b.turn('thumb1R',.09,-.16-.27*close,.41);
   S.want.jaw=.11+.66*press;
   S.want.whisper=.14+.29*press;

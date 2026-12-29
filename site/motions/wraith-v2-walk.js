@@ -187,23 +187,20 @@ function plant(p,crouch){
 }
 
 function arms(p,swing,run,side,stair){
-  const {b,t}=p;
+  const {b}=p;
   // 左肩下坠，肘贴在侧后方。下臂由肘上的残连组织带动。
   b.face('upperArmL',.075+.125*run+(.082+.032*run)*swing,0,-1.31-.025*side);
-  // 快走时右手贴腿，开始跑时才把掌心转向前上方。手臂想留人，
-  // 即使右腿跨到前面也不会把手整个抽回去。
-  const near=1-ease(p.dist3D,2.5,8);
-  const stretch=ease(t,.08,.55)*(1-ease(t,.6,1.06));
-  const reach=run*(.56+.29*near+.15*stretch+.056*sin(3.3*t));
+  // 右肘随反侧腿摆到身后，手腕低过腰，手指松曲。只在扑抓时翻掌。
   const shoulder=b.at('upperArmR');
-  const hand=shoulder.clone().add(v(-.076-.04*side-.043*stair-.024*reach,
-    -.407+.174*reach+.041*stair+.012*swing,
-    .026+.315*reach+.059*stair+(.103-.052*reach)*swing));
-  hand.x=Math.min(hand.x,p.hips.position.x-.19);
-  b.limb('upperArmR','lowerArmR','handR',hand,v(-.37,-.62,-.85));
+  const back=run*(1-swing)*.5;
+  const hand=shoulder.clone().add(v(-.076-.04*side-.043*stair-.015*run,
+    -.407+.041*stair+.012*swing+.009*run+.061*back*back,
+    .026+.059*stair+.103*swing-.072*run-.045*back));
+  hand.x=Math.min(hand.x,p.hips.position.x-.19-.049*run);
+  b.limb('upperArmR','lowerArmR','handR',hand,v(-.37+.22*run,-.62,-.85));
   const dir=b.at('handR').sub(b.at('lowerArmR')).normalize();
-  b.hand('R',dir,v(.96,.08+.33*reach,.18-.12*reach));
-  b.fingers('R',.32-.13*reach,.052+.045*reach);
+  b.hand('R',dir,v(.96,.08,.18));
+  b.fingers('R',.32+.14*run,.052-.017*run);
 }
 
 // 她失去平衡时右掌接住重心，离地才能前扑。腕高按裸掌压平时的厚度设置。
@@ -240,7 +237,7 @@ export function travelPose(p,id){
   const anticipation=id==='glide' && p.chase ? ease(p.m.losDuration||0,2.68,3) : 0;
   const stumble=w.dive ? ease(t,.005,.28)*(1-ease(t,.49,1.04)) : 0;
   const crouch=w.dive ? ease(t,.085,touch)*(1-ease(t,lift,.86)) : 0;
-  const pitch=stair ? .065+(S.slope>0 ? .14 : .035) : .042+.153*run+.103*anticipation;
+  const pitch=stair ? .065+(S.slope>0 ? .14 : .035) : .042+.105*run+.083*anticipation;
   const hips=stair ? .82+.012*weight*weight : .847-.014*run-.012*side+.008*weight*weight;
   const turn=w.pivot?w.pivot.yaw*(1-ease(w.phase-w.offset,w.pivot.start,w.pivot.end+.3)):0;
   p.hip((stair ? .023 : .012)*weight-.04*crouch,mix(hips,.422,crouch),-.016);
@@ -248,10 +245,10 @@ export function travelPose(p,id){
     turn+mix(-(stair ? .132 : .128)*cos(a)+twist*.28,-.11*cos(a),crouch),
     mix((stair ? .033 : .017)*weight,-.24,crouch));
   b.turn('spine',mix(pitch,.71,stumble),mix(.092*cos(a-.15)+twist*.18,.255,stumble),mix(-.015*weight,.09,stumble));
-  b.turn('chest',mix(.034+.07*run+.065*anticipation,.73,stumble),
+  b.turn('chest',mix(.034+.023*run+.032*anticipation,.73,stumble),
     mix(.042*cos(a-.25)+twist*.30,.26,stumble),mix(-.055+.066*twist,.04,stumble));
   b.turn('shoulderL',0,-.035,-.155);
-  b.turn('shoulderR',0,mix(.048+.115*run,.41,stumble),mix(.026,.03,stumble));
+  b.turn('shoulderR',0,mix(.048-.088*run,.41,stumble),mix(.026,.03,stumble));
   plant(p,crouch);
   arms(p,cos(a-.35),run,side,stair);
   S.bracing=false;
