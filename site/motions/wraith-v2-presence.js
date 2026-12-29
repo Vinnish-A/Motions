@@ -67,15 +67,15 @@ function askForPen(p){
   b.turn('hips',.04,-.053+.11*shift,-.036-.04*shift);
   b.turn('spine',.020+.032*dip+.038*send,.086-.13*lean,.054+.055*shift);
   b.turn('chest',.034-.048*lift+.042*send,-.11+.142*meet,-.045+.02*drift+.062*tilt);
-  b.turn('shoulderL',0,-.11-.075*meet-.043*send,-.085+.021*lift);
+  b.turn('shoulderL',0,-.11-.113*meet-.065*send,-.085+.055*lift);
   b.turn('shoulderR',0,.089+.156*meet+.09*send,-.055+.073*lift);
   onToe(p,shift);
   p.look(.23-.228*rise(t,0,.32)-.048*Math.sin(Math.PI*lift)+.039*back+.012*drift,
     -.096+.138*meet+.218*tilt+.017*buoy,.48+.52*meet);
 
-  // 肘留在肋侧，随肩向前带一点。右掌还在往上捧时，左肩已经放松。
-  b.face('upperArmL',.036-.22*meet-.26*lift-.105*send+.06*back-.031*dip,0,
-    -1.30-.045*meet-.025*lift+.018*back);
+  // 左大臂随右掌一起抬到两肘接近齐平，等笔时略回落。肘下仍由重力带动。
+  b.face('upperArmL',.036-.29*meet-.49*lift-.17*send+.073*back-.016*dip,0,
+    -1.30-.12*meet-.087*lift-.044*send+.009*back);
 
   // 右掌仍沿原来的弧线捧到下巴前，偏头等人时略收回。
   const wrist=b.at('upperArmR').add(v(-.108,-.415,.021));
