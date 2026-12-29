@@ -1,4 +1,4 @@
-// +X 是寞寞自己的左边。左肩能抬，肘以下始终交给被动摆臂解算。
+// +X 是寞寞自己的左边。除双手捧笔外，左肘以下由被动摆臂解算。
 import {Vector3} from 'three';
 
 const v = (x,y,z) => new Vector3(x,y,z);
@@ -49,64 +49,85 @@ export function rollForearm({b,S}) {
   hand.quaternion.premultiply(roll.invert());
 }
 
-// 站定和被注视用同一个起势。第一次见面复用同桌时左手托腮、右手要笔的节奏。
-// 她想托腮时左肘只抬到腰前，小臂自然荡下去。普通对视不重复要笔。
+// 初见时她像直播间那样把两只手捧给玩家。两掌朝上，指尖相对，
+// 捧高后才朝前送一点。肩先动，头最后偏过来，视线始终留在玩家脸上。
+function askForPen(p){
+  const {b,S,m}=p,t=m.offer;
+  const drift=sway(p.now);
+  const meet=rise(t,.025,.33);
+  const lift=rise(t,.23,.59);
+  const send=rise(t,.49,.76);
+  const back=rise(t,.76,.92);
+  const wait=rise(t,.88,1);
+  const buoy=Math.sin(p.now*2.6)*wait;
+  const dip=Math.sin(Math.PI*meet);
+  const tilt=rise(t,.43,.81)-.23*back;
+  const lean=rise(t,.11,.7)-.21*back;
+  const shift=rise(t,.13,.64)-.16*back;
+  p.hip(-.014+.003*drift-.055*shift,.882-.019*dip+.009*shift,-.012+.054*lean);
+  b.turn('hips',.04,-.053+.11*shift,-.036-.04*shift);
+  b.turn('spine',.020+.032*dip+.038*send,.086-.13*lean,.054+.055*shift);
+  b.turn('chest',.034-.048*lift+.042*send,-.11+.142*meet,-.045+.02*drift+.062*tilt);
+  b.turn('shoulderL',0,-.11-.15*meet-.087*send,-.085+.085*lift);
+  b.turn('shoulderR',0,.089+.156*meet+.09*send,-.055+.073*lift);
+  onToe(p,shift);
+  p.look(.23-.228*rise(t,0,.32)-.048*Math.sin(Math.PI*lift)+.039*back+.012*drift,
+    -.096+.138*meet+.218*tilt+.017*buoy,.48+.52*meet);
+
+  // 先在身前并拢掌缘，随后共用一条托起的弧线。左侧指根稍高，指尖松落。
+  const center=v(-.052*shift+.003*back,.946+.317*lift-.038*send+.021*back+.006*buoy,
+    .203+.072*lift+.133*send-.041*back+.006*buoy);
+  const roll=rise(t,.07,.375);
+  const open=rise(t,.23,.55);
+  const curl=rise(t,.69,.815)-.73*rise(t,.82,.956);
+  for(const side of ['L','R']){
+    const s=side==='L'?1:-1;
+    const wrist=b.at('upperArm'+side).add(v(s*.108,-.415,.021));
+    wrist.lerp(center.clone().add(v(s*.071,s*.006,s*.002)),meet);
+    wrist.x+=s*(.04*dip+.028*rise(t,.16,.305)*(1-rise(t,.326,.542)));
+    wrist.z+=.054*dip;
+    b.limb('upperArm'+side,'lowerArm'+side,'hand'+side,wrist,v(s*(.68-.09*meet),-1,-.32-.32*lift));
+    if(side==='L')b.face('upperArmL',.036,0,-1.30,1-meet);
+    const along=b.at('hand'+side).sub(b.at('lowerArm'+side)).normalize();
+    const fingers=v(-s*.226,side==='L'?.105:.19,.97).normalize();
+    const palm=v(-s,0,.18).lerp(v(-s*.39,.96,-.20),roll);
+    b.hand(side,along.lerp(fingers,open),palm);
+    b.fingers(side,.32-.16*open+(side==='R'?.16:.04)*curl,.06-.019*open);
+  }
+  p.cup=rise(t,.022,.14);
+  rollForearm(p);
+  S.want.brow=.27-.19*lift+.085*back;
+  S.want.lids=.115*(1-meet)+.16*Math.sin(Math.PI*back);
+  S.want.whisper=.08;
+  S.want.jaw=.053+.095*lift-.053*send+.018*buoy;
+}
+
+// 站定和被注视共用起势。普通对视不会伸手。
 function watch(p) {
-  const {b,S,m}=p, offer=m.offer??0;
-  const g=offer>0 ? rise(offer,.035,.61) : S.gaze;
+  const {b,S}=p,g=S.gaze;
   const up=.29*rise(g,.03,.28)+.35*rise(g,.34,.63)+.36*rise(g,.74,.82);
   const snap=rise(g,.72,.81)-rise(g,.81,.95);
   const listen=rise(g,.21,.54)*(1-rise(g,.71,.86));
-  // 看见笔时她照旧想托腮。脸先往左手靠，肘下却垂着，空等一拍才换右手。
-  const chin=rise(offer,.17,.47)*(1-.91*rise(offer,.51,.76));
-  // 先向托腮那边歪头。右脚接住重心，左脚跟轻轻挑起来。
-  const gather=rise(offer,.485,.69);
-  const reach=rise(offer,.605,.82);
-  const ask=rise(offer,.835,.928);
-  const settle=rise(offer,.928,1);
   const drift=sway(p.now);
-  const guard=(1-up)*(1-reach);
-  const shift=rise(offer,.43,.805)-.26*ask;
-  p.hip(-.014+.003*drift+.019*chin-.060*shift,.882-.008*chin+.008*shift,-.012+.064*shift);
-  b.turn('hips',.04,-.053+.087*shift,-.036-.045*shift);
-  b.turn('spine',.020-.014*up+.017*reach,.086-.18*listen+.054*reach,.054-.114*chin+.07*shift);
-  b.turn('chest',.019-.009*up+.029*reach+.015*guard,-.11+.13*reach,-.045+.02*drift-.07*chin+.061*shift);
-  b.turn('shoulderL',0,-.11-.2*chin+.09*shift,-.085+.164*chin);
-  b.turn('shoulderR',0,.089+.139*reach-.056*ask,.035+.068*gather-.085*guard-.036*ask);
-  onToe(p,shift);
-  // 托腮时还在看玩家手里的笔，右手伸过去时才迎上玩家的眼睛。
-  const pen=rise(offer,0,.16)*(1-rise(offer,.55,.72));
-  p.eye.x+=pen*.21;
-  p.eye.y-=pen*.85;
-  p.look(.23-.17*up-.074*snap+.012*drift-.062*gather+.035*ask,
-    -.096-.168*listen+.106*up-.292*chin+.173*reach+.067*ask-.044*settle,.48+.52*up);
-  b.face('upperArmL',.036-1.23*chin+.235*shift,0,-1.30+.30*chin+.085*shift);
-  // CMU 144_25 与 79_16：屈肘把手抄起，腕先到高点，掌心向上才送远。
-  // 轻勾一下手指再松开，肘留弯，手不随肩膀往下掉。
-  const wrist=v(-.108,-.415,.021);
-  wrist.lerp(v(-.094,-.018,.212),gather);
-  wrist.lerp(v(.012,-.104,.412),reach);
-  wrist.x-=.064*Math.sin(gather*Math.PI)+.043*ask;
-  wrist.y+=.049*ask-.018*settle;
-  wrist.z-=.087*ask-.020*settle;
-  const roll=rise(offer,.57,.76);
-  const curl=.32+.14*gather-.35*roll;
-  right(b,wrist.add(b.at('upperArmR')),v(-.68+.40*reach,-1,-.32),
-    v(1-.92*roll,roll,.18-.43*roll),curl,.06+.029*reach);
-  if(reach)for(const [i,finger] of ['little','ring','mid','index'].entries()){
-    const lag=.012*i;
-    const bend=rise(offer,.816+lag,.89+lag)-.83*rise(offer,.92+lag,1);
-    b.turn(finger+'2R',0,0,[1.15,1.05,1,.9][i]*1.05*curl+.84*bend);
-  }
-  S.want.brow=.27+.18*listen+.25*reach;
-  S.want.lids=.115*guard+.14*pen+.064*(ask-settle);
+  p.hip(-.014+.003*drift,.882,-.012);
+  b.turn('hips',.04,-.053,-.036);
+  b.turn('spine',.020-.014*up,.086-.18*listen,.054);
+  b.turn('chest',.034-.024*up,-.11,-.045+.02*drift);
+  b.turn('shoulderL',0,-.11,-.085);
+  b.turn('shoulderR',0,.089,-.055+.085*up);
+  planted(p);
+  p.look(.23-.17*up-.074*snap+.012*drift,-.096-.168*listen+.106*up,.48+.52*up);
+  b.face('upperArmL',.036,0,-1.30);
+  right(b,b.at('upperArmR').add(v(-.108,-.415,.021)),v(-.68,-1,-.32),v(1,0,.18),.32,.06);
+  S.want.brow=.27+.18*listen;
+  S.want.lids=.115*(1-up);
   rollForearm(p);
   S.want.whisper=.08+.14*listen;
   S.want.jaw=.053+.068*up+.18*snap;
 }
 
 export function still(p){ watch(p); }
-export function lift(p){ watch(p); }
+export function lift(p){ if(p.m.offer>0)askForPen(p); else watch(p); }
 
 // 她先看过来，再把右手背到身后，踮起左脚等一会儿。左手仍垂在身侧。
 export function heel_peek(p) {

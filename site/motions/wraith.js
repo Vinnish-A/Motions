@@ -10,7 +10,8 @@ const walks={glide,sidle,rush,step_hop};
 function walkingPose(rig, m, S, distance, now) {
   if(m.gait) return m.gait;
   if(!rig.poses)return 'butoh_limp_drag';
-  if(m.prevInWashroomDoorway||Math.abs(S.bank)>.12||now<S.cornerUntil)return 'sidle';
+  // 追踪玩家小幅横移时让这一步落稳，真正转角和过门仍优先侧身。
+  if(m.prevInWashroomDoorway||now<S.cornerUntil||Math.abs(S.bank)>(S.id==='step_hop'?.36:.12))return 'sidle';
   if(m.mode!=='chase'&&m.speed<1.7)return 'butoh_limp_drag';
   if(m.speed>=3.25)return 'rush';
   if(rig.pursuer && m.travel!=null && skipping(m,S,distance))return 'step_hop';
@@ -208,6 +209,13 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   if(m.peek)S.releasing=false;
   else if(rig.pursuer && S.id==='doorway_half_face')S.releasing=true;
   steer(rig,S,m,dt,nowSec,free);
+  // 只数玩家沿她面前方向退开的距离，走廊里她自己走近、玩家横移都不算。
+  if(!chase)S.skipped=false;
+  const away=(state.px-(S.lastX??state.px))*Math.sin(S.facing)+(state.pz-(S.lastZ??state.pz))*Math.cos(S.facing);
+  const facingHer=Math.cos((state.yaw??0)+(state.lookBackBlend||0)*Math.PI-S.facing)>.72;
+  S.retreat=free&&chase&&!still&&facingHer&&away>0&&away<=dt*3.2 ? (S.retreat||0)+away : 0;
+  S.lastX=state.px;
+  S.lastZ=state.pz;
   const waiting=free && !chase && (S.id==='heel_peek'||(S.id==='dead_stillness'&&S.t>=1));
   const rest=watching || m.gaze>0 || m.offer>0 ? 'stare_head_lift'
     : m.gait==='heel_peek'||(!m.gait&&waiting) ? 'heel_peek' : 'dead_stillness';

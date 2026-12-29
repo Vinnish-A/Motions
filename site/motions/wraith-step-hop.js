@@ -1,7 +1,7 @@
 // CMU 104_14 的 320/380/410 帧：左脚迈出、同脚再落、右脚迈出。
 // 路程由关卡给。每个长短拍走 98 cm，收拍后把当前脚位还给快步。
 import {Vector3} from 'three';
-import {freeRight,lowerHipForFoot} from './wraith-v2-walk.js';
+import {lowerHipForFoot} from './wraith-v2-walk.js';
 
 const beat=.98;
 const {PI,sin,cos}=Math;
@@ -10,12 +10,12 @@ function ease(x,a,b){
   return t*t*(3-2*t);
 }
 
+// 玩家当面退开一小步，她才轻轻跟两下。转角、追远和再次起步都不重复。
 export function skipping(m,S,distance){
   if(m.onStairs||m.mode!=='chase'||m.speed<1.9||!m.losDuration)return false;
-  if(S.id==='step_hop')return S.walk.beats<S.walk.end-.06;
-  // 先走出一步。等快步的前脚踩实再借它起跳，不在转弯或扑抓前起跳。
-  return S.id==='glide' && m.losDuration>.27 && m.losDuration<.95 &&
-    distance>4.65 && (S.walk.phase*2)%1<.11;
+  if(S.id==='step_hop')return S.walk.beats<1.94;
+  return !S.skipped && S.retreat>.34 && S.id==='glide' && m.losDuration<1.72 &&
+    distance>4.8 && distance<8.6 && (S.walk.phase*2)%1<.16;
 }
 
 function footPose(p,w,side,q,sign,amplitude){
@@ -23,7 +23,7 @@ function footPose(p,w,side,q,sign,amplitude){
   const f=w.feet[side],active=q<1;
   const u=q%1;
   const first=active && u<.32, second=active && u>=.68;
-  const x=.062*sign;
+  const x=.059*sign;
   const scale=pivot.scale.x;
   const mark=(lead,elapsed)=>pivot.localToWorld(new Vector3(x,.10065,(lead-beat*elapsed)/scale));
   // 两个落点都在世界坐标中固定。离地后收脚向前，只在空中换落点。
@@ -46,24 +46,26 @@ function footPose(p,w,side,q,sign,amplitude){
       point.lerp(b.local(mark(.053,u-.68)),hop);
       f.yaw=S.facing;
     }
-    pitch=.34*ease(u,.12,.39)*(1-ease(u,.48,.77))+.26*ease(u,.86,1);
-    clear=.058*amplitude*sin(PI*(u-.32)/.36)*(first||second?0:1);
+    pitch=.31*ease(u,.13,.39)*(1-ease(u,.49,.76))+.28*ease(u,.81,1);
+    clear=first||second?0:.053*amplitude*sin(PI*(u-.32)/.36)**1.45;
   }else{
-    // 非承重腿先把脚跟折向身后，随后膝盖带脚前送，最后伸小腿。
-    const fold=ease(u,0,.36),reach=ease(u,.21,.95);
-    point.lerp(b.local(mark(.224,u-1)),.24*fold+.76*reach);
-    point.x+=sign*.046*sin(PI*u);
-    pitch=.26+.63*fold-.89*ease(u,.52,.99);
-    clear=amplitude*.156*ease(u,0,.34)*(1-ease(u,.56,1));
+    // 先折小腿再让膝盖赶上。脚跟往后外侧挑，过身时收窄，最后把脚尖抻开。
+    const fold=ease(u,0,.336),reach=ease(u,.176,.96);
+    point.lerp(b.local(mark(.224,u-1)),.163*ease(u,0,.48)+.837*reach);
+    point.x+=sign*(.075*fold-.096*ease(u,.32,.69)+.021*ease(u,.69,1));
+    pitch=.28+.71*fold-.99*ease(u,.375,.98);
+    clear=amplitude*.292*fold*(1-ease(u,.276,.868));
     f.yaw=S.facing;
   }
   // 绕脚掌滚动。若锁住踝点再旋转，趾尖在蹬地时会倒滑约三厘米。
-  const forward=.083*sin(pitch)+.139*(1-cos(pitch));
-  point.z+=forward;
+  const roll=.083*sin(pitch)+.139*(1-cos(pitch));
+  const flick=active?0:ease(u,0,.283)*(1-ease(u,.283,.72));
+  point.z+=roll-.132*flick;
   point.y=.10065+.139*sin(pitch)-.083*(1-cos(pitch))+clear;
   const twist=f.yaw-S.facing;
+  const steer=active?0:sin(PI*u)**2;
   lowerHipForFoot(p,side,point);
-  return {side,point,pitch,yaw:twist+.052*sign};
+  return {side,point,pitch,yaw:twist+sign*(.052+.13*steer),knee:new Vector3(sign*(.057-.157*steer),0,1)};
 }
 
 export function step_hop(p){
@@ -77,28 +79,32 @@ export function step_hop(p){
       feet[side]={anchor,yaw:S.facing,strike:side===lead?0:-1};
     }
     const start=Math.max(0,(.224-b.local(feet[lead].anchor).z)/beat);
-    // 长直道多留一跳，让她走到近处；短距离至少一左一右，给近扑留落脚。
-    const end=Math.min(m.losDuration<.53?5:4,Math.floor((p.dist3D-2.55)/beat));
-    w=S.walk={id:'step_hop',feet,lead,step:w?.step??0,hurry:1,beats:start,end};
+    S.skipped=true;
+    w=S.walk={id:'step_hop',feet,lead,step:w?.step??0,hurry:1,beats:start};
   }else w.beats+=m.travel/beat;
   const q=w.beats+(w.lead==='L'?0:1),u=q%1;
-  const a=PI*q, weight=sin(a+.19), pulse=sin(PI*u)**2;
-  // 第一个小跳轻，第二个放开。髋顶稍迟于手肘，落回原脚时再屈一次膝。
-  const amplitude=.88-.12*cos(PI*w.beats);
-  const bounce=amplitude*ease(u,.09,.505)*(1-ease(u,.505,.80));
-  const high=.844+.111*bounce-.021*sin(PI*ease(u,0,.19))-.019*sin(PI*ease(u,.65,.96));
-  p.hip(.033*weight,high,-.013);
-  b.turn('hips',.015,-.139*cos(a+.15),.07*weight);
-  b.turn('spine',.023-.042*bounce,.176*cos(a+.32),-.104*weight);
-  b.turn('chest',.018,.117*cos(a+.46),-.034-.049*weight);
-  b.turn('shoulderL',0,-.035+.118*cos(a+.42),-.076+.04*weight);
-  b.turn('shoulderR',0,.065*cos(a+.37),.034-.077*weight);
+  const a=PI*q, weight=sin(a+.14), sweep=sin(a+.36);
+  // 一拍借力，一拍轻轻送出去。下沉、挑跟、腾空、落脚依次发生。
+  const amplitude=.871-.113*cos(PI*w.beats);
+  const bounce=amplitude*ease(u,.067,.465)*(1-ease(u,.465,.8));
+  const bend=.014*sin(PI*ease(u,0,.288))+.017*sin(PI*ease(u,.615,1));
+  p.hip(.041*weight,.844+.103*bounce-bend,-.009+.011*bounce);
+  b.turn('hips',.024,-.139*cos(a+.14),.079*weight);
+  b.turn('spine',.056-.035*bounce,.151*cos(a+.36),-.103*weight);
+  b.turn('chest',.013,.114*cos(a+.54),-.034-.076*weight);
+  b.turn('shoulderL',0,-.044-.12*sweep,-.087+.075*weight);
+  b.turn('shoulderR',0,-.088*sweep,.033+.066*weight);
   const legs=[footPose(p,w,'L',q%2,1,amplitude),footPose(p,w,'R',(q+1)%2,-1,amplitude)];
-  for(const {side,point,pitch,yaw} of legs)p.foot(side,point.x,point.y,point.z,pitch,yaw);
-  const sweep=cos(a+.60);
-  b.face('upperArmL',.08+.49*sweep,0,-1.22+.16*pulse);
-  freeRight(b,-.08+.51*sweep,.81+1.04*cos(a+.31),.33+.14*pulse,
-    -.12*weight,.76+.12*sweep);
-  p.look(.024-.062*bounce,-.058-.105*sin(a-.46));
-  S.want.jaw=.067+.035*pulse;
+  for(const {side,point,pitch,yaw,knee} of legs)p.foot(side,point.x,point.y,point.z,pitch,yaw,knee);
+  // 肩先迈一步，手随后从衣摆外摆过去。腾空时略张臂，手指也跟着松开。
+  const follow=sin(a-.14),open=sin(a-.27)**2;
+  b.face('upperArmL',.116-.389*sweep,0,-1.252+.237*open);
+  b.face('upperArmR',.157+.447*sweep,0,1.245-.395*open-.12*weight);
+  b.face('lowerArmR',.675*follow-.589,0,1.488-.234*open-.239*follow);
+  const fingers=b.at('handR').sub(b.at('lowerArmR'));
+  fingers.applyAxisAngle(new Vector3(1,0,0),.088+.075*follow);
+  b.hand('R',fingers,new Vector3(.9,-.42*open,.192));
+  b.fingers('R',.461-.117*open-.099*follow,.047+.026*open);
+  p.look(.048-.064*bounce,-.032-.169*sin(a-.65));
+  S.want.jaw=.067+.035*open;
 }

@@ -60,6 +60,6 @@
 
 [CMU 与 BVH 转换说明](https://github.com/una-dinosauria/cmu-mocap/blob/master/READMEFIRST.txt#L169-L184)。The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217.
 
-- `step_hop` 从平地直道快步的前脚落稳时开始。每拍行进 98 厘米，按剩余距离跳两到五拍，先迈再弹。右臂与左膝相对，左肘以下被动。双手空着。急转、停步或扑抓可打断，收步时先让较低的脚着地。落地只认实际脚底，原地跨步和退步也算，站稳后重启不补响。
+- `step_hop` 从平地直道快步的前脚落稳时开始。只在追逐开始时玩家面对她连续后退、相距 4.8 到 8.6 米时触发。每拍走 98 厘米，两拍后接回快步。参考上面普通跳步第 5.1 秒、俏皮跳步第 3.5 秒，脚跟先向后挑，膝盖随后往前，手在身体两侧稍稍展开。左肘以下被动。双手空着。急转、停步或扑抓可打断，收步时先让较低的脚着地。落地只认实际脚底，原地跨步和退步也算，站稳后重启不补响。
 - `heel_peek` 从平地非追赶的普通静立进入，右脚承重，左脚提跟，右手背到身后，四秒回到起势。注视、要笔、转身、迈步都可接管。无持物和定时音效。
-- `stare_head_lift` 的要笔段沿用关卡给的进度。她想托腮时仍看笔，左手自然落下。右手屈肘、翻掌、递出、勾指。玩家走开可以打断，无接笔事件。近扑仍由 `blackout_blink_lunge` 执行，抓获只认关卡判定。
+- `stare_head_lift` 的要笔段沿用关卡给的进度。参考直播间 [hold_hands_out_wait_and_catch](../../motions/pen-holder-suite.js) 的浅碗手势。双手一起翻掌，指尖朝里，捧到下巴前，偏头迎着玩家。捧起时左肘以下跟随成对手势，松开时用 0.26 秒交还给被动摆臂。这是姿势约束，没有让左手承重。玩家走开可以打断，无接笔事件。近扑仍由 `blackout_blink_lunge` 执行，抓获只认关卡判定。
