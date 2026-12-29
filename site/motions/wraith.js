@@ -1,7 +1,7 @@
 // 筒子楼女鬼的全部动作。位置、速度、碰撞、什么时候现身归 Momo；这里只管身体。
 // 脚踩地、手扒墙、手够镜头都用反解落到实处；坐标是她自己的：+x 左手边，+y 上，+z 正前。
 import * as THREE from 'three';
-import {glide,sidle,rush,stairRest} from './wraith-v2-walk.js';
+import {glide,sidle,rush,stairRest,brakePose} from './wraith-v2-walk.js';
 
 const walks={glide,sidle,rush};
 // 只有筒子楼给实际位移。预览与其他场景保留自己的距离和节拍。
@@ -99,8 +99,12 @@ function steer(rig,S,m,dt,now,free){
     return;
   }
   const stationary=m.speed<.06||m.travel===0;
-  const limit=dt*(stationary ? 6.1 : 9.4);
-  const change=clamp(delta,-limit,limit);
+  // 折返前半拍由眼和肩先找路，出弯时给骨盆留一段减速。
+  const turning=S.pivot?.standing || (stationary && Math.abs(delta)>.49);
+  const age=S.pivot?S.pivot.count*S.pivot.duration+S.pivot.elapsed:0;
+  const limit=dt*(turning ? (4.1+5.65*ramp(age+dt*.5,0,.155))*(.26+.74*ramp(Math.abs(delta),0,.79))
+    : stationary ? 6.1 : 9.4);
+  const change=S.brake&&stationary&&!turning ? 0 : clamp(delta,-limit,limit);
   S.facing=old+change;
   rig.root.rotation.y=S.facing;
   // 玩家在远处横移时只需跟踪目光。避免小角度修正打断直道的单次撑地。
@@ -133,6 +137,20 @@ function collectFeet(b,S){
     const angle=wrap(yaw-S.facing)+(S.landing ? (i?-.11:.074) : (i?-.058:.058));
     return {side,from:b.local(point),pitch,angle,first:side===lift};
   });
+}
+
+function startBrake(b,S,hip){
+  const feet=collectFeet(b,S);
+  const first=feet[0].first?0:1;
+  const support=feet[1-first].from;
+  const front=support.z>.115?1-first:first;
+  const sign=front===0?1:-1;
+  for(const [i,f] of feet.entries()){
+    const z=i===front?clamp(f.from.z+.041,.164,.224):-.093;
+    f.to=V(i?-.085:.085,.10065,z);
+  }
+  const touch=clamp(.066+feet[first].from.distanceTo(feet[first].to)*.24,.078,.18);
+  return {feet,hip,first,sign,touch};
 }
 
 function settleFeet(p,feet,phase){
@@ -185,7 +203,9 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
       rig.from = ch.bones.map(x => x.quaternion.clone()); rig.hipFrom = hips.position.clone();
       rig.blend = rig.initialized ? 0 : 1; rig.initialized = true;
       // 近扑已经收掉了走步器。转到静立时仍须从刚才的落脚点依次收脚。
-      S.gather=rig.pursuer && (S.walk || S.landing) && still && !S.pivoting && !m.stair && !m.peek && !m.whisper && m.travel!=null
+      S.brake=free && id==='dead_stillness' && S.walk?.hurry && !S.bracing && !S.landing &&
+        rig.hipFrom.y>.75 && walks[S.id] ? startBrake(b,S,rig.hipFrom) : null;
+      S.gather=!S.brake && rig.pursuer && (S.walk || S.landing) && still && !S.pivoting && !m.stair && !m.peek && !m.whisper && m.travel!=null
         ? collectFeet(b,S) : null;
       S.landing=null;
       if((still&&!m.stair&&!S.pivoting)||m.peek||m.whisper)S.walk=null;
@@ -242,7 +262,8 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     };
     b.turn('shoulderL', 0, 0, 0); b.turn('shoulderR', 0, 0, 0);
     S.want = { jaw: 0, whisper: .1, brow: 0, lids: 0 }; S.eye = 0;
-    (walks[id] || (rig.poses || POSES)[id])(p);
+    if(S.brake)brakePose(p);
+    else (walks[id] || (rig.poses || POSES)[id])(p);
     const restOnSteps=rig.poses && still && m.stair;
     if(restOnSteps)stairRest(p);
 
@@ -254,14 +275,14 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     S.whisper += (S.want.whisper - S.whisper) * Math.min(1, dt * 40);
     if (!rig.poses) ch.setFacialHorrorMorph(S.whisper * (1 - S.jaw * .55), S.jaw);
 
-    rig.blend = Math.min(1, rig.blend + dt / (S.gather ? (rig.hipFrom.y<.7 ? .36 : .23) : id === 'blackout_blink_lunge' ? .07 : id === 'stair_crawl' ? .24 : walks[id] ? .29 : .16));
+    rig.blend = Math.min(1, rig.blend + dt / (S.brake ? .178 : S.pivoting ? .106 : S.gather ? (rig.hipFrom.y<.7 ? .36 : .23) : id === 'blackout_blink_lunge' ? .07 : id === 'stair_crawl' ? .24 : walks[id] ? .29 : .16));
     if (rig.blend < 1) {
       const old = 1 - rig.blend * rig.blend * (3 - 2 * rig.blend);
       ch.bones.forEach((x,i)=>{
-        if((S.walk||restOnSteps||S.pivoting) && /^(hips|upperLeg|lowerLeg|foot)/.test(x.name))return;
+        if((S.walk||restOnSteps||S.pivoting||S.brake) && /^(hips|upperLeg|lowerLeg|foot)/.test(x.name))return;
         x.quaternion.slerp(rig.from[i],old);
       });
-      if(!S.walk&&!restOnSteps&&!S.pivoting)hips.position.lerp(rig.hipFrom,old);
+      if(!S.walk&&!restOnSteps&&!S.pivoting&&!S.brake)hips.position.lerp(rig.hipFrom,old);
       if(S.gather){
         p.settling=true;
         settleFeet(p,S.gather,rig.blend);

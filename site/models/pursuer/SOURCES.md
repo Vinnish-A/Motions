@@ -40,3 +40,9 @@
 ## 轻步试装
 
 沿用上文 ACCAD C05 的步相与肢体轨迹，源数据未注明演员年龄。参考吉邉尚希[走る女の子](https://www.clipstudio.net/oekaki/archives/151955)的落地、蓄力、换脚和松握示范，在原骨架上调整站姿、双脚间距、屈肘和肩胯倾角。Game Asset Studio 的 [Satomi](https://www.gameassetstudio.com/ja/asset/asset_0009) 与 [Honoka](https://www.gameassetstudio.com/ja/asset/asset_0007) 是候选角色包，本试装未导入其模型或动作。
+
+## 肩肘、急停、转身与暗眼试装
+
+[Poly Molly · High-school student (girl)](https://polymolly.dev/characters/student-jp-f) 的 Basic GLB，按 [Poly Molly Free License 1.2](https://polymolly.dev/license) 在作品中改绑。下载文件 SHA-256 为 `313aaa1cb3373d2f98139360827a8b36da9ec0307f02583e29d3fcc676ba6c39`。在 Motions 根目录用 `python3 -B tools/bake_wraith_arms.py /path/to/student.glb` 生成 walkKeys 和 runKeys，需 NumPy 和 SciPy。源文件留在本地，不作为素材包分发。
+
+源 Walk 与 Run 是作者制作的程序动画。仅取肩臂运动，在寞寞身上与上文 ACCAD 的落脚、肩胯和上臂偏差合用。左大臂跟步，肘下继续被动。急停从当下的快走或小跑进入，以当前脚位收步。转身让肩胸先转，外侧手臂随后收回。两者均不持物，重启沿用实际脚位。近扑、贴耳、失衡撑地和瞬移打断另走原状态。眼球沿用项目原模型，降低角膜镜面反光，眼白与浊眼分别压暗。

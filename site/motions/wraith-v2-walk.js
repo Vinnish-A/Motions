@@ -122,7 +122,7 @@ function gait(p,id){
     const progress=w.support*.5-((stand?left:right).z*scale+.016)/w.stride;
     w.phase=(stand?0:.5)+clamp(progress,.035,w.support-.042);
     w.started=S.dist;
-    w.fromHeight=p.hips.position.y;
+    w.startHip=p.hips.position.clone();
   }
   for(const side of sides){
     const s=side==='L'?1:-1;
@@ -280,44 +280,88 @@ function plant(p,crouch){
   }
 }
 
-function arms(p,swing,run,side,stair,jog){
-  const {b}=p;
-  // 左肩随步相，左上臂跟着摆，肘下由残连组织带动。
-  const sample=p.S.walk.sample;
-  const drag=sample ? .038-1.98*sample.left : 0;
-  const fast=p.S.walk.hurry;
-  const brisk=fast*(1-run);
-  b.face('upperArmL',mix(.075+.125*run+(.082+.032*run+.108*brisk)*swing,drag,jog),0,-1.31-.025*side+.055*fast);
-  // 右肘随反侧腿摆到身后，前臂屈起，手指松曲。只在扑抓时翻掌。
-  const shoulder=b.at('upperArmR');
-  const back=run*(1-swing)*.5;
-  const hand=shoulder.clone().add(v(-.076-.04*side-.043*stair-.015*run,
-    -.407+.041*stair+.012*swing+.009*run+.061*back*back,
-    .026+.059*stair+.103*swing-.072*run-.045*back));
-  // 赶上来时屈肘收手，前摆稍高，手掌不越过胸口。
-  hand.y+=brisk*(.077+.032*swing+.014*swing*swing);
-  hand.z+=brisk*(.035*swing+.014);
-  const pole=v(-.37+.22*run,-.62,-.85);
-  if(sample){
-    // 原片在前摆时手臂会横过胸口。收窄横摆，肘、腕仍沿各自的动捕轨迹。
-    const {ex,ey,ez,xr,yr,zr}=sample;
-    const target=shoulder.clone().add(v(-.049+.32*xr,-.158+.51*yr,-.034+.70*zr));
-    hand.lerp(target,jog);
-    pole.lerp(v(-.19+ex,-.61+ey,-.88+ez).normalize(),jog);
-  }
-  const bend=Math.abs(p.S.bank);
-  hand.y+=.142*bend;
-  hand.z+=.062*bend;
-  hand.x-=.087*Math.max(0,p.S.bank);
-  const inside=jog*ease(hand.z-shoulder.z,.08,.19);
-  hand.x=Math.min(hand.x,p.hips.position.x-.19-.036*brisk-.033*run-.012*jog+.050*inside);
-  b.limb('upperArmR','lowerArmR','handR',hand,pole);
-  const dir=b.at('handR').sub(b.at('lowerArmR')).normalize();
-  b.hand('R',dir,v(.96,.08-.12*jog,.18-.12*jog));
-  b.fingers('R',.32+.75*fast+.10*jog+.04*jog*(1-swing),.052-.026*fast);
-  if(fast)b.turn('thumb1R',.15,-.14,.41+.29*fast);
+
+// 以左脚接地为零相位。左、右大臂和右前臂相对垂线的角度、肩膀先行量，毫弧度。
+// Poly Molly student-jp-f 的 Walk / Run 经 tools/bake_wraith_arms.py 转换。
+const walkKeys=[
+  [-301,56,698,292],
+  [-277,32,727,224],
+  [-209,-36,707,122],
+  [-107,-138,642,0],
+  [15,-260,540,-122],
+  [137,-382,418,-224],
+  [239,-484,295,-292],
+  [307,-552,190,-316],
+  [331,-576,118,-292],
+  [307,-552,90,-224],
+  [239,-484,109,-122],
+  [137,-382,174,0],
+  [15,-260,275,122],
+  [-107,-138,396,224],
+  [-209,-36,519,292],
+  [-277,32,625,316],
+];
+const runKeys=[
+  [-644,-1,1544,524],
+  [-600,-46,1601,404],
+  [-479,-165,1558,219],
+  [-294,-350,1432,0],
+  [-75,-570,1238,-219],
+  [145,-789,1006,-404],
+  [330,-974,772,-525],
+  [449,-1095,566,-569],
+  [494,-1139,429,-529],
+  [454,-1099,374,-402],
+  [327,-972,408,-218],
+  [143,-788,539,0],
+  [-75,-570,734,218],
+  [-293,-352,964,402],
+  [-477,-168,1198,529],
+  [-604,-41,1400,569],
+];
+function armKeys(phase,run){
+  const t=16*(phase-Math.floor(phase)),i=Math.floor(t),u=t-i;
+  const key=(n,j)=>mix(walkKeys[n&15][j],runKeys[n&15][j],run)*.001;
+  return walkKeys[0].map((_,j)=>{
+    const a=key(i-1,j),b=key(i,j),c=key(i+1,j),d=key(i+2,j);
+    return b+.5*u*(c-a+u*(2*a-5*b+4*c-d+u*(3*(b-c)+d-a)));
+  });
 }
 
+// 先摆肱骨，再让前臂沿自己的弧线跟上。用角色原骨长求腕点与肘朝向。
+function freeRight(b,upper,fore,open,roll,curl){
+  const shoulder=b.at('upperArmR'),elbow=b.at('lowerArmR');
+  const arm=v(-open,-cos(upper),sin(upper)).setLength(shoulder.distanceTo(elbow));
+  const lower=v(.055+roll*.26,-cos(fore),sin(fore)).setLength(elbow.distanceTo(b.at('handR')));
+  const hand=shoulder.add(arm).add(lower);
+  // 指尖经过衣襟时向外绕弧，平滑卸去横摆，避免到边界突然折返。
+  const hip=b.at('hips');
+  const edge=hip.x-.231+.066*ease(hand.z-hip.z,.09,.23);
+  hand.x-=.5*(hand.x-edge+Math.hypot(.021,hand.x-edge));
+  b.limb('upperArmR','lowerArmR','handR',hand,arm);
+  const dir=b.at('handR').sub(b.at('lowerArmR')).normalize().applyAxisAngle(v(1,0,0),.06+roll*.4);
+  b.hand('R',dir,v(.96,.04+roll,.14-roll));
+  b.fingers('R',curl,.044-.016*curl);
+  b.turn('thumb1R',.17,-.13,.37+.28*curl);
+}
+
+function arms(p,swing,side,stair,jog,keys){
+  const {b,S}=p,w=S.walk;
+  const fast=w.hurry,slow=1-fast;
+  const [left,upper,fore,lead]=keys;
+  const bank=S.bank,bend=Math.abs(bank);
+  const sample=w.sample;
+  // 只取真人动捕的非对称部分，保留少女走跑的肩肘节奏。肘以下仍由重力解算。
+  const leftArc=left*(1.12-.18*jog)+jog*.18*(sample?.left??0);
+  b.face('upperArmL',mix(.075+.082*swing,-leftArc,fast),0,
+    -1.31+.085*fast+.09*bend+.037*lead);
+  const follow=sin(2*PI*w.phase-.31);
+  const back=upper-.045*follow+jog*(.24*(sample?.ez??0)-.138+.26*ease(-upper,.38,1.15));
+  const fold=fore+.12*(1-jog)+jog*(.16*(sample?.zr??0)-.039*ease(-upper,.57,1.12))+.12*lead+.19*bend;
+  freeRight(b,mix(-.25+.21*swing,back,fast),mix(.35+.27*swing,fold,fast),
+    .36+.075*lead+.14*bend+.13*Math.max(0,bank)+.08*side+.06*stair,
+    fast*(.19*follow-.06*lead),.38*slow+fast*(1.10+.09*lead-.12*follow));
+}
 // 她失去平衡时右掌接住重心，离地才能前扑。腕高按裸掌压平时的厚度设置。
 const touch=.355,lift=.455;
 function brace(p,w){
@@ -340,6 +384,41 @@ function brace(p,w){
   b.fingers('R',.18-.18*reach,.085+.035*reach);
 }
 
+// 直道刹停保留前后脚。悬空脚接住最后一步，另一脚等它踏实才跟进。
+export function brakePose(p){
+  const {b,S,t}=p,r=S.brake;
+  const land=ease(t,0,r.touch),gather=ease(t,r.touch,r.touch+.184);
+  const load=ease(t,0,r.touch+.046)*(1-ease(t,r.touch+.046,.437));
+  const swing=ease(t,.045,.208)*(1-ease(t,.208,.52));
+  const {sign}=r;
+  const settle=ease(t,0,.31);
+  const hip=r.hip;
+  p.hip(mix(hip.x,sign*.019,settle)+.021*sign*load,
+    mix(hip.y,.861,settle)-.033*load,mix(hip.z,.018,settle)+.037*load);
+  b.turn('hips',.049+.043*load,-.12*sign,.033*sign*load);
+  b.turn('spine',.051+.056*load,sign*(.147+.102*load),-.046*sign*load);
+  b.turn('chest',.013+.042*swing,sign*(.054+.10*swing),-.03);
+  b.turn('shoulderR',0,.108*sign*swing,.02+.066*swing);
+  b.turn('shoulderL',0,-.047+.096*sign*load,-.097-.04*swing);
+  const legs=r.feet.map((f,i)=>{
+    const u=i===r.first?land:gather;
+    const point=f.from.clone().lerp(f.to,u),pitch=f.pitch*(1-u);
+    const arc=i===r.first ? .016 : .04;
+    point.y=Math.max(point.y,ankle+.147*sin(Math.max(0,pitch)))+arc*sin(PI*u);
+    lowerHipForFoot(p,sides[i],point);
+    return {point,pitch,yaw:mix(f.angle,i?-.062:.062,u)};
+  });
+  for(const [i,{point,pitch,yaw}] of legs.entries()){
+    p.foot(sides[i],point.x,point.y,point.z,pitch,yaw);
+  }
+  const follow=sign*(.17+.32*swing);
+  b.face('upperArmL',.035+follow,0,-1.28+.094*swing);
+  freeRight(b,-.26+.64*follow,.38+follow+.15*swing,.37+.16*load,-.12*swing,.66+.28*load);
+  p.look(.053+.042*load,-.033*sign);
+  S.want.brow=.12*load;
+  S.want.jaw=.086+.072*swing;
+}
+
 // 转到下一条路径时用交替的小步卸掉旧方向。寻路可在中途停下或恢复。
 function pivotStep(p){
   const {b,S,dt}=p,r=S.pivot;
@@ -348,13 +427,18 @@ function pivotStep(p){
   const {duration}=r;
   r.elapsed+=dt;
   const u=clamp(r.elapsed/duration,0,1),k=mix(u,ease(u,0,1),.23);
-  const s=r.direction,load=sin(PI*(r.count+u)/r.steps);
-  const swing=sin(PI*u);
-  const sway=(r.lift===0?-1:1)*.036*swing;
-  p.hip(sway,mix(r.height,.844-.028*load-.009*swing,ease(r.count+u,0,.66)),-.024);
-  b.turn('hips',.063,-.18*s*load,.05*swing);
-  b.turn('spine',.068,.29*s*load,-.06*s*load);
-  b.turn('chest',.016,.26*s*load,-.025);
+  const s=r.direction,progress=(r.count+u)/r.steps;
+  const swing=sin(PI*u),load=sin(PI*progress);
+  const lead=sin(PI*ease(progress,0,.84));
+  const trailing=sin(PI*ease(progress,.20,1));
+  const support=r.lift===0?-1:1;
+  const sway=support*.031*swing-.019*s*load;
+  p.hip(sway,mix(r.height,.852-.029*load-.008*swing,ease(r.count+u,0,.66)),-.013-.021*lead);
+  b.turn('hips',.047+.025*load,s*(.106*trailing-.17*lead),support*.048*swing);
+  b.turn('spine',.039+.036*load,s*(.35*lead-.088*trailing),-.072*s*load);
+  b.turn('chest',.022,s*(.26*lead-.126*trailing),-.021-.037*s*trailing);
+  b.turn('shoulderL',0,.20*s*lead,-.083-.053*trailing);
+  b.turn('shoulderR',0,.14*s*lead,.014+.071*trailing);
   const legs=sides.map((side,i)=>{
     const sign=i?-1:1,free=i===r.lift,foot=r.feet[i];
     const point=b.local(foot.point);
@@ -406,12 +490,11 @@ function pivotStep(p){
       r.feet[i]={point:b.ch.modelPivot.localToWorld(point),pitch,yaw:S.facing+twist};
     }
   }
-  b.face('upperArmL',.18,0,-1.28);
-  const hand=b.at('upperArmR').add(v(-.125-.10*load,-.36+.07*load,.085));
-  b.limb('upperArmR','lowerArmR','handR',hand,v(-.42,-.6,-.78));
-  b.hand('R',b.at('handR').sub(b.at('lowerArmR')).normalize(),v(1,0,0));
-  b.fingers('R',.53,.05);
-  p.look(.046,-.08*s*load);
+  // 外侧臂落在胸线之后，到最后一步才收回。内侧肘让开转向空间。
+  const sweep=s*(.53*lead-.44*trailing);
+  b.face('upperArmL',.073-sweep,0,-1.29+.23*load);
+  freeRight(b,-.24-sweep,.49-.69*sweep+.21*trailing,.38+.37*trailing,.15*s*load,.79-.17*load);
+  p.look(.039-.05*lead,-.085*s*lead);
   if(u===1){
     r.lift=1-r.lift;
     r.elapsed-=duration;
@@ -507,13 +590,19 @@ export function travelPose(p,id,offset){
     const attack=p.chase ? 1-ease(p.dist3D,2.5,3.40) : 0;
     hips=mix(upright,hips,Math.max(stumble,attack));
   }
-  if(w.started!=null)hips=mix(w.fromHeight,hips,ease(S.dist-w.started,0,.37));
+  if(w.started!=null)hips=mix(w.startHip.y,hips,ease(S.dist-w.started,0,.37));
   const turn=w.pivot?w.pivot.yaw*(1-ease(w.phase-w.offset,w.pivot.start,w.pivot.end+.3)):0;
   const hipYaw=mix(-(stair ? .132 : .128)*cos(a),.76*(sample?.hip??0),carry);
+  const keys=armKeys(w.phase,jog),lead=keys[3]*w.hurry;
   const twistBack=sample ? .42*sample.yaw-hipYaw : 0;
   const tiltBack=sample ? .38*sample.bank-.53*sample.roll : 0;
   const sway=sample ? -.18*sample.lean : 0;
   p.hip((stair ? .023 : .012)*weight+carry*sway+.03*twist-.04*crouch,mix(hips,.422,crouch),-.016);
+  if(w.started!=null){
+    const k=1-ease(S.dist-w.started,0,.35);
+    p.hips.position.x=mix(p.hips.position.x,w.startHip.x,k);
+    p.hips.position.z=mix(p.hips.position.z,w.startHip.z,k);
+  }
   b.turn('hips',mix(.032+.022*run,.515,crouch),
     turn+mix(hipYaw-.16*twist,-.11*cos(a),crouch),
     mix(mix((stair ? .033 : .017)*weight,.53*(sample?.roll??0),carry),-.24,crouch));
@@ -523,13 +612,13 @@ export function travelPose(p,id,offset){
     mix(mix(.092*cos(a-.15),.56*twistBack,jog)+twist*.31,.255,stumble),
     mix(mix(-.015*weight,.62*tiltBack,jog)-.115*twist,.09,stumble));
   b.turn('chest',mix(.034-.027*w.hurry+.018*anticipation,.73,stumble),
-    mix(mix(.042*cos(a-.25),.44*twistBack,jog)+twist*.38,.26,stumble),
+    mix(mix(.042*cos(a-.25),.44*twistBack,jog)+twist*.38+(.3-.18*jog)*lead,.26,stumble),
     mix(-.055+.037*w.hurry-.077*twist+.38*tiltBack*jog,.04,stumble));
-  b.turn('shoulderL',0,-.035+.079*w.hurry*cos(a-.16),-.135+.058*w.hurry);
-  b.turn('shoulderR',0,mix(.048-.088*run+.12*jog*(sample?.yaw??0),.41,stumble),mix(.026+.24*jog*(sample?.bank??0),.03,stumble));
+  b.turn('shoulderL',0,-.035+.32*lead,-.135+.058*w.hurry-.092*lead);
+  b.turn('shoulderR',0,mix(.048-.088*run+.25*lead,.41,stumble),mix(.026+.083*lead+.14*jog*(sample?.bank??0),.03,stumble));
   if(offset)p.hips.position.add(offset);
   plant(p,crouch);
-  arms(p,cos(a-.35),run,side,stair,jog);
+  arms(p,cos(a-.35),side,stair,jog,keys);
   S.bracing=false;
   if(stumble){
     b.face('upperArmL',.75,0,-1.07,stumble);

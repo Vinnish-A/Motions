@@ -20,13 +20,14 @@ export function head(ch,gltf){
     }
     const iris=name.startsWith('EyeIris'), white=name.startsWith('EyeWhite');
     const line=name.startsWith('FaceBrow')||name.startsWith('FaceEyeline');
-    const Material=iris?T.MeshPhysicalMaterial:T.MeshStandardMaterial;
+    const Material=(iris||white)?T.MeshPhysicalMaterial:T.MeshStandardMaterial;
     const mat=new Material({
       map:src.material.map,side:T.DoubleSide,alphaTest:line?.35:0,
-      color:iris?0x796e66:white?0x928580:line?0x453439:0x4b2a2d,
-      roughness:iris?.18:white?.32:.77
+      color:iris?0x584f49:white?0x736762:line?0x453439:0x4b2a2d,
+      roughness:iris?.33:white?.64:.77
     });
-    if(iris){mat.clearcoat=.82;mat.clearcoatRoughness=.15;}
+    if(iris||white)mat.specularIntensity=iris?.15:.085;
+    if(iris){mat.clearcoat=.055;mat.clearcoatRoughness=.29;}
     if(white||iris){
       mat.customProgramCacheKey=()=>name;
       mat.onBeforeCompile=sh=>{
@@ -53,7 +54,7 @@ export function head(ch,gltf){
             c*=1.-vec3(.55,.79,.80)*min(1.,rim+.3*vein);
           `:`
             float textureGrain=n3(rest*1300.);
-            c=mix(c,vec3(.083,.093,.089)*(.72+.28*a+.24*textureGrain),haze*.83);
+            c=mix(c,vec3(.041,.046,.043)*(.72+.28*a+.24*textureGrain),haze*.83);
           `}
           diffuseColor.rgb=c;
         `);
