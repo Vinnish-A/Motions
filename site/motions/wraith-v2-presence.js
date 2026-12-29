@@ -1,5 +1,5 @@
 // +X 是寞寞自己的左边。左肘以下始终由被动摆臂解算。
-import {Vector3} from 'three';
+import {Quaternion,Vector3} from 'three';
 
 const v = (x,y,z) => new Vector3(x,y,z);
 const clamp = (x,a,b) => Math.min(b,Math.max(a,x));
@@ -9,6 +9,7 @@ function rise(x,a,b) {
 }
 
 function onToe(p,heel) {
+  p.S.heel=heel;
   p.foot('R',-.104,.101,.089,0,-.17);
   // 踝绕前掌滚向趾尖。三个支点取原配裸足相对脚踝的高度和前伸量。
   const pitch=.43*heel,c=Math.cos(pitch),s=Math.sin(pitch);
@@ -17,7 +18,15 @@ function onToe(p,heel) {
   p.foot('L',.088+forward*Math.sin(.07),y,-.065+forward*Math.cos(.07),pitch,.07,v(.15-.58*heel,0,1));
 }
 
+export function settleStance(p,from,u){
+  // 重心交给右腿，脚跟落下比手掌晚。接笔时保持在前掌上，不用先落地再踮一次。
+  const heel=p.S.heel;
+  const k=rise(u,heel<from ? .14 : 0,1);
+  onToe(p,from+(heel-from)*k);
+}
+
 function planted(p) {
+  p.S.heel=0;
   p.foot('L', .088,.101,-.065,0,.07);
   p.foot('R',-.104,.101, .089,0,-.17);
 }
@@ -167,6 +176,15 @@ export function peek(p) {
   // 近处从门洞绕到面向玩家的棱边，先让过正面，再朝里扣。
   const close=1-rise(Math.abs(hand[through]-b.ch.root.position[through]),.29,.32);
   anchor[through]+=forward*(.041+.098*close*rise(t,.335,.435));
+  // 贴着中柱转入时先收肘。跑步前摆的手要让过柱面，不能在扣指前多刮一次墙。
+  if(close && cross && S.gather){
+    const axis=v(0,1,0).cross(v().setComponent(through==='x'?0:2,forward));
+    p.constrain=()=>{
+      const tuck=.34*close*rise(t,0,.114)*(1-rise(t,.133,.29));
+      const arm=b.B('upperArmR');
+      b.setWorld(arm,arm.getWorldQuaternion(new Quaternion()).premultiply(new Quaternion().setFromAxisAngle(axis,tuck)));
+    };
+  }
   const grip=b.local(anchor);
   grip.y-=.057*rise(t,.4,1.19);
   const advance=clamp((grip.z-.43)*1.16,0,.245);
@@ -177,14 +195,16 @@ export function peek(p) {
   const stretch=show*close;
   const leanIn=stretch*(1-rise(p.eye.length(),2.4,4.0));
   const twist=.54*cross*reach;
-  p.hip(s*(.018+.024*show+(.06+.049*cross)*stretch),.864-.14*advance-.025*stretch-.052*leanIn,
-    -.012+advance*.6+lean+.044*stretch+.12*leanIn+.062*cross*stretch);
+  p.hip(s*(.018+.024*show+(.185-.076*cross)*stretch),.864-.14*advance-.025*stretch-.052*leanIn,
+    -.012+advance*.6+lean+.12*leanIn+.055*cross*stretch);
   b.turn('hips',.056,twist*.28,0);
   b.turn('spine',.081+advance*.82+.12*stretch+.42*leanIn+.11*cross*stretch,twist*.44,-s*(.036+.33*show+.19*stretch));
   b.turn('chest',.048+.04*read,twist*.28,-s*.17*show);
   b.turn('shoulderR',0,.16+.35*reach-1.5*cross*leanIn,-.017);
   b.turn('upperArmL',-.01,-.053,-1.25);
-  planted(p);
+  // 门柱离得近，膝盖朝开口折，靠墙一侧的脚尖留在柱后。
+  p.foot('L',.088,.101,-.065,0,.07,v(.16+s*close,0,1));
+  p.foot('R',-.104,.101,.089-.021*close,0,-.17,v(-.16+s*1.05*close,0,1));
   p.look(.33-.13*show-.078*read+.106*shy,-s*(.12+.274*show-.10*read));
   S.want.brow=.21+.3*show+.17*shy;
   S.want.lids=.08*(1-read)+.145*shy;

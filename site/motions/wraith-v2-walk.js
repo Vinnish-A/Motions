@@ -124,6 +124,7 @@ function gait(p,id){
     w.phase=(stand?0:.5)+clamp(progress,.035,w.support-.042);
     w.started=S.dist;
     w.startHip=p.hips.position.clone();
+    w.startRotation=p.hips.quaternion.clone();
   }
   for(const side of sides){
     const s=side==='L'?1:-1;
@@ -412,6 +413,8 @@ export function brakePose(p){
   p.hip(mix(hip.x,sign*.019,settle)+.021*sign*load,
     mix(hip.y,.861,settle)-.033*load,mix(hip.z,.018,settle)+.037*load);
   b.turn('hips',.049+.043*load,-.12*sign,.033*sign*load);
+  // 先卸掉跑步留下的骨盆旋转，再按这一帧的真实髋位解算脚掌。
+  b.B('hips').quaternion.slerp(r.rotation,1-ease(t,0,.19));
   b.turn('spine',.051+.056*load,sign*(.147+.102*load),-.046*sign*load);
   b.turn('chest',.013+.042*swing,sign*(.054+.10*swing),-.03);
   b.turn('shoulderR',0,.108*sign*swing,.02+.066*swing);
@@ -429,11 +432,12 @@ export function brakePose(p){
     }
     point.y=Math.max(point.y,ankle+.139*sin(Math.max(0,pitch))-.083*(1-cos(pitch)))+arc*sin(PI*u);
     lowerHipForFoot(p,sides[i],point);
-    return {point,pitch,yaw:mix(f.angle,i?-.062:.062,u)};
+    return {point,pitch,yaw:mix(f.angle,f.toYaw,u)};
   });
   for(const [i,{point,pitch,yaw}] of legs.entries()){
     p.foot(sides[i],point.x,point.y,point.z,pitch,yaw);
   }
+  if(r.stand)S.heel=0;
   const follow=sign*(.17+.32*swing);
   b.face('upperArmL',.035+follow,0,-1.28+.094*swing);
   freeRight(b,-.26+.64*follow,.38+follow+.15*swing,.292+.12*load,-.12*swing,.66+.28*load);
@@ -626,6 +630,7 @@ export function travelPose(p,id,offset){
   b.turn('hips',mix(.032+.022*run,.515,crouch),
     turn+mix(hipYaw-.16*twist,-.11*cos(a),crouch),
     mix(mix((stair ? .033 : .017)*weight,.53*(sample?.roll??0),carry),-.24,crouch));
+  if(w.startRotation)p.hips.quaternion.slerp(w.startRotation,1-ease(S.dist-w.started,0,.29));
   // 动捕胸线是整段躯干的倾角。保留落地与蹬伸间的变化，避免与骨盆前倾叠加。
   const runPitch=.078+.63*((sample?.pitch??.2)-.2);
   b.turn('spine',mix(mix(pitch+.028*brisk,runPitch,jog)+.052*bank,.71,stumble),

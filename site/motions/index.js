@@ -243,3 +243,4 @@ export { ritualHost as ritual_seated_host } from './ritual-seated-host.js';
 export { step_hop } from './wraith-step-hop.js';
 export { heel_peek } from './wraith-v2-presence.js';
 export { wraith_grab } from './wraith-grab.js';
+export { wraith_reach } from './wraith-reach.js';
