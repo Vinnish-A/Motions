@@ -32,8 +32,8 @@
 ## 4. 复现构建命令
 
 ```bash
-# --tower 只读取页面中的基础骨架，另存 wraith-v2/watcher-data.js。
-python3 tools/build_momo_wraith.py --tower ../site/dev/tongzilou.html
+# --tower 只读取页面中的基础骨架，另存 pursuer/rig/watcher-data.js。
+python3 tools/build_momo_wraith.py --tower ../site/play/tongzilou.html
 python3 tools/build.py
 python3 tools/smoke.py
 ```

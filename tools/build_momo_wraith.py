@@ -2098,7 +2098,7 @@ def build_wraith(src_path: Path, out_path: Path, tower_html: Path | None = None)
             "hair": pil_to_data_url(out_hair_img, "JPEG", quality=86, max_dim=512),
             "hairBack": pil_to_data_url(out_hback_img, "JPEG", quality=85, max_dim=512),
         }
-        export_watcher(tower_html, out_path.parent / "wraith-v2/watcher-data.js", gltf, bin_buf, prim_records, textures_urls)
+        export_watcher(tower_html, out_path.parent / "pursuer/rig/watcher-data.js", gltf, bin_buf, prim_records, textures_urls)
 
 
 def main() -> None:
