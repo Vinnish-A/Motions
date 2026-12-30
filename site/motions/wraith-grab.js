@@ -7,8 +7,8 @@ const lift=(t,a,b)=>{
   return k*k*(3-2*k);
 };
 
-export const frontGrab={duration:1.52,cues:[[0,'impact'],[1.12,'slam']]};
-export const rearGrab={duration:2.62,cues:[[0,'embrace'],[.95,'crack'],[1.36,'slump'],[2.35,'reveal']]};
+export const frontGrab={duration:1.13,cues:[[0,'impact'],[.32,'pull'],[.93,'slam']]};
+export const rearGrab={duration:2.15,cues:[[0,'embrace'],[.95,'crack'],[1.36,'slump'],[1.95,'reveal']]};
 
 // 跑动中已碰到玩家，从她扣紧手腕或环过肩膀的那一刻接回。
 function tackle(clip,join,at,cues){
@@ -17,7 +17,7 @@ function tackle(clip,join,at,cues){
     cues:[...cues,...clip.cues.slice(1).map(([time,name])=>[time+delay,name])]};
 }
 const frontDive=tackle(frontGrab,.68,.14,[[0,'tackle'],[.127,'strain']]);
-const rearDive=tackle(rearGrab,.84,.29,[[0,'tackle'],[.14,'strain'],[.21,'stumble'],[.44,'stumble']]);
+const rearDive=tackle(rearGrab,.84,.29,[[0,'tackle'],[.14,'strain'],[.21,'stumble'],[.44,'stumble'],[.855,'breath']]);
 
 export function grabClip(rear,dive){
   if(dive)return rear?rearDive:frontDive;
@@ -32,11 +32,12 @@ export function grabBeats(elapsed,rear,dive=null){
   const cut=clip.cues.at(-1)[0];
   // 变脸和尖啸按同一时刻硬切。第一拍先露齿，眼睛和头在切入后继续冲向镜头。
   const slam=elapsed>=cut ? 1 : 0;
-  const close=lift(elapsed,cut,clip.duration);
+  // 突然扑入，最先撞近的是肩颈。牙齿先咬紧，头已经压到跟前才松开下颌。
+  const close=1-(1-lift(elapsed,cut,clip.duration))**2;
   if(rear)return {
     ...common,wrap:beat(0,.24),hold:beat(.18,.68),lean:beat(.38,.88),
     twist:beat(.94,1.045),slump:beat(1.01,1.36),
-    bend:beat(1.58,2.21),tilt:beat(1.89,2.25),
+    bend:beat(1.48,1.96),tilt:beat(1.63,2.01),
     slam,close
   };
   // 原片 .14 秒已经在用力拉腕。提前 80 毫秒接上它的速度，接缝处腕点不急停再起。
@@ -44,7 +45,7 @@ export function grabBeats(elapsed,rear,dive=null){
   const pulling=lead>0 ? clip.at-.04+Math.max(0,.08-lead)**2/.16 : t;
   return {
     ...common,wrap:beat(0,.097),pull:lift(pulling,.05,.305),raise:beat(.272,.637),
-    tilt:beat(.665,.99),slam,close
+    tilt:beat(.66,.96),slam,close
   };
 }
 
@@ -146,7 +147,7 @@ function expression(p,roll,pitch,yaw,smile,panic){
   b.face('neck',pitch*.42,yaw*.53,roll*.43);
   b.face('head',pitch,yaw,roll);
   const {close}=m.grip;
-  p.grabFace={close,open:.024*(1-panic)+(.60+.398*close)*panic,wide:.04+.96*panic,panic,
+  p.grabFace={close,open:.024*(1-panic)+(.120+.51*lift(close,.17,.97))*panic,wide:.04+.96*panic,panic,
     smile:smile*(1-panic)};
 }
 
@@ -167,10 +168,10 @@ function front(p,g){
   b.hand('R',b.at('handR').sub(b.at('lowerArmR')).normalize(),v(.19,-.91,-.56));
   b.fingers('R',.12+1.02*wrap,.12-.08*wrap);
   b.turn('thumb1R',.16,-.34,.28+.33*wrap);
-  const roll=-.31+.24*raise+.35*tilt-.53*slam-.09*close;
-  const pitch=.43-.34*raise-.065*tilt-.045*slam+.078*close;
+  const roll=-.31+.24*raise+.35*tilt-.50*slam+.13*close;
+  const pitch=.43-.34*raise-.065*tilt+.121*slam+.076*close;
   eye.copy(b.at('head')).add(v(.04-.061*raise,-.235+.228*raise,.48));
-  expression(p,roll,pitch,.15-.16*raise+.31*tilt-.143*slam+.16*close,.08+.92*tilt,slam);
+  expression(p,roll,pitch,.15-.16*raise+.31*tilt-.29*slam+.22*close,.08+.92*tilt,slam);
 }
 
 function behind(p,g){
@@ -192,8 +193,8 @@ function behind(p,g){
   const axis=b.at('handR').sub(b.at('lowerArmR')).normalize();
   b.hand('R',axis,v(.2,-.45,-1));
   b.fingers('R',.22+.64*wrap+.18*hold+.26*twist,.054);
-  const pitch=.135-.067*wrap+.41*twist+.25*slump+.08*bend-.25*slam+.10*close;
-  const roll=.07-.25*wrap+.235*twist+.25*tilt-.52*slam;
+  const pitch=.135-.067*wrap+.41*twist+.25*slump+.08*bend-.068*slam+.066*close;
+  const roll=.07-.25*wrap+.235*twist+.25*tilt-.14*slam-.30*close;
   eye.set(-.02,1.443-.243*twist,.29+.08*slump);
   expression(p,roll,pitch,1.02*(lean-twist)+.15*twist+.2*tilt-.09*slam,.15+.46*wrap-.23*twist+.58*tilt,slam);
 }

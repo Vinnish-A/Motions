@@ -17,6 +17,10 @@
 - 12 月 29 日腿和头发修订。双腿沿原模型的横截面中心收细，大腿中段宽度约减 15%，小腿肚约减 12%，膝盖约减 4%，脚踝和裤腰逐渐过渡到原尺寸。伤痕沿用收细前的皮肤坐标，脚底高度、骨长、嘴部和表情不变。
 - 长发只在追逐装配上降低反光和饱和度。保留原配发根、发卡、分缝和 12 条发链，调整胸前及背后发束下段，错开发梢长度。碎发使用相邻发片的蒙皮，脸侧的几缕随头移动。干枯、黏连和积灰属于本版美术处理。
 
+## 处决变脸
+
+[grimace.js](grimace.js) 在右颊切口完成后，按原配 VRM 的绑姿位置建立 `Momo_Grimace` 相对形态及法线差。眼线、眼睑、虹膜、口腔和皮肤使用同一形态开关。只在楼内抓获最后的 0.20 秒及对应特写预览启用。未修改 VRM 文件，也没有新增人物素材。
+
 ## 小跑动捕
 
 [Open Motion Project](https://accad.osu.edu/research/motion-lab/mocap-system-and-data)，ACCAD/The Ohio State University，按 [CC BY 3.0 Unported](https://creativecommons.org/licenses/by/3.0/) 授权。使用 [Female 1 BVH](https://accad.osu.edu/sites/accad.osu.edu/files/Female1_bvh.zip) 中的 `Female1_C05_WalkToRun.bvh`。来源标记为女性，未注明表演者年龄。

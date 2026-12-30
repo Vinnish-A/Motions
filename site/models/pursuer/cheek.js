@@ -12,7 +12,7 @@ function cheekPoint(u,h,d){
 }
 
 // 保留外圈原点和全部表情的位移。在旧的面片上采 UV 和形变，向内翻出有厚度的边缘。
-function cutCheek(skin){
+function cutCheek(skin,grimace){
   const geo=skin.geometry, {position}=geo.attributes;
   const rim=new Set([530,533,537,540,541,544,551,552,554,672,675,676,677,678,679,680,
     681,682,683,684,685,686,691,692,693,694,695]);
@@ -115,9 +115,10 @@ function cutCheek(skin){
   const mat=skin.material, surface=mat.onBeforeCompile;
   mat.onBeforeCompile=sh=>{
     surface(sh);
+    sh.uniforms.grimace=grimace;
     sh.vertexShader='attribute float erosion; varying float edgeDepth;\n'+sh.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nedgeDepth=erosion;');
-    sh.fragmentShader='varying float edgeDepth;\n'+sh.fragmentShader.replace('diffuseColor.rgb=c;',`
+    sh.fragmentShader='uniform float grimace; varying float edgeDepth;\n'+sh.fragmentShader.replace('diffuseColor.rgb=c;',`
       // 暗斑断续地沿下颌消退，与口角留开距离，露骨处藏在深色组织下。
       vec3 q=p-vec3(-39.,1390.,60.);
       float u=dot(q.xz,vec2(-.88,-.475));
@@ -139,6 +140,19 @@ function cutCheek(skin){
         vec3 dead=mix(vec3(.026,.008,.006),vec3(.138,.076,.041),smoothstep(.43,.7,raw));
         c=mix(c,dead,smoothstep(.09,.58,band));
         relief+=smoothstep(.08,.7,edgeDepth)*(raw-.55)*.0026;
+      }
+      if(grimace>0. && p.z>25.){
+        vec2 at=vec2(abs(p.x),p.y-1443.);
+        float pit=stain((at-vec2(42.,.19*(at.x-42.)))/vec2(31.,22.));
+        float folds=stain((at-vec2(26.-.62*(at.y+54.),-50.))/vec2(5.,15.));
+        float hollow=stain((at-vec2(56.,-48.))/vec2(21.,14.));
+        float lips=stain((at+vec2(0.,57.))/vec2(22.,5.));
+        float pores=n3(p*.68)*.27+n3(p*.16)*.4+n3(p*1.7)*.33;
+        float lines=1.-smoothstep(.002,.046,abs(n3(p*.129+.38*pores)-.49));
+        c=mix(c,vec3(dot(c,vec3(.32,.49,.19)))*vec3(.82,.83,.78),.8);
+        c*=1.-.93*min(1.,1.6*pit+.67*folds+.91*hollow+.95*lips);
+        c*=.53+.64*pores-lines*(.03+.18*pit+.25*hollow);
+        relief-=.00038*(pores-.46)*(hollow+pit+folds);
       }
       diffuseColor.rgb=c;`).replace('#include <opaque_fragment>',`
       outgoingLight*=1.-.66*smoothstep(.78,1.45,edgeDepth);
@@ -202,8 +216,8 @@ function teeth(parent,lower){
   surface(parent,lower?'lower-teeth':'upper-teeth',pos,colors,tri);
 }
 
-export function cheek(base,skin){
-  cutCheek(skin);
+export function cheek(base,skin,grimace){
+  cutCheek(skin,grimace);
   const jaw=new T.Group();
   jaw.name='mandible';
   jaw.position.set(0,1.419,-.005);
@@ -214,5 +228,11 @@ export function cheek(base,skin){
   teeth(upper,false);
   teeth(jaw,true);
   bone(jaw);
-  return function update(open){jaw.rotation.x=.139*open;};
+  const enamel=[upper.children[0].material,jaw.children[0].material];
+  return function update(open,grimace){
+    jaw.rotation.x=.139*open;
+    jaw.rotation.z=-.018*grimace*open;
+    jaw.position.x=.0014*open*grimace;
+    for(const mat of enamel)mat.color.setScalar(1+grimace*2.8);
+  };
 }

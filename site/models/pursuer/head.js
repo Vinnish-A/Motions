@@ -1,3 +1,4 @@
+import {grimace} from './grimace.js';
 import {expression} from '../../motions/wraith-expression.js';
 import {cheek} from './cheek.js';
 import * as T from 'three';
@@ -68,7 +69,8 @@ export function head(ch,gltf){
             c*=vec3(.53,.49,.47)+.18*a;
             c*=1.-vec3(.55,.79,.80)*min(1.,rim+.3*vein);
             float twig=1.-smoothstep(.001,.018,abs(n3(rest*342.+.6*a)-.46));
-            c*=1.-closeup*vec3(.12,.82,.77)*max(twig,.65*vein);
+            c*=1.-closeup*vec3(.10,.72,.68)*max(twig,.65*vein);
+            c*=mix(vec3(1.),vec3(2.25,2.2,1.92),closeup*(1.-.72*haze));
           `:`
             float textureGrain=n3(rest*1300.);
             // 贴到眼前时，虹膜纹理沿瞳孔放射，边缘随镜头靠近显出细纹。
@@ -76,9 +78,9 @@ export function head(ch,gltf){
             float r=length(irisUV);
             vec2 ray=irisUV/max(r,.001);
             float fibres=n3(vec3(ray*83.,r*4.))+.5*n3(vec3(ray*172.,r*7.));
-            float pupil=1.-smoothstep(.22,.255,r+.038*(fibres-.75));
+            float pupil=1.-smoothstep(.16,.205,r+.038*(fibres-.75));
             float ring=smoothstep(.69,1.,r);
-            c*=mix(vec3(1.),vec3(1.68,1.17,.89)*(.36+1.35*fibres)*(1.-.95*pupil)*(1.-.86*ring),closeup);
+            c*=mix(vec3(1.),vec3(.66,.47,.35)*(.36+1.35*fibres)*(1.-.95*pupil)*(1.-.86*ring),closeup);
             c=mix(c,vec3(.075,.082,.074)*(.72+.28*a+.24*textureGrain),haze*.83);
           `}
           diffuseColor.rgb=c;
@@ -91,7 +93,8 @@ export function head(ch,gltf){
     if(iris)mesh.receiveShadow=false;
     meshes.push(mesh);
   }
-  const jaw=cheek(base,meshes.find(m=>m.name==='Face_00_SKIN'));
+  const jaw=cheek(base,meshes.find(m=>m.name==='Face_00_SKIN'),closeup);
+  const shape=meshes.map(grimace);
   const eyes=['eyeR','eyeL'].map((name,i)=>{
     const bone=ch.bones[ch.boneIndexByName[name]], axis=new T.Object3D();
     axis.applyMatrix4(ch.skeleton.boneInverses[ch.boneIndexByName[name]]);
@@ -102,16 +105,20 @@ export function head(ch,gltf){
     return {name,start,marker};
   });
   return {focus,meshes,update(p){
-    closeup.value=p.grabFace?.panic??0;
+    closeup.value=p.m?.grip?.slam??0;
     mouthShadow.value=p.grabFace?1:0;
     const target=base.worldToLocal(ch.modelPivot.localToWorld(p.eye.clone()));
     for(const {name,start} of eyes){
       const d=target.clone().sub(start);
-      ch.setBoneCharEuler(name,-.079*Math.tanh(Math.atan2(d.y,Math.hypot(d.x,d.z))*3.3),
+      if(closeup.value){
+        const blind=name==='eyeL';
+        ch.setBoneCharEuler(name,blind?.12:.011,blind?.17:-.004,0);
+      }else ch.setBoneCharEuler(name,-.079*Math.tanh(Math.atan2(d.y,Math.hypot(d.x,d.z))*3.3),
         .14*Math.tanh(Math.atan2(d.x,d.z)*3.),0);
     }
     const {shapes,open}=expression(p);
-    jaw(open);
+    for(const set of shape)set(closeup.value);
+    jaw(open,closeup.value);
     for(const m of meshes){
       const set=(key,w)=>{
         const index=m.morphTargetDictionary['Face_Blendshape.'+key];
