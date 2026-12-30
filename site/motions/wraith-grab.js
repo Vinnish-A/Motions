@@ -7,8 +7,8 @@ const lift=(t,a,b)=>{
   return k*k*(3-2*k);
 };
 
-export const frontGrab={duration:1.13,cues:[[0,'impact'],[.32,'pull'],[.93,'slam']]};
-export const rearGrab={duration:2.15,cues:[[0,'embrace'],[.95,'crack'],[1.36,'slump'],[1.95,'reveal']]};
+export const frontGrab={duration:1.08,cues:[[0,'impact'],[.32,'pull'],[.62,'rasp'],[.93,'slam']]};
+export const rearGrab={duration:2.10,cues:[[0,'embrace'],[.95,'crack'],[1.36,'slump'],[1.64,'rasp'],[1.95,'reveal']]};
 
 // 跑动中已碰到玩家，从她扣紧手腕或环过肩膀的那一刻接回。
 function tackle(clip,join,at,cues){
@@ -27,25 +27,30 @@ export function grabClip(rear,dive){
 export function grabBeats(elapsed,rear,dive=null){
   const clip=grabClip(rear,dive);
   const t=dive?clip.at+Math.max(0,elapsed-clip.join):elapsed;
-  const common={t,elapsed,rear,dive,join:dive?lift(elapsed,0,clip.join):1};
+  const rasp=t-(rear?1.64:.62);
+  const catchBreath=(at,span)=>lift(rasp,at,at+.018)*(1-lift(rasp,at+.018,at+span));
+  const lip=.043*catchBreath(0,.052)+.064*catchBreath(.075,.072)+.036*catchBreath(.15,.055);
+  const common={t,elapsed,rear,dive,lip,join:dive?lift(elapsed,0,clip.join):1};
   const beat=(a,b)=>lift(t,a,b);
   const cut=clip.cues.at(-1)[0];
-  // 变脸和尖啸按同一时刻硬切。第一拍先露齿，眼睛和头在切入后继续冲向镜头。
+  // 硬切的第一拍已经正对玩家。先钉住视线，颈侧抽紧一下，第二拍肩背撞进镜头。
   const slam=elapsed>=cut ? 1 : 0;
-  // 突然扑入，最先撞近的是肩颈。牙齿先咬紧，头已经压到跟前才松开下颌。
-  const close=1-(1-lift(elapsed,cut,clip.duration))**2;
+  const first=elapsed===cut;
+  const age=elapsed-cut;
+  const twitch=lift(age,.026,.051)-1.46*lift(age,.051,.079)+.46*lift(age,.079,.108);
+  const close=lift(age,.038,.120);
   if(rear)return {
     ...common,wrap:beat(0,.24),hold:beat(.18,.68),lean:beat(.38,.88),
     twist:beat(.94,1.045),slump:beat(1.01,1.36),
-    bend:beat(1.48,1.96),tilt:beat(1.63,2.01),
-    slam,close
+    bend:beat(1.48,1.85),tilt:beat(1.63,1.855),
+    slam,first,close,twitch
   };
   // 原片 .14 秒已经在用力拉腕。提前 80 毫秒接上它的速度，接缝处腕点不急停再起。
   const lead=dive ? clip.join-elapsed : 0;
   const pulling=lead>0 ? clip.at-.04+Math.max(0,.08-lead)**2/.16 : t;
   return {
     ...common,wrap:beat(0,.097),pull:lift(pulling,.05,.305),raise:beat(.272,.637),
-    tilt:beat(.66,.96),slam,close
+    tilt:beat(.66,.836),slam,first,close,twitch
   };
 }
 
@@ -144,10 +149,16 @@ export function caughtHand(hand,rig,g,left,camera){
 
 function expression(p,roll,pitch,yaw,smile,panic){
   const {b,m}=p;
+  if(panic){
+    const {rear,close,twitch}=m.grip;
+    pitch=(rear?.74:.09)+.062*twitch+.011*close;
+    roll=.048*twitch-.034*close;
+    yaw=-.038*twitch+.005*close;
+  }
   b.face('neck',pitch*.42,yaw*.53,roll*.43);
   b.face('head',pitch,yaw,roll);
   const {close}=m.grip;
-  p.grabFace={close,open:.024*(1-panic)+(.120+.51*lift(close,.17,.97))*panic,wide:.04+.96*panic,panic,
+  p.grabFace={close,open:(.024+m.grip.lip)*(1-panic)+(.120+.48*lift(close,.17,.97))*panic,wide:.04+.96*panic,panic,
     smile:smile*(1-panic)};
 }
 
@@ -156,7 +167,7 @@ function front(p,g){
   const {wrap,pull,raise,tilt,slam,close}=g;
   const turn=.56-.44*pull+.14*raise;
   const drive=.29-.21*pull+.09*raise+.36*slam;
-  p.hip(-.043-.045*pull+.067*raise,.799+.048*pull+.013*raise-.084*slam,.117-.075*pull+.122*slam);
+  p.hip(-.043-.045*pull+.067*raise,.799+.048*pull+.013*raise-.084*slam,.117-.075*pull+.122*slam+.032*close);
   b.turn('hips',.04,.18,-.018);
   b.turn('spine',drive,.58*turn,-.092+.10*raise);
   b.turn('chest',.066+.096*slam,.42*turn,-.02+.068*tilt-.17*slam);
@@ -168,10 +179,10 @@ function front(p,g){
   b.hand('R',b.at('handR').sub(b.at('lowerArmR')).normalize(),v(.19,-.91,-.56));
   b.fingers('R',.12+1.02*wrap,.12-.08*wrap);
   b.turn('thumb1R',.16,-.34,.28+.33*wrap);
-  const roll=-.31+.24*raise+.35*tilt-.50*slam+.13*close;
-  const pitch=.43-.34*raise-.065*tilt+.121*slam+.076*close;
+  const roll=-.31+.24*raise+.35*tilt;
+  const pitch=.43-.34*raise-.065*tilt;
   eye.copy(b.at('head')).add(v(.04-.061*raise,-.235+.228*raise,.48));
-  expression(p,roll,pitch,.15-.16*raise+.31*tilt-.29*slam+.22*close,.08+.92*tilt,slam);
+  expression(p,roll,pitch,.15-.16*raise+.31*tilt,.08+.92*tilt,slam);
 }
 
 function behind(p,g){
@@ -179,9 +190,9 @@ function behind(p,g){
   const {wrap,hold,lean,twist,slump,bend,tilt,slam,close}=g;
   // 颈响后，右臂仍围在肩前。她直起一点把人接住，随后低头看向怀里。
   const brace=twist-slump;
-  const press=bend+.64*slam+.18*close;
-  p.hip(-.016-.071*wrap+.052*twist,.859-.031*wrap+.035*brace-.032*slump-.018*press,
-    .016+.053*wrap-.045*twist+.022*press);
+  const press=bend+.64*slam+.09*close;
+  p.hip(-.016-.071*wrap+.052*twist,.859-.031*wrap+.035*brace-.032*slump-.018*press-.023*close,
+    .016+.053*wrap-.045*twist+.022*press+.013*close);
   b.turn('hips',.025+.048*press,.08*wrap-.125*twist,0);
   b.turn('spine',.095+.064*wrap-.23*twist+.098*slump+.142*press,.17*wrap-.35*twist+.21*slump,.11*wrap-.17*twist+.07*tilt);
   b.turn('chest',.052+.11*wrap-.17*twist+.092*press,.11*wrap-.17*twist+.16*slump,.057*wrap-.09*slam);
@@ -193,10 +204,10 @@ function behind(p,g){
   const axis=b.at('handR').sub(b.at('lowerArmR')).normalize();
   b.hand('R',axis,v(.2,-.45,-1));
   b.fingers('R',.22+.64*wrap+.18*hold+.26*twist,.054);
-  const pitch=.135-.067*wrap+.41*twist+.25*slump+.08*bend-.068*slam+.066*close;
-  const roll=.07-.25*wrap+.235*twist+.25*tilt-.14*slam-.30*close;
+  const pitch=.135-.067*wrap+.41*twist+.25*slump+.08*bend;
+  const roll=.07-.25*wrap+.235*twist+.25*tilt;
   eye.set(-.02,1.443-.243*twist,.29+.08*slump);
-  expression(p,roll,pitch,1.02*(lean-twist)+.15*twist+.2*tilt-.09*slam,.15+.46*wrap-.23*twist+.58*tilt,slam);
+  expression(p,roll,pitch,1.02*(lean-twist)+.15*twist+.2*tilt,.15+.46*wrap-.23*twist+.58*tilt,slam);
 }
 
 // 命中那一帧的走廊骨架。特写实例有自己的朝向和原点，只传模型局部坐标。

@@ -70,7 +70,7 @@ export function head(ch,gltf){
             c*=1.-vec3(.55,.79,.80)*min(1.,rim+.3*vein);
             float twig=1.-smoothstep(.001,.018,abs(n3(rest*342.+.6*a)-.46));
             c*=1.-closeup*vec3(.10,.72,.68)*max(twig,.65*vein);
-            c*=mix(vec3(1.),vec3(2.25,2.2,1.92),closeup*(1.-.72*haze));
+            c*=mix(vec3(1.),vec3(2.15,2.20,2.13),closeup*(1.-.34*haze));
           `:`
             float textureGrain=n3(rest*1300.);
             // 贴到眼前时，虹膜纹理沿瞳孔放射，边缘随镜头靠近显出细纹。
@@ -81,7 +81,7 @@ export function head(ch,gltf){
             float pupil=1.-smoothstep(.16,.205,r+.038*(fibres-.75));
             float ring=smoothstep(.69,1.,r);
             c*=mix(vec3(1.),vec3(.66,.47,.35)*(.36+1.35*fibres)*(1.-.95*pupil)*(1.-.86*ring),closeup);
-            c=mix(c,vec3(.075,.082,.074)*(.72+.28*a+.24*textureGrain),haze*.83);
+            c=mix(c,vec3(.075,.082,.074)*(.72+.28*a+.24*textureGrain),haze*(.83-.58*closeup));
           `}
           diffuseColor.rgb=c;
         `);
@@ -112,7 +112,7 @@ export function head(ch,gltf){
       const d=target.clone().sub(start);
       if(closeup.value){
         const blind=name==='eyeL';
-        ch.setBoneCharEuler(name,blind?.12:.011,blind?.17:-.004,0);
+        ch.setBoneCharEuler(name,blind?.024:.016,blind?.031:-.045,0);
       }else ch.setBoneCharEuler(name,-.079*Math.tanh(Math.atan2(d.y,Math.hypot(d.x,d.z))*3.3),
         .14*Math.tanh(Math.atan2(d.x,d.z)*3.),0);
     }

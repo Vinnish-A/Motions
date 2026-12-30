@@ -28,19 +28,19 @@ export function expression(p){
   const hiss=g?0:whisper*open;
   // 左嘴角还在笑，右边先松掉。A 与 E 混合让下唇坠下，避免 O 型喊叫。
   const shapes={
-    Fcl_EYE_Close_L:.44+.56*lids+.054*panic,
+    Fcl_EYE_Close_L:.44+.56*lids-.29*panic,
     Fcl_EYE_Close_R:.06*(1-panic)+.94*lids,
     Momo_BRW_CalmFlat:.9*(1-brow)*(1-.42*panic),
     Fcl_BRW_Sorrow:brow,
     Fcl_BRW_Angry:.84*panic,
-    Fcl_EYE_Surprised:0,
+    Fcl_EYE_Surprised:.105*panic,
     Momo_EYE_Wide_R:g?.wide??0,
     Momo_LOWERLID_Tight_R:.16*smile+.86*panic,
-    Momo_MTH_DetachedSmile_L:.91*smile+.86*panic,
+    Momo_MTH_DetachedSmile_L:.91*smile+(.78-.47*open)*panic,
     Momo_MTH_DetachedSmile_R:.46*smile*smile+.21*panic,
     Fcl_MTH_A:(.9-.21*panic)*open+.018*smile-.16*hiss,
     Fcl_MTH_E:(.4-.1*panic)*open+.33*hiss,
-    Fcl_MTH_I:(.18+.51*panic)*open+.45*hiss+.36*panic,
+    Fcl_MTH_I:.18*open+.45*hiss+.31*panic,
     Fcl_MTH_Down:.05*open,
     Fcl_MTH_Sorrow:.42*panic*open,
     Fcl_MTH_Angry:.34*panic,
