@@ -1,7 +1,8 @@
+import {expression} from '../../motions/wraith-expression.js';
+import {cheek} from './cheek.js';
 import * as T from 'three';
 import {bindPart,noise} from './wardrobe.js';
 const v=(...a)=>new T.Vector3(...a);
-const clamp=T.MathUtils.clamp;
 export function head(ch,gltf){
   const base=new T.Group(),i=ch.boneIndexByName.head;
   base.applyMatrix4(ch.skeleton.boneInverses[i]);
@@ -39,8 +40,8 @@ export function head(ch,gltf){
           'outgoingLight*=mix(1.,.016+.40*pow(1.-depthInMouth,2.),mouthShadow);\n#include <opaque_fragment>');
       };
     }
-    if(iris||white)mat.specularIntensity=iris?.15:.085;
-    if(iris){mat.clearcoat=.055;mat.clearcoatRoughness=.29;}
+    if(iris||white)mat.specularIntensity=iris?.042:.085;
+    if(iris){mat.clearcoat=.019;mat.clearcoatRoughness=.18;}
     if(white||iris){
       mat.customProgramCacheKey=()=>name;
       mat.onBeforeCompile=sh=>{
@@ -67,7 +68,7 @@ export function head(ch,gltf){
             c*=vec3(.53,.49,.47)+.18*a;
             c*=1.-vec3(.55,.79,.80)*min(1.,rim+.3*vein);
             float twig=1.-smoothstep(.001,.018,abs(n3(rest*342.+.6*a)-.46));
-            c*=1.-closeup*vec3(.23,.69,.63)*twig;
+            c*=1.-closeup*vec3(.12,.82,.77)*max(twig,.65*vein);
           `:`
             float textureGrain=n3(rest*1300.);
             // 贴到眼前时，虹膜纹理沿瞳孔放射，边缘随镜头靠近显出细纹。
@@ -75,10 +76,10 @@ export function head(ch,gltf){
             float r=length(irisUV);
             vec2 ray=irisUV/max(r,.001);
             float fibres=n3(vec3(ray*83.,r*4.))+.5*n3(vec3(ray*172.,r*7.));
-            float pupil=1.-smoothstep(.37,.395,r+.038*(fibres-.75));
+            float pupil=1.-smoothstep(.22,.255,r+.038*(fibres-.75));
             float ring=smoothstep(.69,1.,r);
-            c*=mix(vec3(1.),vec3(1.25,.92,.76)*(.36+1.35*fibres)*(1.-.95*pupil)*(1.-.86*ring),closeup);
-            c=mix(c,vec3(.041,.046,.043)*(.72+.28*a+.24*textureGrain),haze*.83);
+            c*=mix(vec3(1.),vec3(1.68,1.17,.89)*(.36+1.35*fibres)*(1.-.95*pupil)*(1.-.86*ring),closeup);
+            c=mix(c,vec3(.075,.082,.074)*(.72+.28*a+.24*textureGrain),haze*.83);
           `}
           diffuseColor.rgb=c;
         `);
@@ -90,6 +91,7 @@ export function head(ch,gltf){
     if(iris)mesh.receiveShadow=false;
     meshes.push(mesh);
   }
+  const jaw=cheek(base,meshes.find(m=>m.name==='Face_00_SKIN'));
   const eyes=['eyeR','eyeL'].map((name,i)=>{
     const bone=ch.bones[ch.boneIndexByName[name]], axis=new T.Object3D();
     axis.applyMatrix4(ch.skeleton.boneInverses[ch.boneIndexByName[name]]);
@@ -100,7 +102,7 @@ export function head(ch,gltf){
     return {name,start,marker};
   });
   return {focus,meshes,update(p){
-    closeup.value=p.grabFace?.close??0;
+    closeup.value=p.grabFace?.panic??0;
     mouthShadow.value=p.grabFace?1:0;
     const target=base.worldToLocal(ch.modelPivot.localToWorld(p.eye.clone()));
     for(const {name,start} of eyes){
@@ -108,25 +110,15 @@ export function head(ch,gltf){
       ch.setBoneCharEuler(name,-.079*Math.tanh(Math.atan2(d.y,Math.hypot(d.x,d.z))*3.3),
         .14*Math.tanh(Math.atan2(d.x,d.z)*3.),0);
     }
+    const {shapes,open}=expression(p);
+    jaw(open);
     for(const m of meshes){
       const set=(key,w)=>{
         const index=m.morphTargetDictionary['Face_Blendshape.'+key];
         if(index==null)throw new Error('Missing VRM expression '+key);
         m.morphTargetInfluences[index]=w;
       };
-      const brow=p.S.brow??0, lids=p.S.lids??0;
-      set('Fcl_EYE_Close_L',.44+.56*lids);
-      set('Fcl_EYE_Close_R',.06+.94*lids);
-      set('Momo_BRW_CalmFlat',.9*(1-brow));
-      set('Fcl_BRW_Sorrow',brow);
-      set('Fcl_MTH_A',p.grabFace?.open ?? clamp(p.S.jaw*.36+p.S.whisper*.24,0,1));
-      set('Fcl_MTH_O',.48*(p.grabFace?.open??0));
-      set('Fcl_BRW_Angry',.32*(p.grabFace?.panic??0));
-      set('Fcl_EYE_Surprised',.25*(p.grabFace?.panic??0));
-      set('Fcl_MTH_Large',.49*(p.grabFace?.open??0));
-      set('Momo_EYE_Wide_R',p.grabFace?.wide??0);
-      set('Momo_MTH_DetachedSmile_R',p.grabFace?.smile??0);
-      set('Momo_MTH_DetachedSmile_L',.39*(p.grabFace?.smile??0));
+      for(const [key,weight] of Object.entries(shapes))set(key,weight);
     }
   },read:()=>eyes.map(({name,marker})=>({eye:name,position:marker.getWorldPosition(v()).toArray(),
     direction:marker.getWorldDirection(v()).toArray()}))};
