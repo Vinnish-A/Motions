@@ -102,11 +102,12 @@ export function passiveArm(ch) {
       rate.addScaledVector(normal,-Math.max(0,rate.dot(normal)));
     }
     // 膝盖折下去时，指尖能擦地，不能把肘和身子顶起来。
-    // 从肘轴到原模型放松后的指尖约 37 厘米。地面只能让下臂继续偏开。
+    // 以当前身高计算臂长。触地时前臂被地面推偏，解除悬垂角限制，肘仍跟随上臂。
     if(m?.travel!=null && anchor.y-m.y<.53){
-      sample.copy(anchor).addScaledVector(dir,.37);
+      const span=.37*ch.modelPivot.scale.y;
+      sample.copy(anchor).addScaledVector(dir,span);
       const floor=m.floorAt ? m.floorAt(sample.x,sample.z) : m.y;
-      const minY=Math.min(-limit,(floor-anchor.y+.006)/.37);
+      const minY=Math.min(0,(floor-anchor.y+.018)/span);
       if(dir.y<minY){
         if(Math.hypot(dir.x,dir.z)<.05)dir.addScaledVector(side,.08);
         dir.setY(0).setLength(Math.sqrt(1-minY*minY)).setY(minY);

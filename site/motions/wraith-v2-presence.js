@@ -61,6 +61,15 @@ export function rollForearm({b,S}) {
 // 两肩同一拍朝前送。她还在等玩家把笔放进手里，没察觉左手垂在肘下。
 function askForPen(p){
   const {b,S,m}=p,t=m.offer;
+  // 从背后绕出手掌时，先侧提右肘，让小指沿裤子外侧画弧。提前转追时由实姿接走。
+  if(S.fade){
+    p.constrain=k=>{
+      const arm=b.B('upperArmR');
+      const axis=v(0,0,1).applyQuaternion(b.ch.modelPivot.getWorldQuaternion(new Quaternion()));
+      const outward=new Quaternion().setFromAxisAngle(axis,-.161*Math.sin(Math.PI*k)**2);
+      b.setWorld(arm,arm.getWorldQuaternion(new Quaternion()).premultiply(outward));
+    };
+  }
   const drift=sway(p.now);
   const meet=rise(t,.025,.33);
   const lift=rise(t,.23,.59);
@@ -195,8 +204,8 @@ export function peek(p) {
   const stretch=show*close;
   const leanIn=stretch*(1-rise(p.eye.length(),2.4,4.0));
   const twist=.54*cross*reach;
-  p.hip(s*(.018+.024*show+(.185-.076*cross)*stretch),.864-.14*advance-.025*stretch-.052*leanIn,
-    -.012+advance*.6+lean+.12*leanIn+.055*cross*stretch);
+  p.hip(s*(.018+.024*show+(.171-.033*cross)*stretch),.864-.14*advance-.025*stretch-.052*leanIn,
+    -.012+advance*.6+lean+.094*leanIn+.012*cross*stretch-.121*close*rise(t,0,.23)*(1-.95*show));
   b.turn('hips',.056,twist*.28,0);
   b.turn('spine',.081+advance*.82+.12*stretch+.42*leanIn+.11*cross*stretch,twist*.44,-s*(.036+.33*show+.19*stretch));
   b.turn('chest',.048+.04*read,twist*.28,-s*.17*show);
@@ -221,6 +230,9 @@ export function peek(p) {
   const pole=fingers.clone().negate();
   // 肩越过手时把右肘让到身侧，避免肘点在折叠极限翻到另一边。
   pole.x+=.38*cross*stretch;
+  // 扒框时肘在胸前或身体外侧。右肩越过棱边后，前臂仍需从外侧绕过衣身。
+  pole.lerp(v(.9,-.15,.88),close*cross);
+  pole.lerp(v(-.36,-.75,1),close*(1-cross));
   b.hand('R',fingers,palm);
   b.fingers('R',curl,.038);
   b.turn('thumb1R',.15,.069,.205);
@@ -230,7 +242,9 @@ export function peek(p) {
   const wrist=grip.clone().add(b.at('handR')).sub(tip);
   wrist.addScaledVector(palm,-.08*(1-rise(t,.32,.46)));
   wrist.addScaledVector(depth,-.30*(1-reach));
-  b.limb('upperArmR','lowerArmR','handR',start.lerp(wrist,reach),pole);
+  start.lerp(wrist,reach);
+  start.z+=.032*cross*close*Math.sin(Math.PI*reach);
+  b.limb('upperArmR','lowerArmR','handR',start,pole);
   b.hand('R',fingers,palm);
   rollForearm(p);
   S.want.whisper=.085+.19*read;

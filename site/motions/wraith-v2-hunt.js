@@ -1,5 +1,6 @@
 import {Vector3} from 'three';
 import {lowerHipForFoot,travelPose} from './wraith-v2-walk.js';
+import {armPath} from './wraith-transition.js';
 import {rollForearm} from './wraith-v2-presence.js';
 
 const v=(x,y,z)=>new Vector3(x,y,z);
@@ -67,8 +68,130 @@ function launch(p,dip,drive,pull,recover){
   for(const {side,point,pitch,yaw} of legs)p.foot(side,point.x,point.y,point.z,pitch,yaw);
 }
 
+// 近身机会以实际间距为准。抵达玩家身边时若没能接上抓获，等他确实抽身才判失衡。
+// 进门、转角或下楼都能随时打断，身体状态不参与关卡判定。
+function attempt(p){
+  const {S,m,dt,b,playerVelocity,eye}=p;
+  const gap=Math.hypot(eye.x,eye.z)*b.ch.modelPivot.scale.x;
+  const r=S.pursuitReach??={
+    age:0,nearest:gap,outcome:null,recovering:true,
+    // 已经往前摆的手直接送出。落在身后的手借下一次换步赶上。
+    lag:.054*(1-ease(b.at('handR').z-b.at('upperArmR').z,-.17,.16))
+  };
+  r.age+=dt;
+  r.nearest=Math.min(r.nearest,gap);
+  if(r.outcome)return r;
+  const retreat=gap-r.nearest;
+  const along=playerVelocity.x*Math.sin(S.facing)+playerVelocity.z*Math.cos(S.facing);
+  const across=Math.abs(playerVelocity.x*Math.cos(S.facing)-playerVelocity.z*Math.sin(S.facing));
+  const sidestep=across>2.15 && r.nearest<1.46 && eye.z<1.16;
+  if(r.age<.255+r.lag)return r;
+  // 腕伸到尽头仍有短促的一段跟随。距离迟迟不缩短，才把空手收回。
+  if(!p.still && retreat<.061 && !sidestep && r.age<.90)return r;
+  const support=S.walk?.feet;
+  const balance=support && (support.L.planted||support.R.planted);
+  const limit=1.31+.09*ease(m.speed,2.1,3.55)+.13*ease(across,1,3)+(balance?0:.07);
+  const lost=!p.still && (retreat>.06 || sidestep) && (along>1.8 || across>2.15);
+  r.outcome=lost && r.nearest<limit ? 'fall' : lost && r.nearest<1.88 ? 'stagger' : 'miss';
+  r.missed=r.age;
+  return r;
+}
+
+// 继续走原来的两步。掌根落下前就把髋高交给支撑腿，前臂不靠拉长来够地。
+function pursuit(p){
+  const {S,b,eye,m,t}=p;
+  const r=attempt(p);
+  const age=r.age,release=r.outcome?age-r.missed:0;
+  const fall=r.outcome==='fall';
+  const stagger=r.outcome==='stagger';
+  const recover=ease(release,fall ? .37 : .125,fall ? .84 : stagger ? .62 : .475);
+  const drive=ease(age,.032+r.lag,.297+r.lag);
+  const push=drive*(1-recover);
+  const intake=ease(age,0,.106)*(1-ease(age,.105,.23));
+  const slip=ease(release,.022,.174)*(1-recover);
+  const drop=fall?ease(release,.016,.299)*(1-ease(release,.399,.75)):0;
+  const fold=fall?ease(release,0,.269)*(1-ease(release,.407,.698)):0;
+  const catchUp=stagger?slip:0;
+  const offset=v(-.019*intake-.039*drop,-.037*intake-.061*push-.078*catchUp,.08*push-.041*drop);
+  r.recovering=recover<1;
+  S.bracing=false;
+  if(p.still){
+    // 关卡在水房门口停下时，最后一步先就地承重，肩、肘和视线继续原来的弧线。
+    if(S.walk){
+      S.walk=null;
+      S.landing={at:t,feet:S.feet,hip:p.hips.position.clone(),
+        stance:S.feet[0].point.y<S.feet[1].point.y?0:1};
+    }
+    launch(p,0,0,0,0);
+    b.turn('spine',.055,0,0);
+    b.turn('chest',.037,0,0);
+    b.face('upperArmL',.036,0,-1.30);
+    p.hang('R',.046,.088);
+    p.look(.04,-.06);
+  }else{
+    if(drop)p.loadHip=()=>{p.hips.position.y+=(.412-p.hips.position.y)*drop;};
+    travelPose(p,'blackout_blink_lunge',offset);
+  }
+  const weight=ease(age,0,.176+r.lag)*(1-recover);
+  if(!weight)return;
+  // 从本帧的实际步相叠加伸手，中途回撤仍接回此刻的摆臂和步相。
+  const baseline=weight<1 ? ['spine','chest','neck','head','shoulderL','shoulderR','upperArmL'].map(b.B) : null;
+  const rotations=baseline?.map(bone=>bone.quaternion.clone());
+  const swing=weight<1 ? armPath(b,'R') : null;
+  const lean=.10+.21*push+.086*slip+.178*catchUp;
+  const twist=-.34*intake+.46*push+.12*slip;
+  b.turn('spine',lean+.11*intake+.71*fold,.57*twist,.10*intake-.117*push);
+  b.turn('chest',.058+.068*push+.071*slip+.086*catchUp+.61*fold,.43*twist,.06*intake+.071*push-.13*slip);
+  b.turn('shoulderR',0,-.154*intake+.33*push,.058-.085*slip);
+  b.turn('shoulderL',0,.094*intake-.18*push,-.145-.077*fold);
+  b.face('upperArmL',.07+.55*push+.297*fold,0,-1.29+.117*push);
+  const down=slip*(1-ease(release,.33,.59));
+  p.look(.04+.182*intake+.17*down+.67*fold,-.097+.15*intake+.19*push-.144*slip);
+  S.want.brow=.34*intake+.39*down;
+  S.want.lids=.19*intake+.22*down;
+  S.want.jaw=.061+.58*push-.174*slip;
+  S.want.whisper=.072+.203*push;
+  baseline?.forEach((bone,i)=>bone.quaternion.slerp(rotations[i],1-weight));
+
+  const sh=b.at('upperArmR');
+  const open=ease(age,.055,.225+r.lag)*(1-recover);
+  // 高速撞近时立即扣腕，快步时还差半步就继续抄向笔侧。
+  const cross=ease(age,.25,.47);
+  const grip=Math.max(ease(age,.40,.69),ease(1.52-r.nearest,0,.44),ease(release,0,.129));
+  const close=grip*ease(age,.257,.412)*(1-ease(release,.143,.32));
+  const curl=.63-.56*open+1.33*close;
+  const hand=v(clamp(eye.x-sh.x+.063,-.122,.074+.092*cross),clamp(eye.y-sh.y-.108,.105,.122)+.054*cross-.084*close,0);
+  hand.z=Math.sqrt(.429**2-hand.y**2-hand.x**2);
+  const wrist=v(-.117,-.235,.15).lerp(hand,drive);
+  wrist.x-=.103*slip;
+  wrist.y-=.159*slip+.11*catchUp;
+  wrist.z-=.117*slip+.084*catchUp;
+  wrist.add(sh);
+  wrist.x=Math.min(wrist.x,p.hips.position.x-.244+.42*ease(wrist.z,.135,.347));
+  // 右手撑地时跟随楼板上的同一点，离地后才收回，指尖不跟着根节点拖行。
+  const brace=fall?ease(release,.024,.30)*(1-ease(release,.388,.65)):0;
+  if(brace){
+    const ground=v(-.211,.052,.39+(.345-release)*m.speed/b.ch.modelPivot.scale.x);
+    if(release>=.30 && release<=.388){
+      r.palm??=b.ch.modelPivot.localToWorld(ground.clone());
+      S.bracing=true;
+    }
+    if(r.palm)ground.copy(b.local(r.palm));
+    wrist.lerp(ground,brace);
+  }
+  const pole=v(-.73,-.68+.85*brace,-.48-.47*brace);
+  b.limb('upperArmR','lowerArmR','handR',wrist,pole);
+  const axis=b.at('handR').sub(b.at('lowerArmR')).normalize().lerp(v(0,.17,1),brace);
+  const palm=v(.96,.03,.15).lerp(v(.74,.684-1.02*close,-.12),open).lerp(v(0,-1,0),brace);
+  b.hand('R',axis,palm);
+  b.fingers('R',curl*(1-brace),.046+.126*open-.127*close);
+  rollForearm(p);
+  if(swing)swing(wrist,pole,v(-.04,0,.024),v(0,-.17,-.11))(weight,0);
+}
+
 export function lunge(p){
   const {b,S,t,eye}=p;
+  if(!p.still||S.pursuitReach)return pursuit(p);
   const set=ease(t,0,.116);
   const burst=ease(t,.105,.312);
   const dip=set*(1-ease(t,.124,.246));
@@ -82,22 +205,8 @@ export function lunge(p){
   const push=burst*(1-recover);
   const pull=reel*(1-recover);
   const grip=close*(1-recover);
-  const moving=!p.still;
-  let start=v(-.091,-.407,.046);
-  if(moving){
-    // 在反解腿之前压髋，不能在得到脚底锁点之后移动骨盆。
-    const offset=v(-.033*dip+.046*slip,-.081*dip-.106*slip,-.027*dip+.078*push);
-    travelPose(p,'blackout_blink_lunge',offset);
-    start=b.at('handR').sub(b.at('upperArmR'));
-  }else{
-    // 追到近处停下时，先沿最后一脚的世界落点接重。
-    if(S.walk&&!p.m.stair){
-      S.walk=null;
-      S.landing={at:t,feet:S.feet,hip:p.hips.position.clone(),
-        stance:S.feet[0].point.y<S.feet[1].point.y?0:1};
-    }
-    launch(p,dip,burst,pull,recover);
-  }
+  const start=v(-.091,-.407,.046);
+  launch(p,dip,burst,pull,recover);
   S.bracing=false;
 
   // 收右肩、低头看笔，跨出时扭肩。手抓空后头肩还有一拍向前的惯性。
@@ -128,15 +237,6 @@ export function lunge(p){
   hand.y=clamp(hand.y-.327,-.094,.078);
   hand.z=Math.max(.38,hand.z);
   hand.setLength(.425);
-  // 第一人称持笔手在画面右下。扑到近处时继续向上兜，手指绕过笔杆再扣下。
-  // 近扑的前伸和上抄错峰，防止手在闭合之前就从玩家视野下方消失。
-  if(moving||S.landing){
-    const hook=ease(t,.23,.371)*(1-ease(t,.39,.64));
-    const lift=clamp(eye.y-sh.y-.14,.11,.179);
-    hand.y=lift+.092*hook;
-    hand.x=clamp(eye.x-sh.x+.11,-.112,.087+.121*cross);
-    hand.z=Math.sqrt(.425**2-hand.y**2-hand.x**2);
-  }
   const arc=v(-.126+.061*scoop,.006*sample(wristHeight,scoop),
     .055+.013*(sample(wristDepth,scoop)-6));
   wrist.lerp(arc,ease(t,.066,.144)).lerp(hand,ease(t,.197,.303));

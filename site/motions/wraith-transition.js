@@ -78,11 +78,11 @@ export function blendPose(rig,p,stance){
   const carry=-.042*Math.expm1(-fade.age/.042);
   const planted=fade.heel!=null && S.heel!=null && !S.gather;
   const locked=S.walk||S.pivoting||S.brake||p.m.stair;
-  const phased=planted||S.walk||S.brake;
+  const phased=planted||S.walk||S.brake||p.support;
   const from=new Quaternion();
   rig.ch.bones.forEach(({name,quaternion:q},i)=>{
     if(locked&&name==='hips')return;
-    if((locked||planted||S.gather)&&/^(upperLeg|lowerLeg|foot)/.test(name))return;
+    if((locked||planted||S.gather||p.support)&&/^(upperLeg|lowerLeg|foot)/.test(name))return;
     const start=fade.rotations[i];
     // 松开门框转身时手肘可能转过半圈，逐帧追向目标，避免插值突然换向。
     if(S.releasing&&S.pivoting&&/^(upperArmR|lowerArmR|handR)$/.test(name)){

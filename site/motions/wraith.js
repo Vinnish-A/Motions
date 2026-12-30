@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import {glide,sidle,rush,stairRest,brakePose} from './wraith-v2-walk.js';
 import {heel_peek,settleStance} from './wraith-v2-presence.js';
 import {wraith_grab} from './wraith-grab.js';
+import {arrivalPlan,arrive} from './wraith-arrival.js';
 import {beginPose,blendPose,armPath} from './wraith-transition.js';
 import {wraith_reach,doorReach} from './wraith-reach.js';
 import {step_hop,skipping} from './wraith-step-hop.js';
@@ -11,6 +12,7 @@ import {step_hop,skipping} from './wraith-step-hop.js';
 const walks={glide,sidle,rush,step_hop};
 // 只有筒子楼给实际位移。预览与其他场景保留自己的距离和节拍。
 function walkingPose(rig, m, S, distance, now) {
+  if(m.stop && walks[S.id])return S.id;
   if(m.gait) return m.gait;
   if(!rig.poses)return 'butoh_limp_drag';
   // 追踪玩家小幅横移时让这一步落稳，真正转角和过门仍优先侧身。
@@ -206,9 +208,20 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   if (moved > .002) S.slope += ((Math.abs(dy) < .5 ? clamp(dy / moved, -.9, .9) : 0) - S.slope) * Math.min(1, dt * 9);
   const watching = rig.poses && rig.freezeStareTimer > .001;
   S.gaze += ((watching ? 1 : m.gaze || 0) - S.gaze) * Math.min(1, dt * 14);
-  const chase = m.mode === 'chase', still = m.speed < .06 || (m.travel===0&&dt>0);
+  const chase = m.mode === 'chase', still = !m.stop && (m.speed < .06 || (m.travel===0&&dt>0));
+  // 扣空后仍沿原步态接重。出手一次后要离开近身范围才能再次尝试。
+  const climbing=m.stair || (m.onStairs && Math.abs(S.slope)>.2);
+  const interrupt=!chase || climbing || m.peek || m.whisper || m.grip;
+  const recovering=!interrupt && !still && S.id==='blackout_blink_lunge' && S.pursuitReach?.recovering;
+  if(interrupt || (!recovering && dist3D>2.95)){
+    S.pursuitReach=null;
+    S.reachedAtFrame=false;
+  }else if(S.id==='wraith_reach'){
+    // 门口已经伸手，松框起跑时仍算同一次擦肩。
+    S.reachedAtFrame=true;
+  }
   // 远处借熄灯靠近时仍要迈步，够得到玩家再伸手。旧版留给对照预览。
-  const attack = rig.poses ? !watching && dist3D < 2.5 :
+  const attack = rig.poses ? !watching && !S.reachedAtFrame && (dist3D < 2.5 || recovering) :
     dist3D < 3.2 || m.screamPoseTimer > 0 || rig.freezeStareTimer > .001 || rig.blinkCooldown > 3.15;
   // 水房停顿结束时可能仍在近扑距离内。保持动作计时，重新接回脚下的支撑。
   const resume=rig.pursuer && S.id==='blackout_blink_lunge' && chase && attack && !still &&
@@ -217,14 +230,27 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   if(m.peek)S.releasing=false;
   else if(rig.pursuer && S.id==='doorway_half_face')S.releasing=true;
   S.reach=rig.pursuer && doorReach(S,m,state,dist3D,rig.freezeStareTimer);
+  const finishing=m.stop && S.feet && !m.peek && !m.stair && !chase && m.stop.time<=.39;
+  const arrived=S.arrival && !finishing;
+  if(finishing){
+    const r=S.arrival??=arrivalPlan(rig,S,state,dt,walks[S.id]?S.id:'glide');
+    const u=1-m.stop.time/r.duration;
+    S.facing=r.start+wrap(r.yaw-r.start)*ramp(u,.12,.95);
+    rig.root.rotation.y=S.facing;
+    S.pivot=null;
+    S.pivoting=false;
+    S.bank=0;
+  }else S.arrival=null;
   if(S.reach){
     // 松手后仍以门为朝向，足底留在原处，头肩追人。
     rig.root.rotation.y=S.facing;
     S.pivoting=false;
-  }else steer(rig,S,m,dt,nowSec,free,chase && attack && !m.stair && !m.onStairs && !m.grip && !m.whisper);
+  }else if(!finishing)steer(rig,S,m,dt,nowSec,free,chase && attack && !m.stair && !m.onStairs && !m.grip && !m.whisper);
   // 只数玩家沿她面前方向退开的距离，走廊里她自己走近、玩家横移都不算。
   if(!chase)S.skipped=false;
-  const away=(state.px-(S.lastX??state.px))*Math.sin(S.facing)+(state.pz-(S.lastZ??state.pz))*Math.cos(S.facing);
+  const displacement=V(state.px-(S.lastX??state.px),0,state.pz-(S.lastZ??state.pz));
+  const away=displacement.x*Math.sin(S.facing)+displacement.z*Math.cos(S.facing);
+  const playerVelocity=displacement.multiplyScalar(dt>0 ? 1/dt : 0);
   const facingHer=Math.cos((state.yaw??0)+(state.lookBackBlend||0)*Math.PI-S.facing)>.72;
   S.retreat=free&&chase&&!still&&facingHer&&away>0&&away<=dt*3.2 ? (S.retreat||0)+away : 0;
   S.lastX=state.px;
@@ -235,8 +261,9 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   const id = m.grip ? 'wraith_grab' : m.whisper ? 'gonjiam_whisper_spasm'
     : m.peek ? 'doorway_half_face'
     : S.reach ? 'wraith_reach'
-    : (m.stair || (m.onStairs && Math.abs(S.slope) > .2)) && !still ? 'stair_crawl'
+    : climbing && !still ? 'stair_crawl'
     : chase && attack ? 'blackout_blink_lunge'
+    : finishing ? S.arrival.gait
     : S.pivoting ? 'sidle'
     : still ? rest : walkingPose(rig,m,S,dist3D,nowSec);
 
@@ -244,7 +271,7 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
   action.frame('wraith', id, () => {
     const b = body(rig), ch = rig.ch, hips = b.B('hips'), k = ch.restPos[ch.boneIndexByName.hips];
     // 同一条动作轨也可以切换姿势。交接时钟独立于表演时钟。
-    const pose=id==='stare_head_lift' && m.offer>0 ? 'offer' : id;
+    const pose=finishing ? 'arrival' : id==='stare_head_lift' && m.offer>0 ? 'offer' : id;
     const change=pose!==S.pose || S.exitPivot || resume;
     if(change && S.reach)S.reach.arm=armPath(b,'R');
     beginPose(rig,S,hips,dt,change);
@@ -253,11 +280,12 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
       S.exitPivot=false;
       // 跳步有两个独立落点。交回普通步态时从实脚重新定相，急停仍沿用收步器。
       if(S.id==='step_hop'&&(!still||m.stair))S.walk=null;
-      S.depart=(free||id==='blackout_blink_lunge')&&!still&&!S.pivoting&&S.feet&&!S.walk ? S.feet : null;
+      if(finishing)S.walk=null;
+      S.depart=!finishing&&(free||id==='blackout_blink_lunge')&&!still&&!S.pivoting&&S.feet&&!S.walk ? S.feet : null;
       // 近扑已经收掉了走步器。转到静立时仍须从刚才的落脚点依次收脚。
       S.brake=free && id==='dead_stillness' && S.walk?.hurry && !S.bracing && !S.landing &&
         rig.hipFrom.y>.75 && walks[S.id] ? startBrake(b,S,rig.hipFrom,!chase) : null;
-      S.gather=!S.brake && rig.pursuer && (m.peek ? S.feet : (S.walk || S.landing) && still) && !S.pivoting && !m.stair && !m.whisper && m.travel!=null
+      S.gather=!arrived && !S.brake && rig.pursuer && (m.peek ? S.feet : (S.walk || S.landing) && still) && !S.pivoting && !m.stair && !m.whisper && m.travel!=null
         ? collectFeet(b,S) : null;
       S.landing=null;
       if((still&&!m.stair&&!S.pivoting)||m.peek||m.whisper)S.walk=null;
@@ -276,7 +304,7 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
 
     const eye = b.local(V(state.px, (state.py ?? 0) + 1.6, state.pz));
     const buzz = f => Math.sin(nowSec * f);
-    const p = { b, S, m, eye, dt, reset, t: S.t, now: nowSec, q: S.q, dist3D, buzz, still, k, hips, chase };
+    const p = { b, S, m, eye, playerVelocity, dt, reset, t: S.t, now: nowSec, q: S.q, dist3D, buzz, still, k, hips, chase };
     p.look = (pitch = 0, roll = 0, kYaw = 1) => {   // 脸朝玩家；pitch 是在这之上再低头多少
       const h = b.at('head'), v = eye.clone().sub(h);
       let yaw=clamp(Math.atan2(v.x,v.z)*kYaw,-1.15,1.15);
@@ -318,7 +346,8 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     };
     b.turn('shoulderL', 0, 0, 0); b.turn('shoulderR', 0, 0, 0);
     S.want = { jaw: 0, whisper: .1, brow: 0, lids: 0 }; S.eye = 0;
-    if(S.brake)brakePose(p);
+    if(finishing)arrive(p);
+    else if(S.brake)brakePose(p);
     else if(id==='heel_peek')heel_peek(p);
     else if(id==='wraith_reach')wraith_reach(p);
     else if(id==='wraith_grab')wraith_grab(p);
@@ -335,12 +364,30 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
     if (!rig.poses) ch.setFacialHorrorMorph(S.whisper * (1 - S.jaw * .55), S.jaw);
 
     blendPose(rig,p,settleStance);
+    if(p.support)p.support();
     if(rig.blend===1){
       S.gather=null;
       S.releasing=false;
     }else if(S.gather){
       p.settling=true;
       settleFeet(p,S.gather,rig.blend);
+    }
+    // 混合后的手指也要绕开裤腿，尤其是转向时。只推开垂落的自由臂。
+    if(rig.pursuer && id==='sidle'){
+      const hip=b.at('hips'),arm=b.B('upperArmR');
+      let turn=0;
+      for(const n of ['handR','mid3R','little3R']){
+        const point=b.at(n).sub(hip);
+        const near=1-ramp(Math.abs(point.z),.145,.265);
+        const low=1-ramp(point.y,.04,.19);
+        const depth=point.x+.222;
+        turn=Math.max(turn,clamp(depth*1.95,0,.26)*near*low);
+      }
+      if(turn){
+        const axis=V(0,0,1).applyQuaternion(ch.modelPivot.getWorldQuaternion(new THREE.Quaternion()));
+        const clear=new THREE.Quaternion().setFromAxisAngle(axis,-turn);
+        b.setWorld(arm,clear.multiply(arm.getWorldQuaternion(new THREE.Quaternion())));
+      }
     }
     if(rig.pursuer)S.feet=['L','R'].map(side=>({
       point:b.B('foot'+side).getWorldPosition(V()),pitch:b.pitchOf('foot'+side),

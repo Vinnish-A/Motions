@@ -341,7 +341,7 @@ export function freeRight(b,upper,fore,open,roll,curl,run=0){
   const flex=(92-18*ease(upper,-.59,-.015))*PI/180+.25*roll;
   const reach=elbow.z+length*sin(mix(fore,upper+PI-flex,run))-hip.z;
   const front=ease(reach,-.052,.338);
-  const edge=hip.x-.224+(.062+.092*ease(fore,.46,1.52))*front;
+  const edge=hip.x-.255+(.093+.092*ease(fore,.46,1.52))*front;
   const x=elbow.x+length*(.018+.55*front+.045*roll);
   const offset=x-elbow.x-.5*(x-edge+Math.hypot(.023,x-edge));
   const across=Math.asin(clamp(offset/length,-.56,.56));
@@ -357,7 +357,7 @@ export function freeRight(b,upper,fore,open,roll,curl,run=0){
   b.turn('thumb1R',.17,-.13,.37+.28*curl);
 }
 
-function arms(p,swing,side,stair,jog,keys){
+function arms(p,swing,side,stair,jog,keys,reach){
   const {b,S}=p,w=S.walk;
   const fast=w.hurry,slow=1-fast;
   const [left,upper,fore,lead]=keys;
@@ -376,8 +376,8 @@ function arms(p,swing,side,stair,jog,keys){
   const relax=(1-w.run)*(1-stair)*(1-side);
   const trailing=sin(2*PI*w.phase-.58)*relax;
   freeRight(b,mix(.065+.282*swing,upperSwing,fast),mix(.32+.41*cos(2*PI*w.phase-.63),fold+.13*(1-jog),fast)+.093*trailing,
-    .284+.135*slow+.063*relax*(1-swing)-.042*lead+.12*bend+.10*Math.max(0,bank)+.05*side+.04*stair,
-    fast*(.19*follow-.06*lead)-.095*trailing,.27*slow+fast*(.59+.51*jog+.09*lead-.12*follow)+.097*swing*relax,jog);
+    .284+.135*slow+.063*relax*(1-swing)-.042*lead+.115*jog+.20*bend+.10*Math.max(0,bank)+.05*side+.04*stair,
+    fast*(.19*follow-.06*lead)-.095*trailing,mix(.27*slow+fast*(.59+.51*jog+.09*lead-.12*follow)+.097*swing*relax,.28,reach),jog);
 }
 // 她失去平衡时右掌接住重心，离地才能前扑。腕高按裸掌压平时的厚度设置。
 const touch=.355,lift=.455;
@@ -520,7 +520,7 @@ function pivotStep(p){
   // 外侧臂落在胸线之后，到最后一步才收回。内侧肘让开转向空间。
   const sweep=s*(.53*lead-.44*trailing);
   b.face('upperArmL',.073-sweep,0,-1.29+.23*load);
-  freeRight(b,-.24-sweep,.49-.69*sweep+.21*trailing,.29+.23*trailing,.15*s*load,.79-.17*load);
+  freeRight(b,-.24-sweep,.49-.69*sweep+.21*trailing,.442+.23*trailing,.15*s*load,.79-.17*load);
   p.look(.039-.05*lead,-.085*s*lead);
   if(u===1){
     r.lift=1-r.lift;
@@ -588,6 +588,8 @@ export function travelPose(p,id,offset){
   // 加速前先探出上身，脚晚半拍追上。失衡的下压和起身错开，
   // 肩膀先歪过去，右手撑住以后，腰才一点点直回来。
   const anticipation=id==='glide' && p.chase ? ease(p.m.losDuration||0,2.68,3) : 0;
+  const nearing=p.chase && !stair && !w.dive && !p.m.onStairs && id!=='blackout_blink_lunge'
+    ? 1-ease(p.dist3D,2.5,3.4) : 0;
   const stumble=w.dive ? ease(t,.005,.28)*(1-ease(t,.49,1.04)) : 0;
   const crouch=w.dive ? ease(t,.085,touch)*(1-ease(t,lift,.86)) : 0;
   // 脚掌着地后膝盖吃力，脚离地时再回弹。两侧承重略有差异。
@@ -633,7 +635,7 @@ export function travelPose(p,id,offset){
   if(w.startRotation)p.hips.quaternion.slerp(w.startRotation,1-ease(S.dist-w.started,0,.29));
   // 动捕胸线是整段躯干的倾角。保留落地与蹬伸间的变化，避免与骨盆前倾叠加。
   const runPitch=.078+.63*((sample?.pitch??.2)-.2);
-  b.turn('spine',mix(mix(pitch+.028*brisk,runPitch,jog)+.052*bank,.71,stumble),
+  b.turn('spine',mix(mix(pitch+.028*brisk,runPitch,jog)+.052*bank+.076*nearing,.71,stumble),
     mix(mix(.092*cos(a-.15),.56*twistBack,jog)+twist*.31,.255,stumble),
     mix(mix(-.015*weight-.034*stepWeight,.62*tiltBack,jog)-.115*twist,.09,stumble));
   b.turn('chest',mix(.024-.024*w.hurry+.018*anticipation,.73,stumble),
@@ -644,8 +646,9 @@ export function travelPose(p,id,offset){
   b.turn('shoulderR',0,mix(.039-.021*run+(.139-.105*jog)*lead,.41,stumble),
     mix(.043-.024*lead+.033*stepWeight+.25*jog*(sample?.bank??0),.03,stumble));
   if(offset)p.hips.position.add(offset);
+  if(p.loadHip)p.loadHip();
   plant(p,crouch);
-  arms(p,cos(a-.35),side,stair,jog,keys);
+  arms(p,cos(a-.35),side,stair,jog,keys,nearing);
   S.bracing=false;
   if(stumble){
     b.face('upperArmL',.75,0,-1.07,stumble);

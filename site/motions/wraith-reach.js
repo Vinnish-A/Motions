@@ -44,27 +44,31 @@ export function wraith_reach(p){
   const fold=ease(age,.027,.257)*(1-ease(age,.31,.54));
   const cross=s>0?1:0;
   const lean=1-ease(t,cross ? .72 : .755,.91);
-  const ground=v(s*(cross ? .234 : .451),.046,.51);
+  const ground=v(s*(cross ? .405 : .526),.046,cross ? .48 : .32);
   // 右腿和左前掌接住身体，膝先弯，肩随后栽下。双足不跟着手滑过门槛。
-  p.hip(s*(cross ? .185 : .229)*lean,.863-.083*thrust-.355*drop,.126*thrust+.043*drop);
+  const clearance=(1-cross)*ease(t,.25,.38)*(1-ease(t,.755,.90));
+  const withdraw=cross*ease(t,.65,.765)*(1-ease(t,.805,.91));
+  p.hip(s*((cross ? .211 : .229)*lean+.056*clearance),.863-.083*thrust-.355*drop,.112*thrust+.036*drop-.121*withdraw);
   b.turn('hips',.06+.14*thrust+.32*drop,.19*s*lean,-s*.045*thrust);
-  b.turn('spine',.065+.19*thrust+.12*slip+(.51+.16*(1-cross))*fold,.29*s*lean,-s*.22*lean);
-  b.turn('chest',.038+.095*thrust+.05*slip+.54*fold,.15*s*lean+.15*thrust,-s*.095*lean);
+  b.turn('spine',.065+.19*thrust+.12*slip+(.51+.16*(1-cross))*fold,.29*s*lean,-s*(.22*lean+(.255+.175*cross)*fold));
+  b.turn('chest',.038+.095*thrust+.05*slip+.54*fold,.15*s*lean+.15*thrust,-s*(.095*lean+.147*fold));
   b.turn('shoulderR',0,.12+.34*thrust,.078-.14*drop);
   b.turn('shoulderL',0,-.071-.16*thrust,-.11-.09*drop);
   // 反侧出手时肩较高。先用膝盖多吃掉剩余臂展，不能伸长手臂或按计时器补响。
   if(fold){
     const arm=b.at('upperArmR').sub(ground);
     const excess=arm.y-Math.sqrt(Math.max(0,.412**2-arm.x**2-arm.z**2));
-    p.hips.position.y-=Math.max(0,excess)*ease(fold,.6,1);
+    p.hips.position.y-=clamp(excess,0,.014)*ease(fold,.6,1);
   }
   const left=v(.088,.101,-.065),right=v(-.104,.101,.068);
   lowerHipForFoot(p,'L',left);
   lowerHipForFoot(p,'R',right);
-  p.foot('L',left.x,left.y,left.z,0,.07,v(.16+s*(.99*lean+.45*drop),0,1));
+  p.foot('L',left.x,left.y,left.z,0,.07,v(.16+s*(.99*lean+.45*drop),.52*drop,1));
   p.foot('R',right.x,right.y,right.z,0,-.17,v(-.16+s*(1.05*lean+.45*drop),0,1));
   const trail=(1-cross)*ease(t,.635,.765)*(1-ease(t,.765,.90));
-  b.face('upperArmL',.07+.57*thrust+.31*drop+.29*trail,0,-1.27+(.23*cross-.19*(1-cross))*thrust);
+  const avoid=(1-cross)*ease(age,.062,.19)*(1-ease(age,.433,.53));
+  b.face('upperArmL',.07+.57*thrust+.31*drop+.29*trail+.67*(1-cross)*thrust-2.28*avoid,
+    0,-1.27+(.23*cross+.45*(1-cross))*thrust+.12*avoid+.175*clearance);
   p.look(.035+.17*slip+.46*fold,-.08+s*.12*thrust);
   S.want.brow=.23+.29*slip;
   S.want.lids=.11+.32*fold;
@@ -87,8 +91,12 @@ export function wraith_reach(p){
   const clear=ease(wrist.z,.035,edge.z);
   wrist.x+=s*clear*Math.max(0,.096-s*(wrist.x-edge.x));
   const pole=v(-.74,-.69+.96*brace,-.42);
-  const home=ease(t,.56,.84);
-  wrist.z-=.162*home*(1-ease(t,.765,.92));
+  // 先把腹部撤到墙后，掌心从身前绕回右侧，最后垂下。
+  const home=ease(t,.655,.866);
+  wrist.lerp(v(p.hips.position.x-.256,1.02,.098),home*cross*(1-ease(t,.848,.91)));
+  wrist.z+=withdraw*Math.max(0,.125-wrist.z);
+  pole.x-=.66*withdraw;
+  pole.z+=.45*withdraw;
   b.limb('upperArmR','lowerArmR','handR',wrist,pole);
   const dir=b.at('handR').sub(b.at('lowerArmR')).normalize().lerp(v(0,.17,1),brace);
   const palm=v(.96,.04,.18).lerp(v(.76,.64-.97*ease(t,.15,.38),-.12),catchUp).lerp(v(0,-1,0),brace);
@@ -98,6 +106,6 @@ export function wraith_reach(p){
   S.bracing=brace>.92;
   if(S.fade){
     p.contactTime=.215;
-    p.constrain=r.arm(wrist,pole,v(s*.032,-.055*cross,0),v(0,cross ? -.055 : -.25,-.24*cross));
+    p.constrain=r.arm(wrist,pole,v(s*.061,-.055*cross,.052),v(-.15*cross,cross ? .03 : -.25,.17+.02*cross));
   }
 }
