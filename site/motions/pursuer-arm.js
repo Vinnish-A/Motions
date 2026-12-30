@@ -40,6 +40,8 @@ export function passiveArm(ch) {
   }
 
   return function update({dt,now,reset,m,S}) {
+    // 追逐和特写分属两个实例。命中时把摆向、摆速和掌心的滞后一起交给特写。
+    S.pendulum??={dir,rate,palm};
     lower.getWorldPosition(anchor);
     ch.root.getWorldPosition(root);
     upper.getWorldPosition(shoulder);
@@ -86,7 +88,14 @@ export function passiveArm(ch) {
         elapsed=0;
       }
     }
-    if(restart||dt>0){
+    const entry=restart && m?.grip?.elapsed===0 && m.grip.dive;
+    if(entry){
+      const facing=ch.modelPivot.getWorldQuaternion(q());
+      const arm=entry.pose.arm;
+      dir.copy(arm.dir).applyQuaternion(facing);
+      rate.copy(arm.rate).applyQuaternion(facing);
+      palm.copy(arm.palm).applyQuaternion(facing);
+    }else if(restart||dt>0){
       exclude(body,.167,.12,dt);
       exclude(body,.191,.217,dt);
       exclude(leg,.124,.217,dt);
@@ -116,7 +125,7 @@ export function passiveArm(ch) {
       }
     }
     tangent(rate,dir);
-    if(restart)palm.copy(dir);
+    if(restart&&!entry)palm.copy(dir);
     else if(dt>0)palm.lerp(dir,1-Math.exp(-15*dt)).normalize();
     swing.setFromUnitVectors(axis,dir).multiply(upperQ).multiply(bind);
     lower.quaternion.copy(upperQ).invert().multiply(swing);

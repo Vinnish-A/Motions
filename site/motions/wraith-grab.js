@@ -1,6 +1,6 @@
 // 判死后才进入特写。动作、镜头和声音使用同一个播放时钟。
 import {rollForearm} from './wraith-v2-presence.js';
-import {Vector3} from 'three';
+import {Quaternion,Vector3} from 'three';
 const v=(...a)=>new Vector3(...a);
 const lift=(t,a,b)=>{
   const k=Math.min(1,Math.max(0,(t-a)/(b-a)));
@@ -10,27 +10,121 @@ const lift=(t,a,b)=>{
 export const frontGrab={duration:1.52,cues:[[0,'impact'],[1.12,'slam']]};
 export const rearGrab={duration:2.62,cues:[[0,'embrace'],[.95,'crack'],[1.36,'slump'],[2.35,'reveal']]};
 
-export function grabBeats(t,rear){
+// 跑动中已碰到玩家，从她扣紧手腕或环过肩膀的那一刻接回。
+function tackle(clip,join,at,cues){
+  const delay=join-at;
+  return {duration:clip.duration+delay,join,at,
+    cues:[...cues,...clip.cues.slice(1).map(([time,name])=>[time+delay,name])]};
+}
+const frontDive=tackle(frontGrab,.68,.14,[[0,'tackle'],[.127,'strain']]);
+const rearDive=tackle(rearGrab,.84,.29,[[0,'tackle'],[.14,'strain'],[.21,'stumble'],[.44,'stumble']]);
+
+export function grabClip(rear,dive){
+  if(dive)return rear?rearDive:frontDive;
+  return rear?rearGrab:frontGrab;
+}
+
+export function grabBeats(elapsed,rear,dive=null){
+  const clip=grabClip(rear,dive);
+  const t=dive?clip.at+Math.max(0,elapsed-clip.join):elapsed;
+  const common={t,elapsed,rear,dive,join:dive?lift(elapsed,0,clip.join):1};
   const beat=(a,b)=>lift(t,a,b);
-  const clip=rear?rearGrab:frontGrab;
   const cut=clip.cues.at(-1)[0];
   // 变脸和尖啸按同一时刻硬切。第一拍先露齿，眼睛和头在切入后继续冲向镜头。
-  const slam=t>=cut ? 1 : 0;
-  const close=beat(cut,clip.duration);
+  const slam=elapsed>=cut ? 1 : 0;
+  const close=lift(elapsed,cut,clip.duration);
   if(rear)return {
-    t,rear,wrap:beat(0,.24),hold:beat(.18,.68),lean:beat(.38,.88),
+    ...common,wrap:beat(0,.24),hold:beat(.18,.68),lean:beat(.38,.88),
     twist:beat(.94,1.045),slump:beat(1.01,1.36),
     bend:beat(1.58,2.21),tilt:beat(1.89,2.25),
     slam,close
   };
+  // 原片 .14 秒已经在用力拉腕。提前 80 毫秒接上它的速度，接缝处腕点不急停再起。
+  const lead=dive ? clip.join-elapsed : 0;
+  const pulling=lead>0 ? clip.at-.04+Math.max(0,.08-lead)**2/.16 : t;
   return {
-    t,rear,wrap:beat(0,.097),pull:beat(.05,.305),raise:beat(.272,.637),
+    ...common,wrap:beat(0,.097),pull:lift(pulling,.05,.305),raise:beat(.272,.637),
     tilt:beat(.665,.99),slam,close
   };
 }
 
+// 在两只手离开第一人称相机前留住最后一帧。笔随握拳的手一起动。
+export function captureHands({rightArmGroup,leftArmGroup,leftRig},vmCamera){
+  const save=arm=>({
+    position:arm.position.clone(),rotation:arm.rotation.clone(),
+    scale:arm.scale.clone(),visible:arm.visible
+  });
+  const right=save(rightArmGroup),left=save(leftArmGroup);
+  const wrist=leftRig.handPivot.quaternion.clone();
+  const fingers=leftRig.bones.map(b=>b.quaternion.clone());
+  return {
+    right,left,leftRig,wrist,fingers,fov:vmCamera.fov,
+    restore(){
+      for(const [arm,s] of [[rightArmGroup,right],[leftArmGroup,left]]){
+        arm.position.copy(s.position);
+        arm.rotation.copy(s.rotation);
+        arm.scale.copy(s.scale);
+        arm.visible=s.visible;
+      }
+      leftRig.handPivot.quaternion.copy(wrist);
+      leftRig.bones.forEach((b,i)=>b.quaternion.copy(fingers[i]));
+    }
+  };
+}
+
+// 楼里的手单独用 48 度相机渲染。交接时沿视轴补偿两台相机的投影差，
+// 让握笔的指节和笔尖都留在原来的像素上，然后在手臂摆出时撤去补偿。
+function fromView(arm,start,camera,depth,amount){
+  arm.position.lerpVectors(start.position,arm.position,amount);
+  arm.rotation.set(
+    arm.rotation.x*amount+start.rotation.x*(1-amount),
+    arm.rotation.y*amount+start.rotation.y*(1-amount),
+    arm.rotation.z*amount+start.rotation.z*(1-amount),'YXZ');
+  arm.scale.z=1+(depth-1)*(1-amount);
+  arm.position.z*=arm.scale.z;
+  arm.position.applyQuaternion(camera.quaternion).add(camera.position);
+  arm.quaternion.premultiply(camera.quaternion);
+}
+
+function braceHands(hand,left,g,camera){
+  const {rear,elapsed:t,dive:{power,side,hands}}=g;
+  const {leftRig,wrist,fingers}=hands;
+  const depth=Math.tan(hands.fov*Math.PI/360)/Math.tan(camera.fov*Math.PI/360);
+  const beat=(a,b)=>lift(t,a,b);
+  const step=rear ? beat(.12,.21)-beat(.21,.34)-beat(.34,.44)+beat(.44,.56) : 0;
+  const reach=rear ? beat(.032,.22) : beat(.014,.174);
+  const drop=rear ? beat(.435,.735) : beat(.226,.502);
+  left.visible=drop<1 && (hands.left.visible || reach>0);
+  if(drop<1){
+    // 迎面时掌心向外护脸。背后撞上时手往前够，两次落脚左右错开。
+    left.position.set((rear?-.211:-.203)+.017*side-.060*drop+.022*step,
+      -.105+.046*power-.033*step-.37*drop,(rear?-.402:-.223)-.024*power+.053*drop);
+    left.rotation.set(0,0,0);
+    fromView(left,hands.left,camera,depth,reach);
+    leftRig.handPivot.rotation.set((rear?.53:1.17)-.48*drop-.11*step,(rear?-.37:-.18)+.19*drop,
+      (rear?.32:-.06)+.49*drop+.23*step,'YXZ');
+    leftRig.handPivot.quaternion.slerp(wrist,1-reach);
+    const open=beat(.05,.198)*(1-.76*drop);
+    for(let i=0;i<4;i++)leftRig.setFingerCurl(i,.08+i*.036,.14+i*.044,.08+i*.028,.153-.105*i,0);
+    leftRig.aimThumbChain([-.048,-.016,-.046],[-.058,-.020,-.070],[-.068,-.022,-.088],.31);
+    leftRig.bones.forEach((b,i)=>b.quaternion.slerp(fingers[i],1-open));
+  }
+
+  // 右腕先受冲击，迎面时沿她掌心落下，背后则跟着踉跄逐步收回胸前。
+  const caught=rear ? beat(.385,.795) : beat(.083,.291);
+  hand.scale.copy(hands.right.scale);
+  if(caught===1)return;
+  const target=hand.position.clone(),orientation=hand.quaternion.clone();
+  hand.position.set(.175+.047*power+.032*side+.019*step,
+    (rear?-.098:-.086)+.038*step-.018*power,rear?-.394+.041*step:-.275);
+  hand.rotation.set(.16-.13*step,-.28+.08*side,-.32+.23*step,'YXZ');
+  fromView(hand,hands.right,camera,depth,beat(0,rear?.193:.119));
+  hand.position.lerp(target,caught);
+  hand.quaternion.slerp(orientation,caught);
+}
+
 // 持笔手和她的右手共用一个腕部落点，坐标相对角色，向前为 +Z。
-export function caughtHand(hand,rig,g){
+export function caughtHand(hand,rig,g,left,camera){
   const {rear,wrap,slump,twist,pull,raise,lean}=g;
   const s=rig.ch.modelPivot.scale.y;
   hand.visible=rear ? g.t<1.07 : g.t<.67;
@@ -44,6 +138,7 @@ export function caughtHand(hand,rig,g){
     hand.position.addScaledVector(v(.073+.029*(1-wrap),-.017-.025*(1-wrap),-.033),s);
     hand.rotation.set(.01+.09*pull,-.16+.12*pull,-.18*wrap+.13*pull-.56*raise,'YXZ');
   }
+  if(g.dive)braceHands(hand,left,g,camera);
 }
 
 function expression(p,roll,pitch,yaw,smile,panic){
@@ -103,10 +198,93 @@ function behind(p,g){
   expression(p,roll,pitch,1.02*(lean-twist)+.15*twist+.2*tilt-.09*slam,.15+.46*wrap-.23*twist+.58*tilt,slam);
 }
 
+// 命中那一帧的走廊骨架。特写实例有自己的朝向和原点，只传模型局部坐标。
+export function captureDive(rig){
+  const {ch,motion:S}=rig;
+  const local=ch.modelPivot.getWorldQuaternion(new Quaternion()).invert();
+  const bone=name=>ch.bones[ch.boneIndexByName[name]];
+  const point=name=>ch.modelPivot.worldToLocal(bone(name).getWorldPosition(v()));
+  const hip=bone('hips').position.clone();
+  const feet=['L','R'].map(side=>{
+    const name='foot'+side;
+    return {side,pos:point(name),q:bone(name).getWorldQuaternion(new Quaternion()).premultiply(local)};
+  });
+  const {dir,rate,palm}=S.pendulum;
+  const vector=x=>x.clone().applyQuaternion(local);
+  return {
+    hip,velocity:hip.clone().sub(S.history.hip).divideScalar(S.history.dt).clampLength(0,.95),
+    rotations:ch.bones.map(b=>b.quaternion.clone()),
+    wrist:point('handR'),pole:point('lowerArmR').sub(point('upperArmR')),
+    arm:{dir:vector(dir),rate:vector(rate),palm:vector(palm)},
+    feet,stance:feet[0].pos.y<feet[1].pos.y?'L':'R',open:S.jaw*.36+S.whisper*.24,
+    eye:ch.modelPivot.worldToLocal(v(S.lastX,S.y+1.6,S.lastZ))
+  };
+}
+
+// 扑中的手已在玩家身上。前扑沿持笔侧下压，背扑从外侧兜住肩，
+// 先扣指再沉下重心。失去支撑的那只脚先落，另一步接走余下的冲势。
+function carryDive(p,g){
+  const {b,hips}=p;
+  const {rear,dive,join,elapsed:t}=g;
+  const {pose,power,side}=dive;
+  const weight=.7+.3*power;
+  const close=lift(t,.018,rear?.31:.25);
+  const drive=lift(t,0,.13)*(1-lift(t,.15,rear?.57:.48))*weight;
+  const sink=lift(t,0,rear?.21:.19)*(1-lift(t,.29,rear?.69:.61))*weight;
+  const stumble=rear?lift(t,.27,.44)*(1-lift(t,.44,.63))*weight:0;
+  // 第二步收窄间距前，肩背先错向她的右侧，给玩家的后脑让出位置。
+  const turn=rear ? lift(t,.18,.40)*(1-lift(t,.55,.84)) : 0;
+  const wrist=b.at('handR'),pole=b.at('lowerArmR').sub(b.at('upperArmR'));
+  const pivot=b.ch.modelPivot.getWorldQuaternion(new Quaternion());
+  const feet=pose.feet.map(({side,pos,q})=>{
+    const planted=side===pose.stance;
+    const step=planted?lift(t,.21,.44):lift(t,0,.21);
+    const to=b.at('foot'+side);
+    const at=pos.clone().lerp(to,step);
+    at.y+=.058*Math.sin(Math.PI*step);
+    const rot=b.B('foot'+side).getWorldQuaternion(new Quaternion());
+    return {side,at,rot:q.clone().premultiply(pivot).slerp(rot,step)};
+  });
+
+  // 上一帧的髋速继续衰减，骨盆先冲到肩下，再让膝盖卸力。
+  hips.position.lerp(pose.hip,1-join);
+  hips.position.addScaledVector(pose.velocity,-.047*Math.expm1(-t/.047)*(1-join));
+  hips.position.x+=side*.043*drive-.021*stumble-.046*turn;
+  hips.position.y-=.094*sink+.051*stumble;
+  hips.position.z+=.061*drive-.018*turn;
+  b.ch.bones.forEach(({name,quaternion},i)=>{
+    const finger=/^(index|mid|ring|little|thumb)\dR$/.test(name);
+    quaternion.slerp(pose.rotations[i],1-(finger?close:join));
+  });
+  b.B('spine').rotateZ(.17*turn);
+  b.B('chest').rotateX(.106*drive+.071*stumble-.039*turn);
+  b.B('neck').rotateZ(-.043*turn);
+  b.B('head').rotateX(-.135*drive+.086*stumble);
+  b.B('head').rotateZ((.07*side-.087)*sink);
+  p.eye.lerp(pose.eye,1-join);
+  p.grabFace.smile*=join;
+  p.grabFace.open+=(pose.open-p.grabFace.open)*(1-close);
+  if(!t)return;
+
+  // 肘随手从外缘抄进来。腕点由原臂长反解，臂和掌的滚转已经随骨骼衔接。
+  wrist.lerp(pose.wrist,1-join);
+  wrist.x+=(rear?-.146:-.034)*drive;
+  wrist.y-=(rear?.074:.142)*sink+.031*stumble;
+  wrist.z+=.042*drive;
+  pole.lerp(pose.pole,1-join);
+  pole.x-=.18*drive;
+  b.limb('upperArmR','lowerArmR','handR',wrist,pole,true);
+  for(const {side,at,rot} of feet){
+    b.limb('upperLeg'+side,'lowerLeg'+side,'foot'+side,at,v(side==='L'?.15:-.15,0,1),true);
+    b.setWorld(b.B('foot'+side),rot);
+  }
+}
+
 export function wraith_grab(p){
   const g=p.m.grip;
   if(g.rear)behind(p,g);else front(p,g);
   rollForearm(p);
   p.foot('L',.12,.101,.22,.01,.14);
   p.foot('R',-.132,.104,-.14,.11,-.17);
+  if(g.dive && g.join<1)carryDive(p,g);
 }
