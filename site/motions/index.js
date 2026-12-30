@@ -244,3 +244,4 @@ export { step_hop } from './wraith-step-hop.js';
 export { heel_peek } from './wraith-v2-presence.js';
 export { wraith_grab } from './wraith-grab.js';
 export { wraith_reach } from './wraith-reach.js';
+export { grillePullId, pullGrille, gripGrille } from './stair-grille.js';
