@@ -52,23 +52,25 @@ function cutCheek(skin){
     const n=Math.ceil(p.distanceTo(q)/1.25);
     for(let j=0;j<n;j++){
       const uv=p.clone().lerp(q,j/n);
-      const angle=Math.atan2(uv.y/11.6,uv.x/13.6);
-      // 上缘收窄，靠下颌保留一小片卷边。口角方向始终留有连续皮肤。
-      const r=.88+.145*sin(3*angle+.65)+.08*cos(7*angle)+.037*sin(13*angle-.6)+.025*cos(21*angle);
-      const hole=vec(13.6*cos(angle)*r,11.6*sin(angle)*r-1.1,0);
-      const fleck=.25*sin(11*angle)+.22*cos(23*angle);
+      // 顺着下颌走向露出一小段骨面。撕脱的皮肤一端窄，另一端仍覆着残皮。
+      const x=uv.x-3,y=uv.y+5-.32*x;
+      const angle=Math.atan2(y/3.25,x/6.25);
+      const r=.93+.26*sin(3*angle+1.3)+.14*cos(7*angle)+.05*sin(13*angle-.6)+.04*cos(21*angle);
+      const u=6.25*cos(angle)*r;
+      const hole=vec(3+u,-5+.32*u+3.25*sin(angle)*r+.69*sin(.87*u),0);
+      const fleck=.16*sin(11*angle)+.17*cos(23*angle);
       const line=[a];
-      for(const [t,depth,scar] of [[.33,-.6,.17],[.65,-1.34,.38],[.85,-1.61,.59],
-        [1,-.83+fleck,.82],[1.045,-1.75+fleck,.9],[1.07,-3.85,1.1],
-        [1.02,-5.2,1.27],[.84,-8.9,1.43],[.41,-15,1.69]]){
-        const u=uv.clone().lerp(hole,t);
-        line.push(point(u.x,u.y,depth,scar));
+      for(const [t,depth,scar] of [[.27,-.64,.025],[.54,-1.42,.11],[.75,-1.78,.27],
+        [.90,-1.61+fleck,.49],[1,-1.52+fleck,.71],[1.016,-2.38+fleck,.87],
+        [1,-3.76,1.06],[.89,-5.44,1.25],[.46,-6.3,1.6]]){
+        const p=uv.clone().lerp(hole,t);
+        line.push(point(p.x,p.y,depth,scar));
       }
       loop.push(line);
     }
     a=b;
   }
-  const center=point(0,0,-18,1.8);
+  const center=point(3,-5,-7,1.8);
   for(let j=0;j<loop.length;j++){
     const a=loop[j],b=loop[(j+1)%loop.length];
     for(let k=1;k<a.length;k++){
@@ -116,78 +118,36 @@ function cutCheek(skin){
     sh.vertexShader='attribute float erosion; varying float edgeDepth;\n'+sh.vertexShader.replace(
       '#include <begin_vertex>','#include <begin_vertex>\nedgeDepth=erosion;');
     sh.fragmentShader='varying float edgeDepth;\n'+sh.fragmentShader.replace('diffuseColor.rgb=c;',`
-      vec3 offset=p-vec3(-39.,1390.,60.);
-      float cheekBruise=exp(-dot(offset,offset)/370.);
-      float spot=n3(p*.38)*.33+n3(p*.12)*.46+n3(p*1.1)*.21;
-      c*=1.-vec3(.86,.94,.91)*min(1.,cheekBruise*(.48+1.33*smoothstep(.39,.68,spot)));
+      // 暗斑断续地沿下颌消退，与口角留开距离，露骨处藏在深色组织下。
+      vec3 q=p-vec3(-39.,1390.,60.);
+      float u=dot(q.xz,vec2(-.88,-.475));
+      float h=q.y-.32*u;
+      float depth=dot(q.xz,vec2(-.475,.88));
+      vec2 j=vec2(u-4.,h+5.-.3*(u-4.));
+      float cheekPatch=stain(j/vec2(22.,11.5))*exp(-depth*depth*.002);
+      float grain=n3(p*.84)*.31+n3(p*.35)*.34+n3(p*.13)*.35;
+      float spread=stain((j-vec2(4.,-.8))/vec2(28.,15.))*exp(-depth*depth*.0024);
+      float blotch=n3(.116*p+.73*grain);
+      float dark=smoothstep(.38,.92,cheekPatch*.65+.16*spread+1.39*(grain-.46));
+      c*=1.-spread*vec3(.38,.48,.45)*smoothstep(.31,.65,blotch+.26*grain);
+      c*=1.-spread*vec3(.31,.49,.4)*(1.-smoothstep(.004,.042,abs(blotch-.39)));
+      c*=1.-vec3(.71,.86,.8)*dark;
+      c*=1.-vec3(.67,.74,.78)*cheekPatch*grain;
       if(edgeDepth>0.){
-        float raw=n3(p*.81)*.45+n3(p*.27)*.55;
-        float band=edgeDepth+.68*(raw-.5);
-        float thin=smoothstep(.02,.68,edgeDepth);
-        vec3 dead=mix(vec3(.026,.008,.008),vec3(.14,.071,.034),smoothstep(.4,.74,raw));
-        dead*=.48+.72*raw;
-        c*=1.-thin*vec3(.28,.52,.45);
-        c=mix(c,dead,smoothstep(.23,.81,band));
-        c*=1.-.986*smoothstep(.75,1.41,edgeDepth);
-        c*=1.-.68*smoothstep(.91,1.26,edgeDepth);
-        relief+=thin*(raw-.6)*.0016;
+        float raw=grain*.7+.3*n3(p*1.7);
+        float band=edgeDepth+.85*(raw-.5);
+        vec3 dead=mix(vec3(.026,.008,.006),vec3(.138,.076,.041),smoothstep(.43,.7,raw));
+        c=mix(c,dead,smoothstep(.09,.58,band));
+        relief+=smoothstep(.08,.7,edgeDepth)*(raw-.55)*.0026;
       }
       diffuseColor.rgb=c;`).replace('#include <opaque_fragment>',`
-      outgoingLight*=1.-.97*smoothstep(.74,1.32,edgeDepth);
+      outgoingLight*=1.-.66*smoothstep(.78,1.45,edgeDepth);
       #include <opaque_fragment>`);
   };
 }
 
-// 一组固定在上颌，一组绕下颌转动。所有齿冠、牙槽骨和残龈各并入对应颌的一次绘制。
-function teeth(parent,lower){
-  const pos=[],colors=[],tri=[];
-  function strip(count,layers,build,closed=false){
-    const start=pos.length/3;
-    for(let i=0;i<layers;i++)for(let j=0;j<count;j++){
-      const [point,tint,strength]=build(i,j);
-      const c=new T.Color(tint).multiplyScalar(strength);
-      pos.push(...point.multiplyScalar(.001).sub(parent.position).toArray());
-      colors.push(c.r,c.g,c.b);
-      if(!i||(!j&&!closed))continue;
-      const a=start+(i-1)*count+j,b=j?a-1:a+count-1;
-      tri.push(a,b,a+count,b,b+count,a+count);
-    }
-  }
-  const side=lower?-1:1;
-  const sq=t=>sign(t)*pow(abs(t),.62);
-  // 齿颈收细，两侧咬合面有浅沟。后牙顺着脸颊弯向口腔深处。
-  function crown(n,u,width,height,front){
-    const rings=[[0,.06,.22],[.04,.78,.85],[.16,.97,1],[.48,1,.85],[.81,.91,.61],[1,.58,.34]];
-    strip(20,rings.length,(i,j)=>{
-      const a=PI*j/10,[f,r,light]=rings[i];
-      const x=sq(cos(a)),z=sq(sin(a)),k=u+x*r*width*.48;
-      const notch=front?.04:.72*(1-abs(x))**2+.41*(1+sin(7*x+u));
-      const chip=(!front && n==1 && !lower)?1.55*(.5+x*.5):0;
-      const y=height*f+(notch+chip)*(1-f)+.29*abs(x)**4+.25*sin(8*u)+.18*x*cos(u);
-      const lip=side*(.34+y);
-      const shade=light*(1-.5*abs(x)**6)*(.85+.12*cos(j+n));
-      if(front){
-        const P=vec(k,1385+lip+.003*k*k,66.8-.027*k*k+z*r*2.15+(lower?-2.7:0));
-        return [P,0x988565,(.19+.09*sin(u))*shade*(1-.86*T.MathUtils.smoothstep(abs(k),3,16))];
-      }
-      const depth=(lower?-7.93:-7.1)-.019*k*k+z*r*2.82+.24*lip+.35*sin(u);
-      return [cheekPoint(k,lip,depth),lower?0xb7a07a:0xcab790,
-        shade*(.51+.21*cos(1.2*u)+.18*sin(6*a+n))*(1-.95*T.MathUtils.smoothstep(abs(k),4,13))];
-    },true);
-  }
-  const row=lower?[[-9,6.4,5.9],[-2.4,6.8,5.2],[5.2,8.1,5.8],[13.5,8,5.7]]:
-    [[-10.7,6,6.1],[-4,7.2,6.9],[3.8,8,6.3],[12,8,6.1]];
-  row.forEach(([u,w,h],i)=>crown(i,u,w,h,false));
-  for(const x of [-15,-9,-3,3,9,15])crown(x,x,6,lower?5.7:7,true);
-  // 骨面沿牙弓连续，靠近口角的残龈较厚，后面露出钝黄的骨脊。
-  strip(40,9,(i,j)=>{
-    const u=j*.8-15.6;
-    const ridge=cos(.91*u);
-    const h=side*(4.5+.94*i+.46*ridge+.23*sin(2.7*u));
-    const d=(lower?-6.66:-5.42)+.31*h-.015*u*u-.21*ridge-.13*(i-2)**2;
-    const bare=lower && i>1+.54*sin(.84*u) && u>-8+sin(i) && u<6+.9*cos(i);
-    return [cheekPoint(u,h,d),bare?0xac966e:0x4c2320,(.59+.17*ridge+.13*sin(j*7+i*3))*(i===0?.41:1)];
-  });
+// 门齿仅从双唇间可见。右颊内侧只有一片随下颌移动的骨面。
+function surface(parent,name,pos,colors,tri){
   const geo=new T.BufferGeometry();
   geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));
@@ -195,8 +155,51 @@ function teeth(parent,lower){
   geo.computeVertexNormals();
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide,roughness:.59});
   const mesh=new T.Mesh(geo,material);
-  mesh.name=lower?'lower-teeth':'upper-teeth';
+  mesh.name=name;
   parent.add(mesh);
+}
+
+function bone(jaw){
+  const pos=[],colors=[],tri=[];
+  for(let i=0;i<9;i++)for(let j=0;j<25;j++){
+    const x=j*.68-8, u=3+x;
+    const y=(i-4)*.73;
+    const h=-5.45+.29*x+y+.34*sin(u*.85)+.17*cos(u*1.8);
+    const depth=-5.25+.35*h-.012*x*x-.07*y*y+.085*cos(2.8*x+.9*y);
+    const p=cheekPoint(u,h,depth).multiplyScalar(.001).sub(jaw.position);
+    const stain=.36*sin(x*2+y)+.24*cos(5.61*y-x)+.15*sin(7*j+5*i);
+    const rim=T.MathUtils.smoothstep(abs(x-.7)+stain*2.3,2.5,6)+T.MathUtils.smoothstep(abs(y+stain),1.45,3);
+    const c=new T.Color(0x9b896a).lerp(new T.Color(0x512a20),Math.min(1,rim))
+      .multiplyScalar(.37+.19*stain+.08*sin(x*3)+.1*cos(5*y+.3*x));
+    pos.push(...p.toArray());
+    colors.push(c.r,c.g,c.b);
+    const a=i*25+j;
+    if(i&&j)tri.push(a-25,a-26,a,a-26,a-1,a);
+  }
+  surface(jaw,'exposed-bone',pos,colors,tri);
+}
+
+function teeth(parent,lower){
+  const pos=[],colors=[],tri=[];
+  const side=lower?-1:1;
+  const sq=t=>sign(t)*pow(abs(t),.62);
+  const rings=[[0,.06,.22],[.04,.78,.85],[.16,.97,1],[.48,1,.85],[.81,.91,.61],[1,.58,.34]];
+  for(const u of [-15,-9,-3,3,9,15]){
+    for(let i=0;i<rings.length;i++)for(let j=0;j<20;j++){
+      const a=PI*j/10,[f,r,light]=rings[i];
+      const x=sq(cos(a)),z=sq(sin(a)),k=u+x*r*2.88;
+      const y=(lower?5.7:7)*f+.04*(1-f)+.29*abs(x)**4+.25*sin(8*u)+.18*x*cos(u);
+      const lip=side*(.34+y);
+      const shade=light*(1-.5*abs(x)**6)*(.85+.12*cos(j+u));
+      const p=vec(k,1385+lip+.003*k*k,66.8-.027*k*k+z*r*2.15+(lower?-2.7:0));
+      const c=new T.Color(0x988565).multiplyScalar((.19+.09*sin(u))*shade*(1-.86*T.MathUtils.smoothstep(abs(k),3,16)));
+      const n=pos.length/3,b=j?n-1:n+19;
+      pos.push(...p.multiplyScalar(.001).sub(parent.position).toArray());
+      colors.push(c.r,c.g,c.b);
+      if(i)tri.push(n-20,b-20,n,b-20,b,n);
+    }
+  }
+  surface(parent,lower?'lower-teeth':'upper-teeth',pos,colors,tri);
 }
 
 export function cheek(base,skin){
@@ -210,5 +213,6 @@ export function cheek(base,skin){
   base.add(upper,jaw);
   teeth(upper,false);
   teeth(jaw,true);
+  bone(jaw);
   return function update(open){jaw.rotation.x=.139*open;};
 }
