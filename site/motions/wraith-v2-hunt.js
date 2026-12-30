@@ -26,7 +26,7 @@ function sample(track,phase){
 }
 
 // 单独看迎面扑抓时从后脚发力，左脚抢上半步，右肩送到最前。
-// 走廊中仍用奔跑的脚步。任何时候都不通过动作状态判定是否抓住。
+// 走廊中仍用奔跑的脚步。只有实机测到接触才会抓住。
 function launch(p,dip,drive,pull,recover){
   const {b,t}=p;
   const step=ease(t,.101,.305),back=ease(t,.78,1.14);
@@ -69,7 +69,7 @@ function launch(p,dip,drive,pull,recover){
 }
 
 // 近身机会以实际间距为准。抵达玩家身边时若没能接上抓获，等他确实抽身才判失衡。
-// 进门、转角或下楼都能随时打断，身体状态不参与关卡判定。
+// 进门、转角或下楼都能随时打断，收手后不再向关卡提供触点。
 function attempt(p){
   const {S,m,dt,b,playerVelocity,eye}=p;
   const gap=Math.hypot(eye.x,eye.z)*b.ch.modelPivot.scale.x;
@@ -85,12 +85,12 @@ function attempt(p){
   const along=playerVelocity.x*Math.sin(S.facing)+playerVelocity.z*Math.cos(S.facing);
   const across=Math.abs(playerVelocity.x*Math.cos(S.facing)-playerVelocity.z*Math.sin(S.facing));
   const sidestep=across>2.15 && r.nearest<1.46 && eye.z<1.16;
-  if(r.age<.255+r.lag)return r;
+  if(r.age<.31+r.lag)return r;
   // 腕伸到尽头仍有短促的一段跟随。距离迟迟不缩短，才把空手收回。
   if(!p.still && retreat<.061 && !sidestep && r.age<.90)return r;
   const support=S.walk?.feet;
   const balance=support && (support.L.planted||support.R.planted);
-  const limit=1.31+.09*ease(m.speed,2.1,3.55)+.13*ease(across,1,3)+(balance?0:.07);
+  const limit=1.53+.09*ease(m.speed,2.1,3.55)+.13*ease(across,1,3)+(balance?0:.04);
   const lost=!p.still && (retreat>.06 || sidestep) && (along>1.8 || across>2.15);
   r.outcome=lost && r.nearest<limit ? 'fall' : lost && r.nearest<1.88 ? 'stagger' : 'miss';
   r.missed=r.age;
@@ -105,14 +105,21 @@ function pursuit(p){
   const fall=r.outcome==='fall';
   const stagger=r.outcome==='stagger';
   const recover=ease(release,fall ? .37 : .125,fall ? .84 : stagger ? .62 : .475);
-  const drive=ease(age,.032+r.lag,.297+r.lag);
+  // 先沉肩拉开轮廓，再抢出重心。疾跑时把发力点提前，手在身后时仍带着上一摆。
+  const pace=ease(m.speed,2.1,3.55);
+  const fire=.096+r.lag*.68-.036*pace;
+  const drive=ease(age,fire,fire+.173-.027*pace);
+  const surge=drive*(1-ease(age,fire+.324,fire+.646))*(1-recover);
   const push=drive*(1-recover);
-  const intake=ease(age,0,.106)*(1-ease(age,.105,.23));
-  const slip=ease(release,.022,.174)*(1-recover);
+  const intake=ease(age,0,fire)*(1-ease(age,fire,fire+.13));
+  const slip=ease(release,r.outcome==='miss' ? .094 : .022,.174)*(1-recover);
   const drop=fall?ease(release,.016,.299)*(1-ease(release,.399,.75)):0;
   const fold=fall?ease(release,0,.269)*(1-ease(release,.407,.698)):0;
   const catchUp=stagger?slip:0;
-  const offset=v(-.019*intake-.039*drop,-.037*intake-.061*push-.078*catchUp,.08*push-.041*drop);
+  const load=(1-fold)*(1-slip);
+  const offset=v(-.051*intake-.039*drop+.041*surge*load,
+    -.070*intake-.061*push-.078*catchUp,
+    .08*push-.041*drop+(.083*push+.047*surge-.062*intake)*load);
   r.recovering=recover<1;
   S.bracing=false;
   if(p.still){
@@ -132,19 +139,20 @@ function pursuit(p){
     if(drop)p.loadHip=()=>{p.hips.position.y+=(.412-p.hips.position.y)*drop;};
     travelPose(p,'blackout_blink_lunge',offset);
   }
-  const weight=ease(age,0,.176+r.lag)*(1-recover);
+  const weight=ease(age,0,fire+.04)*(1-recover);
   if(!weight)return;
   // 从本帧的实际步相叠加伸手，中途回撤仍接回此刻的摆臂和步相。
   const baseline=weight<1 ? ['spine','chest','neck','head','shoulderL','shoulderR','upperArmL'].map(b.B) : null;
   const rotations=baseline?.map(bone=>bone.quaternion.clone());
   const swing=weight<1 ? armPath(b,'R') : null;
-  const lean=.10+.21*push+.086*slip+.178*catchUp;
-  const twist=-.34*intake+.46*push+.12*slip;
-  b.turn('spine',lean+.11*intake+.71*fold,.57*twist,.10*intake-.117*push);
+  const follow=r.outcome==='miss' ? .24*slip : 0;
+  const lean=follow+.10+.21*push+.086*slip+.178*catchUp+(.13*push+.045*surge)*load;
+  const twist=-.53*intake+.46*push+.12*slip+.255*push*load;
+  b.turn('spine',lean+.055*intake+.71*fold,.57*twist,.10*intake-.117*push);
   b.turn('chest',.058+.068*push+.071*slip+.086*catchUp+.61*fold,.43*twist,.06*intake+.071*push-.13*slip);
-  b.turn('shoulderR',0,-.154*intake+.33*push,.058-.085*slip);
+  b.turn('shoulderR',0,-.31*intake+.33*push+.165*surge*load,.058+.09*intake-.085*slip);
   b.turn('shoulderL',0,.094*intake-.18*push,-.145-.077*fold);
-  b.face('upperArmL',.07+.55*push+.297*fold,0,-1.29+.117*push);
+  b.face('upperArmL',.07+.55*push+.297*fold,0,-1.29+.117*push+.195*intake);
   const down=slip*(1-ease(release,.33,.59));
   p.look(.04+.182*intake+.17*down+.67*fold,-.097+.15*intake+.19*push-.144*slip);
   S.want.brow=.34*intake+.39*down;
@@ -155,14 +163,19 @@ function pursuit(p){
 
   const sh=b.at('upperArmR');
   const open=ease(age,.055,.225+r.lag)*(1-recover);
-  // 高速撞近时立即扣腕，快步时还差半步就继续抄向笔侧。
-  const cross=ease(age,.25,.47);
-  const grip=Math.max(ease(age,.40,.69),ease(1.52-r.nearest,0,.44),ease(release,0,.129));
-  const close=grip*ease(age,.257,.412)*(1-ease(release,.143,.32));
-  const curl=.63-.56*open+1.33*close;
-  const hand=v(clamp(eye.x-sh.x+.063,-.122,.074+.092*cross),clamp(eye.y-sh.y-.108,.105,.122)+.054*cross-.084*close,0);
+  // 从肩外向玩家胸口兜拢。肘先展开，五指从张开到扣下滞后半拍。
+  const cross=ease(age,fire+.048,fire+.306);
+  const grip=Math.max(ease(age,.57,.82),ease(1.37-r.nearest,0,.32),ease(release,0,.083));
+  const close=grip*ease(age,fire+.19,fire+.32)*(1-ease(release,.143,.32));
+  const curl=.63-.59*open+1.33*close;
+  const lift=clamp(eye.y-sh.y-.073,.105,.245);
+  const hand=v(clamp(eye.x-sh.x,-.115,.115)-.21*(1-cross)-.004*cross,
+    lift+.026*close,0);
+  hand.clampLength(0,.341);
   hand.z=Math.sqrt(.429**2-hand.y**2-hand.x**2);
-  const wrist=v(-.117,-.235,.15).lerp(hand,drive);
+  const wrist=v(-.132-.12*intake,-.235+.157*intake,.15-.086*intake).lerp(hand,drive);
+  wrist.x-=.08*Math.sin(Math.PI*drive);
+  wrist.y+=.095*Math.sin(Math.PI*drive);
   wrist.x-=.103*slip;
   wrist.y-=.159*slip+.11*catchUp;
   wrist.z-=.117*slip+.084*catchUp;
@@ -182,9 +195,10 @@ function pursuit(p){
   const pole=v(-.73,-.68+.85*brace,-.48-.47*brace);
   b.limb('upperArmR','lowerArmR','handR',wrist,pole);
   const axis=b.at('handR').sub(b.at('lowerArmR')).normalize().lerp(v(0,.17,1),brace);
-  const palm=v(.96,.03,.15).lerp(v(.74,.684-1.02*close,-.12),open).lerp(v(0,-1,0),brace);
+  const palm=v(.96,.03,.15).lerp(v(.77,-.56-.38*close,.34),open).lerp(v(0,-1,0),brace);
   b.hand('R',axis,palm);
-  b.fingers('R',curl*(1-brace),.046+.126*open-.127*close);
+  b.fingers('R',curl*(1-brace),.046+.215*open-.194*close);
+  p.striking=!p.still && drive>.52 && !r.outcome && weight>.65;
   rollForearm(p);
   if(swing)swing(wrist,pole,v(-.04,0,.024),v(0,-.17,-.11))(weight,0);
 }
