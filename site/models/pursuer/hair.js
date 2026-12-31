@@ -55,7 +55,7 @@ function fibres(map) {
 
 // The VRM stores each lock as two longitudinal strips and two small end
 // caps. Keep the scalp untouched and follow the source weights on each row.
-function weather(geo){
+export function weather(geo,retainedWidths){
   const {position,uv,skinIndex,skinWeight}=geo.attributes;
   const triangles=geo.index.array, ends=new Uint16Array(position.count);
   for(let i=0;i<triangles.length;i+=3){
@@ -118,7 +118,7 @@ function weather(geo){
     }
     const slices=[...rows.values()].sort((a,b)=>uv.getY(a[0])-uv.getY(b[0]));
     for(const row of slices)row.sort((a,b)=>uv.getX(a)-uv.getX(b));
-    const width=widths.get(id)??1,centres=new Map();
+    const width=retainedWidths?.get(id)??widths.get(id)??1,centres=new Map();
     // 保留发根，已脱落的细束按剩余宽度少收。后发收得多些，刘海和胸前两绺仍留出轮廓。
     const densityLoss=width*(long ? (front ? .17 : .21) : .09)*(1+.26*sin(id*2.73));
     for(const row of slices){

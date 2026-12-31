@@ -216,3 +216,10 @@ window.curtainClear = () => {
   setup({}); return out;
 };
 window.READY = true;
+
+// Standalone pass. Use a dedicated bake page because this replaces materials.
+window.bakeDeath = async () => {
+  setup({});stream.clearViewOffset();stream.updateProjectionMatrix();
+  const {decay}=await import('./decay.js');
+  return decay({scene,room,book,stream,W,H});
+};

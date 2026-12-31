@@ -136,13 +136,13 @@
 - 怪诗便利贴（`img/photo/poem17.jpg`）：桌上那张空白便利贴是图像模型生成的；上面的字是代码按文字一个字一个字排上去的（龙藏体，加上手写的歪斜、大小和压力变化，按便利贴的透视贴上去），所以文案改了可以直接重出（`scene_poem.py`，文字读 `data/her.json` 的 `poem17`）。
 - 这几组（scene、photo、found）都没有用任何第三方图片素材。每张生成图的提示词和参数在 `art/v5/images/scene/gen/` 里同名的 `.json`。
 - 「猜你喜欢」里别的主播的自习直播缩略图（`img/recs/study_*.jpg`）：图像模型（gpt-image-2.6）生成的普通桌面机位画面（手、书、台灯、图书馆长桌、下雨的窗），没有人脸、没有真人、没有品牌，画里不带字；每张按各自的摄像头加了一点噪点、偏色和压缩，左上角的小计时器是代码画的（DejaVu Sans Mono，自由许可）（`art/v5/images/_scripts/recs_thumbs.py`，提示词在 `art/v5/images/recs/` 同名 `.json`）。
-- 惊吓静帧（`img/scare/<void|smile|tilt|real>.png` 和 `*_tears.png`，`*_sq.png` 是 720×720 的版本，每张都有一份同名的 `.jpg`，内容一样、体积小）：占位 3D 模型离线渲染（开发页 `dev/render.html` 的 `STAGE.renderStill`），眼睛、笑、歪头和黑色眼泪都是舞台自己的 `scareFace` 参数，嘴角再用代码拉宽一点；之后用代码加 RGB 错位、撕裂、拖影、坏块和噪点（`art/v5/images/_scripts/scare.py`）。没有血，也没有自残的画面。
-- 跳出画框的抠图（`img/scare/peek_top*.png`、`peek_side*.png`、`hand_edge.png`）：同一个模型的渲染，透明底。只有贴着页面边缘的那一边是直的，贴边的位置写在 `img/scare/cutouts.json`（`scare_cutouts.py`）。
+- 惊吓静帧（`img/scare/<void|smile|tilt|real>.png` 和 `*_tears.png`，每张都有一份同名的 `.jpg`，内容一样、体积小）：占位 3D 模型离线渲染（开发页 `dev/render.html` 的 `STAGE.renderStill`），眼睛、笑、歪头和黑色眼泪都是舞台自己的 `scareFace` 参数，嘴角再用代码拉宽一点；之后用代码加 RGB 错位、撕裂、拖影、坏块和噪点（`art/v5/images/_scripts/scare.py`）。没有血，也没有自残的画面。
+- 画框边的探头、专注力贴脸和图鉴预览由当前直播模型和小虹膜贴图共同渲染。探头和 `hand_edge.png` 使用透明底。只有贴着页面边缘的那一边是直的，贴边的位置写在 `img/scare/cutouts.json`（`scare_cutouts.py`）。
 - 坏掉的会员表情（`img/emotes/*_x.png`）：在原表情上用代码挖掉眼睛、画成全黑带一个白点，再往下拖一点（`emotes_x.py`），然后和原表情一样缩小、加手抖的线。
 - 坏掉的粉丝画（`img/fanart/*_x.jpg`）：图像模型（gpt-image-2.6）只重画眼睛和一处不对劲的细节，再用羽化遮罩合回原图，遮罩外一个像素都不动（`fanart_x.py`）。fa3 那张模型两次都没改，是手画的。
 - 坏掉的头像（`img/ui/av-<key>_x.png`）：在原来的头像上用代码加东西：黑眼睛、变黑的雨和蒸汽、椅背里的一张脸、没有头的在吗；三张照片头像（海、焗饭、麦田）是在原图上用代码画上去的（`avatars_x.py`）。`av-her_x.svg` 是界面那边画的。
 - 拼贴图（`img/collage/`，`*_thumb.jpg` 是 320×180 的缩略图）：用代码剪、贴、缩放、压成低质量 JPEG。里面的"照片"（眼睛、嘴、门边的脸、毕业合照、人人都换成她的脸的那张）全部是图像模型生成的，不是任何真人；她自己是 3D 模型的渲染；直播页面是本站的截图；椅子那张是 `img/real/realcam.jpg`（`collage_src.py`、`collage_renders.py`、`collage_shot.py`、`collage.py`）。
 - 符号（`img/ui/sigil.svg`、`sigil.png`、`sigil_64.png`）和老网页小图（`img/oldweb/`：施工中、计数器、88×31 按钮、分隔线、闪字）：全部用代码画（`sigil.py`、`oldweb.py`），没有用任何素材，也没有扒老网站的图。按钮和闪字上的字用了文泉驿正黑（GPL，带字体例外）、GNU Unifont（SIL OFL 1.1）、思源黑体（SIL OFL 1.1）和 Verdana / Arial（只是把字画进了图里，没有分发字体文件）。
 - 平台吉祥物小自习君（`img/mascot/<normal|watch|collage|back|offline>.png`）：原创，手写 SVG 再转 PNG（`mascot_draw.py`），五个状态轮廓完全对齐。`collage` 状态脸上那块剪下来的眼睛是图像模型生成的照片（`mascot_collage.py`）。`*_ghost.png` 是代码做的鬼影帧（`mascot_ghost.py`）。
-- 丢手绢的背景（`img/games/hanky_room.jpg`，竖屏用 `hanky_room_p.jpg`）：图像模型（gpt-image-2.6）生成的夜里空教室，课桌推到墙边、地上一个粉笔画的圈、只有走廊的一点光，没有人、没有字。网页里再压暗、加颗粒和一圈暗角，圈、头像、走圈的小孩剪影、蜡烛和手绢都是代码画的（`js/games/hanky.js`），原创。
+- 丢手绢的背景（`img/games/hanky_room.jpg`）：图像模型（gpt-image-2.6）生成的夜里空教室，课桌推到墙边、地上一个粉笔画的圈、只有走廊的一点光，没有人、没有字。网页里再压暗、加颗粒和一圈暗角，圈、头像、走圈的小孩剪影、蜡烛和手绢都是代码画的（`js/games/hanky.js`），原创。
 - 「自习室 1000 天」纪念图（`img/mascot/anniv.jpg`、`anniv_ghost.jpg`）：图像模型以小自习君为参考生成一排玩偶装（都是原创造型，没有参考任何现成作品的角色），再用代码做成褪色、颗粒、色边的老录像截图；鬼影版是同一张图的同一个布局，末尾那个长发剪影也是生成的（`mascot_anniv_api.py`、`mascot_anniv.py`）。

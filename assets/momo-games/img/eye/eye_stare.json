@@ -1,43 +1,4 @@
 {
- "eye_stare": {
-  "size": [
-   1024,
-   683
-  ],
-  "iris_centre_px": [
-   524,
-   300
-  ],
-  "pupil_r_px": 104,
-  "iris_r_px": 160,
-  "eye_box_px": [
-   40,
-   27,
-   942,
-   656
-  ],
-  "alpha": "feathered ellipse to the edges, opaque inside ~0.77 of the half-axes"
- },
- "eye_stare_tear": {
-  "size": [
-   1024,
-   683
-  ],
-  "iris_centre_px": [
-   518,
-   301
-  ],
-  "pupil_r_px": 112,
-  "iris_r_px": 155,
-  "eye_box_px": [
-   43,
-   27,
-   980,
-   656
-  ],
-  "alpha": "feathered ellipse to the edges, opaque inside ~0.77 of the half-axes"
- },
- "note": "Text-only generation (no reference). Lids wide, white all round, small near-black iris, no catchlight, bloodshot sclera, sunken grey socket. eye_stare = reddened wet lower lid rim; eye_stare_tear = one thin dark-red line from the lower lid.",
  "eye_stare_small": {
   "size": [
    1024,

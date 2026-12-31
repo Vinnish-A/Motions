@@ -39,7 +39,7 @@ function neckFor(top, want, h) {
 }
 
 // ---------- 胳膊：手肘搁在 y 这么高的地方，朝外 ----------
-function elbowPole(rig, s, W, y, out) {
+export function elbowPole(rig, s, W, y, out) {
   const S = rig.nb(bone(s) + 'UpperArm').getWorldPosition(new V3()), D = W.clone().sub(S), a = rig.lenU, b = rig.lenL;
   const d = clamp(D.length(), Math.abs(a - b) + 0.02, a + b - 0.002), dir = D.normalize();
   const cos = clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), r = a * Math.sqrt(Math.max(1e-4, 1 - cos * cos));

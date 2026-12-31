@@ -82,8 +82,10 @@ function slimLeg(geo,i,p){
   geo.attributes.normal.setXYZ(i,nx/len,ny/len,nz/len);
 }
 
-export function bindPart(src,ch,material) {
-  const geo=src.geometry.clone(), {position,skinIndex,skinWeight}=geo.attributes;
+// The live VRM is already posed. Its original skin coordinates are in
+// model space, so only use the inverse bind path for a freshly loaded GLTF.
+export function bindPart(src,ch,material,bindGeometry) {
+  const geo=bindGeometry ?? src.geometry.clone(), {position,skinIndex,skinWeight}=geo.attributes;
   const index=Array.from(geo.index.array);
   const isSkin=src.material.name==='Body_00_SKIN';
   // Carry the old skin coordinates through the taper so the shin marks
@@ -91,7 +93,8 @@ export function bindPart(src,ch,material) {
   if(isSkin)geo.setAttribute('legOffset',new T.BufferAttribute(new Float32Array(2*position.count),2));
   const seen=new Set(index),point=new T.Vector3();
   for(const i of seen){
-    src.localToWorld(src.getVertexPosition(i,point));
+    if(bindGeometry)point.fromBufferAttribute(position,i);
+    else src.localToWorld(src.getVertexPosition(i,point));
     position.setXYZ(i,point.x,point.y,point.z);
     for(let j=0;j<4;j++){
       const from=src.skeleton.bones[skinIndex.getComponent(i,j)];

@@ -8,9 +8,9 @@ const bottom=[76,79,82,89,154,159,176,182,189,196,265,266,264];
 
 // Cut only the patch bounded by these two edge loops. Leave the actual
 // boundary vertices in place, including their weights and split UVs.
-function cut(g) {
+function cut(g,limbCount) {
   const boundary=new Set([...top,...bottom]), inside=new Set([298]);
-  const tri=g.index.array, kept=[];
+  const tri=g.index.array.subarray(0,limbCount), kept=[];
   let count;
   do {
     count=inside.size;
@@ -57,8 +57,15 @@ const folds=[
 ];
 
 export function elbow(ch,mesh) {
-  const g=mesh.geometry, faces=cut(g), n=g.attributes.position.count;
-  const steps=48, sides=12, rings=15, {lowerArmL,upperArmL}=ch.boneIndexByName;
+  graftElbow(mesh.geometry,ch.boneIndexByName);
+  stain(mesh.material);
+}
+
+// Same donor mesh, different skeletons. The room renderer splits off the
+// torso, so append the replacement faces before that untouched index range.
+export function graftElbow(g,{lowerArmL,upperArmL},limbCount=g.index.count) {
+  const n=g.attributes.position.count, faces=cut(g,limbCount);
+  const steps=48, sides=12, rings=15;
   const count=n+(steps+1)*sections.length+folds.length*rings*sides;
   for(const [key,a] of Object.entries(g.attributes)) {
     const array=new a.array.constructor(count*a.itemSize);
@@ -96,6 +103,7 @@ export function elbow(ch,mesh) {
   }
   join(previous,bottom,faces);
 
+  const firstFold=k;
   for(const [start,end,y0,z0,y1,z1,bowY,bowZ,width,depth,twist] of folds){
     let prev;
     for(let i=0;i<rings;i++){
@@ -116,6 +124,11 @@ export function elbow(ch,mesh) {
       prev=row;
     }
   }
+  for(const group of g.groups){
+    if(group.start===0)group.count=faces.length;
+    else group.start+=faces.length-limbCount;
+  }
+  for(let i=limbCount;i<g.index.count;i++)faces.push(g.index.getX(i));
   g.setIndex(faces);
   const originalNormals=g.attributes.normal.array.slice(0,3*n);
   g.computeVertexNormals();
@@ -127,7 +140,7 @@ export function elbow(ch,mesh) {
     normal.copyAt(i+steps,normal,i);
   }
   g.computeBoundingSphere();
-  stain(mesh.material);
+  return firstFold;
 }
 
 function stain(mat) {
@@ -136,6 +149,13 @@ function stain(mat) {
     base.call(this,shader,renderer);
     shader.fragmentShader=shader.fragmentShader.replace('#include <roughnessmap_fragment>',`
       #include <roughnessmap_fragment>
+      ${elbowDamage}
+    `);
+  };
+}
+
+// Shared with the unlit death-room material in the same bind space.
+export const elbowDamage=`
       if(clothPoint.x>.260){
         vec3 p=(clothPoint-vec3(.328409,1.274232,-.025472))*1000.;
         float grain=n3(p*.84);
@@ -159,6 +179,4 @@ function stain(mat) {
         diffuseColor.rgb=mix(skin,cold*(1.+(.23+.3*openEdge)*(grain-.5)),smoothstep(-68.,-16.,p.x));
         roughnessFactor=mix(roughnessFactor,.36+.34*fleck,openEdge);
       }
-    `);
-  };
-}
+`;

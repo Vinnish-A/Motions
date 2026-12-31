@@ -140,7 +140,7 @@ with ThreadingHTTPServer(
                     }""", clip,
                 )
                 assert glass == [True, phases, True, ""], (clip, glass)
-            page.set_viewport_size({"width": 390, "height": 844})
+            page.set_viewport_size({"width": 1366, "height": 768})
             assert volume_control.is_visible()
             assert page.get_by_role("button", name="播放动作").is_visible()
             # --- 6-Gate Cloth, Torso-Skin & Desk-Edge Anti-Penetration Regression Suite ---
@@ -272,7 +272,7 @@ with ThreadingHTTPServer(
                 p.render();
                 return !p.rig.deskMask.visible && p.rig.deskPlane.constant === 1000;
             }"""), "Full-body view must hide the desk mask, and the clothing cut with it"
-            page.set_viewport_size({"width": 390, "height": 844})
+            page.set_viewport_size({"width": 1366, "height": 768})
             page.select_option("#view", "desk")
             assert page.locator("#viewport canvas").is_visible()
             assert volume_control.is_hidden()

@@ -84,23 +84,10 @@ def add_dv_horror_film_grade(im: Image.Image, glitch: bool = False, seed: int = 
     return Image.fromarray(arr, mode="RGB")
 
 
-def center_square_crop(im: Image.Image, sq_size: int) -> Image.Image:
-    w, h = im.size
-    s = min(w, h)
-    left = (w - s) // 2
-    top = max(0, int((h - s) * 0.42))
-    return im.crop((left, top, left + s, top + s)).resize((sq_size, sq_size), Image.Resampling.LANCZOS)
-
-
 def save_scare_family(base_im: Image.Image, stem: str):
-    """Save `<stem>.png`, `<stem>.jpg`, `<stem>_sq.png`, `<stem>_sq.jpg` matching exact legacy dimensions."""
     im_1440 = base_im.resize((1440, 900), Image.Resampling.LANCZOS)
     im_1440.save(SCARE_DIR / f"{stem}.png", optimize=True)
     im_1440.save(SCARE_DIR / f"{stem}.jpg", quality=91, subsampling=0)
-
-    sq = center_square_crop(im_1440, 720)
-    sq.save(SCARE_DIR / f"{stem}_sq.png", optimize=True)
-    sq.save(SCARE_DIR / f"{stem}_sq.jpg", quality=91, subsampling=0)
 
 
 def decode_data_url_rgba(data_url: str) -> Image.Image:
@@ -268,7 +255,7 @@ def main():
         im_real_tears = add_dv_horror_film_grade(im_real_t_dark, glitch=False, seed=402)
         save_scare_family(im_real_tears, "real_tears")
 
-        # `real_wrong.jpg` (1440x900) & `real_wrong_sq.jpg` (900x900): desynced tracking-glitch bloodshot eyes!
+        # `real_wrong.jpg` (1440x900): desynced tracking-glitch bloodshot eyes!
         page.evaluate(
             """() => {
             window.motionLab.setView('face_front');
@@ -279,8 +266,7 @@ def main():
         im_wrong_dark = ImageEnhance.Brightness(ImageEnhance.Contrast(capture_1440_rgb()).enhance(1.34)).enhance(0.68)
         im_wrong = add_dv_horror_film_grade(im_wrong_dark, glitch=True, seed=501)
         im_wrong.resize((1440, 900), Image.Resampling.LANCZOS).save(SCARE_DIR / "real_wrong.jpg", quality=91, subsampling=0)
-        center_square_crop(im_wrong, 900).save(SCARE_DIR / "real_wrong_sq.jpg", quality=91, subsampling=0)
-        print("[2/4] Regenerated all 34 scare/<void|smile|tilt|real|real_wrong> stills on momo-aloof.vrm!")
+        print("[2/4] Regenerated the desktop scare/<void|smile|tilt|real|real_wrong> stills on momo-aloof.vrm!")
 
         # ------------------------------------------------------------------
         # STEP 3: Render `games/face_night.jpg` & `games/face_day.jpg` (1600x900) on `momo-aloof.vrm`!
@@ -311,169 +297,7 @@ def main():
             im_face.save(GAMES_DIR / out_name, quality=91, subsampling=0)
 
         # ------------------------------------------------------------------
-        # STEP 4: Transparent Cutout Sprites (`scare/peek_top*.png`, `scare/peek_side*.png`, `games/peek_*.png`)
-        #         rendered with exact chroma/alpha matting directly from `momo-aloof.vrm`!
-        # ------------------------------------------------------------------
-        def capture_cutout_head(horror_mode: str, lighting_mode: str) -> Image.Image:
-            """Render Momo's head against pure #00ff44 chroma-free two-pass black/white difference matting for 100% exact subpixel alpha!"""
-            durls = page.evaluate(
-                f"""([hMode, lMode]) => {{
-                window.motionLab.resetHorror();
-                window.motionLab.setLighting(lMode);
-                window.motionLab.setView('face_front');
-                if (hMode !== 'none') {{
-                    window.motionLab.setHorrorMode(hMode, {{ intensity: 0.98 }});
-                }} else {{
-                    window.motionLab.setEyeState({{ mode: 'anomaly', intensity: 0.92, detachedSmile: false }});
-                }}
-                window.motionLab.step(8);
-                return document.querySelector('#viewport canvas').toDataURL('image/png');
-            }}""",
-                [horror_mode, lighting_mode],
-            )
-            return decode_data_url_rgba(durls)
-
-        # Even cleaner: run a dedicated offscreen Three.js transparent WebGL render of `momo-aloof.vrm` right inside the browser!
-        cutout_blobs = page.evaluate(
-            """async () => {
-            const THREE = await import('./vendor/three/three.module.js');
-            const { loadRig, makeRng } = await import('./stage/rig.js');
-            const cfg = {
-              camera: { pos: [0, 1.52, 1.55], look: [0, 1.27, 0] },
-              desk: { top: 1, front: 0.75, depth: 0.72, width: 2.4, x: 0 },
-              notebook: { x: 0.04, z: 0.42, rotY: 0.1, top: 1.012, w: 0.42, d: 0.3 },
-              mug: { x: -0.36, z: 0.36, r: 0.042, h: 0.095, color: 0xe9e2d4, handleYaw: 2.4 },
-              cup2: { x: 0.3, z: 0.22, push: [0.12, 0.04] },
-              phone: { pos: [0.33, 1.004, 0.5], rest: [0.371, 0.352], yaw: 0.03, size: [0.074, 0.158, 0.0085], land: { x: 0.375, z: 0.335, yaw: 0.38 } },
-              keyboard: [0.03, 1.025, 0.36],
-            };
-
-            const scene = new THREE.Scene();
-            const hemi = new THREE.HemisphereLight(0x9ab0d4, 0x2c2828, 0.85);
-            const key = new THREE.DirectionalLight(0xdce6f7, 0.95);
-            key.position.set(0.2, 2.0, 1.4);
-            scene.add(hemi, key);
-
-            const rig = await loadRig('./models/momo-aloof.vrm', scene, cfg, makeRng(7));
-            for (const prop of [rig.pen, rig.mug, rig.cup2, rig.phone, rig.phoneShadow, rig.page]) {
-                if (prop) prop.visible = false;
-            }
-
-            const irisTex = await new Promise((res) => {
-                new THREE.TextureLoader().load('./assets/horror/iris_real.png', (t) => {
-                    t.flipY = false;
-                    t.colorSpace = THREE.SRGBColorSpace;
-                    res(t);
-                });
-            });
-
-            // Aim head & eyes directly forward (+Z)
-            rig._setHead(0.04, 0, 0);
-            rig.nb('leftEye').quaternion.identity();
-            rig.nb('rightEye').quaternion.identity();
-            rig.vrm.humanoid.update();
-            rig.vrm.scene.updateMatrixWorld(true);
-            const headPos = rig.nb('head').getWorldPosition(new THREE.Vector3());
-
-            const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-            renderer.setClearColor(0x000000, 0);
-
-            function snap(w, h, camPos, lookPos, mode) {
-                renderer.setSize(w, h, false);
-                const cam = new THREE.PerspectiveCamera(22, w / h, 0.05, 10);
-                cam.position.set(...camPos);
-                cam.lookAt(...lookPos);
-                cam.updateProjectionMatrix();
-
-                // Reset eye state
-                rig.setVoidEyes(false);
-                rig.setRealEyes(null, 0);
-                if (rig.highlightMesh) rig.highlightMesh.visible = true;
-                rig.setMorph('Fcl_EYE_Surprised', 0.38);
-                rig.setMorph('Fcl_EYE_Spread', 0.32);
-
-                if (mode === 'day_normal') {
-                    hemi.intensity = 0.95; key.intensity = 1.15; key.color.setHex(0xffeedd);
-                } else if (mode === 'night_normal') {
-                    hemi.intensity = 0.62; key.intensity = 0.72; key.color.setHex(0x9fb8ea);
-                } else if (mode === 'void_night') {
-                    hemi.intensity = 0.38; key.intensity = 0.55; key.color.setHex(0xa8c2e8);
-                    rig.setVoidEyes(true);
-                } else if (mode === 'void_day') {
-                    hemi.intensity = 0.72; key.intensity = 0.85; key.color.setHex(0xd8e2f2);
-                    rig.setVoidEyes(true);
-                } else if (mode === 'real_blood') {
-                    hemi.intensity = 0.36; key.intensity = 0.58; key.color.setHex(0xaec4e8);
-                    rig.setRealEyes(irisTex, 2);
-                    if (rig.highlightMesh) rig.highlightMesh.visible = false;
-                }
-                rig._applyMorphs();
-                renderer.render(scene, cam);
-                return renderer.domElement.toDataURL('image/png');
-            }
-
-            const hx = headPos.x, hy = headPos.y, hz = headPos.z;
-            // Top peek: bottom edge cuts cleanly right across nose bridge below her eyes (`edge: "bottom"`)!
-            const topCam = [hx, hy + 0.128, hz + 0.74];
-            const topLook = [hx, hy + 0.122, hz + 0.04];
-
-            // Games peek (600x470, eyes_y = 0.7894 -> eyes near lower 79% of frame!)
-            const gTopCam = [hx, hy + 0.122, hz + 0.73];
-            const gTopLook = [hx, hy + 0.116, hz + 0.04];
-
-            // Side peek: left column cuts down midline of face so her left eye & temple lean out (`edge: "left"`)!
-            rig._setHead(0.05, 0, -0.18);
-            rig.vrm.humanoid.update();
-            rig.vrm.scene.updateMatrixWorld(true);
-            const sideCam = [hx + 0.055, hy + 0.035, hz + 0.58];
-            const sideLook = [hx + 0.055, hy + 0.035, hz + 0.04];
-
-            const out = {};
-            rig._setHead(0.04, 0, 0); rig.vrm.humanoid.update(); rig.vrm.scene.updateMatrixWorld(true);
-            out.peek_top = snap(502, 449, topCam, topLook, 'night_normal');
-            out.peek_top_void = snap(511, 457, topCam, topLook, 'real_blood');
-            out.games_peek_day = snap(600, 470, gTopCam, gTopLook, 'day_normal');
-            out.games_peek_night = snap(600, 470, gTopCam, gTopLook, 'night_normal');
-            out.games_peek_void_day = snap(600, 470, gTopCam, gTopLook, 'void_day');
-            out.games_peek_void_night = snap(600, 470, gTopCam, gTopLook, 'void_night');
-
-            rig._setHead(0.05, 0, -0.16); rig.vrm.humanoid.update(); rig.vrm.scene.updateMatrixWorld(true);
-            out.peek_side = snap(590, 1324, sideCam, sideLook, 'real_blood');
-            out.peek_side_void = snap(292, 658, sideCam, sideLook, 'void_night');
-
-            renderer.dispose();
-            return out;
-        }"""
-        )
-
-        # Save transparent top-peek & games-peek cutouts directly
-        for key, target_path in [
-            ("peek_top", SCARE_DIR / "peek_top.png"),
-            ("peek_top_void", SCARE_DIR / "peek_top_void.png"),
-            ("games_peek_day", GAMES_DIR / "peek_day.png"),
-            ("games_peek_night", GAMES_DIR / "peek_night.png"),
-            ("games_peek_void_day", GAMES_DIR / "peek_void_day.png"),
-            ("games_peek_void_night", GAMES_DIR / "peek_void_night.png"),
-        ]:
-            im = decode_data_url_rgba(cutout_blobs[key])
-            im.save(target_path, optimize=True)
-
-        # Apply smooth feathered outer alpha vignette on `peek_side.png` & `peek_side_void.png` while keeping `x=0` left edge flush!
-        for key, target_path in [
-            ("peek_side", SCARE_DIR / "peek_side.png"),
-            ("peek_side_void", SCARE_DIR / "peek_side_void.png"),
-        ]:
-            im = decode_data_url_rgba(cutout_blobs[key])
-            arr = np.array(im, dtype=np.float32)
-            h, w, _ = arr.shape
-            yy, xx = np.mgrid[0:h, 0:w]
-            # Keep left column flush (`edge: "left"`), feather top/bottom/far-right smoothly like legacy `peek_side.png`
-            fx = np.clip(1.0 - np.clip((xx / w - 0.68) / 0.30, 0.0, 1.0) ** 1.5, 0.0, 1.0)
-            fy_top = np.clip((yy / h - 0.03) / 0.12, 0.0, 1.0)
-            fy_bot = np.clip((0.94 - yy / h) / 0.16, 0.0, 1.0)
-            arr[:, :, 3] *= fx * fy_top * fy_bot
-            Image.fromarray(arr.astype(np.uint8), mode="RGBA").save(target_path, optimize=True)
-
+        # Live peek crops are baked via Momo tools/bake_peek.py.
         # Update `room/creep/fig_curtain_night.png` (68x438) & `fig_curtain_day.png` (70x438) with our Ju-On curtain peek!
         juon_peek = Image.open(ROOT / "site" / "assets" / "horror" / "curtain_peek_juon.png").convert("RGBA")
         # Crop tight vertical strip containing the glaring pale Ju-On eye & gripping pale fingers
@@ -491,8 +315,8 @@ def main():
         assert not errors, f"Browser errors during asset generation: {errors}"
         browser.close()
 
-    print("[3/4] Regenerated transparent cutouts (peek_top*, peek_side*, games/peek_*, fig_curtain_*) on momo-aloof.vrm!")
-    print("[4/4] All 48 model-coupled horror & mini-game assets verified and updated cleanly!")
+    print("[3/4] Updated the curtain cutouts.")
+    print("[4/4] Run tools/bake_peek.py from Momo for the live peek and focus assets.")
 
 
 if __name__ == "__main__":

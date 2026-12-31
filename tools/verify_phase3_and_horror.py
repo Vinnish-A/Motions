@@ -45,7 +45,6 @@ def verify_updated_asset_contracts():
     cutouts = json.loads((IMG_DIR / "scare" / "cutouts.json").read_text())
     expected = {
         "scare/void.jpg": (1440, 900, "RGB"),
-        "scare/void_sq.jpg": (720, 720, "RGB"),
         "scare/smile.jpg": (1440, 900, "RGB"),
         "scare/smile_tears.jpg": (1440, 900, "RGB"),
         "scare/tilt.jpg": (1440, 900, "RGB"),
@@ -53,14 +52,12 @@ def verify_updated_asset_contracts():
         "scare/real.jpg": (1440, 900, "RGB"),
         "scare/real_tears.jpg": (1440, 900, "RGB"),
         "scare/real_wrong.jpg": (1440, 900, "RGB"),
-        "scare/real_wrong_sq.jpg": (900, 900, "RGB"),
         "scare/peek_top.png": (tuple(cutouts["peek_top"]["size"]) + ("RGBA",)),
-        "scare/peek_top_void.png": (tuple(cutouts["peek_top_void"]["size"]) + ("RGBA",)),
-        "scare/peek_side_void.png": (tuple(cutouts["peek_side_void"]["size"]) + ("RGBA",)),
+        "scare/peek_side.png": (tuple(cutouts["peek_side"]["size"]) + ("RGBA",)),
+        "scare/jump_focus.jpg": (1920, 1080, "RGB"),
+        "eye/eye_stare_small.png": (1024, 683, "RGBA"),
         "games/face_day.jpg": (1600, 900, "RGB"),
         "games/face_night.jpg": (1600, 900, "RGB"),
-        "games/peek_day.png": (600, 470, "RGBA"),
-        "games/peek_night.png": (600, 470, "RGBA"),
         "room/creep/fig_curtain_night.png": (68, 438, "RGBA"),
         "room/creep/fig_curtain_day.png": (70, 438, "RGBA"),
     }

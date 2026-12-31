@@ -1794,7 +1794,7 @@ export class Rig {
       st.wrist.to(new V3().copy(target).sub(eff), soft, dt);
       st.q.slerp(qT, 1 - Math.exp(-0.693 * dt / Math.max(0.01, soft * 0.9)));
       st.pole.to(h.pole, Math.min(H.pole || 0.08, 0.065), dt);
-      this._solveArm(side, upper, lower, hand, st.wrist.x, st.pole.x, st.q, dt, h.elbowSupport, h.elbowY);
+      this._solveArm(side, upper, lower, hand, st.wrist.x, st.pole.x, st.q, dt, h.elbowSupport, h.elbowY, h.straight);
       if (penHand) this.penShift.multiplyScalar(Math.exp(-dt / 0.06)); // the fingers come back to the middle of their reach
     }
     // fingers
@@ -1942,14 +1942,18 @@ export class Rig {
       ? new Q().slerpQuaternions(new Q(), sw, max / ang)
       : sw;
     const out = swLim.clone().multiply(twLim);
-    if (side) {
-      const f = new V3(sgn, 0, 0).applyQuaternion(out.clone().invert()), a = -Math.atan2(f.z, f.x * sgn);
-      out.multiply(new Q().setFromAxisAngle(new V3(0, 1, 0), sgn * (a - clamp(a, -WRIST_SIDE.little, WRIST_SIDE.thumb))));
-    }
+    if (side) this._limitWristSide(out,sgn);
     return Ql.multiply(out).normalize();
   }
 
-  _solveArm(side, upper, lower, hand, W, pole, qHand, dt = 1 / 60, elbowSupport = 0, elbowY = 0) {
+  _limitWristSide(local,sgn) {
+    const f = new V3(sgn,0,0).applyQuaternion(local.clone().invert());
+    const angle = -Math.atan2(f.z,f.x*sgn);
+    const delta = angle-clamp(angle,-WRIST_SIDE.little,WRIST_SIDE.thumb);
+    local.multiply(new Q().setFromAxisAngle(new V3(0,1,0),sgn*delta));
+  }
+
+  _solveArm(side, upper, lower, hand, W, pole, qHand, dt = 1 / 60, elbowSupport = 0, elbowY = 0, straight = false) {
     const sgn = side === 'L' ? 1 : -1;
     const S = upper.getWorldPosition(new V3());
     const a = this.lenU, b = this.lenL;
@@ -2231,6 +2235,9 @@ export class Rig {
     lower.quaternion.copy(dampQuat(prevArm?.l, qLoLocal));
     const cap = (this._ibBlackoutCut > 0.5 ? 0.125 : 0.236) * Math.max(1, dt * 60); // 手腕转动要有起步，不许第一帧就到最快
     hand.quaternion.copy(dampQuat(prevArm?.h, qHaLocal, Math.min(cap, (prevArm?.hv ?? cap) + 0.04 * Math.max(1, dt * 60))));
+    // The elbow has moved since the target was limited. A braced hand
+    // must also satisfy the side limit in the new forearm frame.
+    if (straight) this._limitWristSide(hand.quaternion,sgn);
     const hv = prevArm ? 2 * Math.acos(clamp(Math.abs(prevArm.h.dot(hand.quaternion)), 0, 1)) : 0;
     if (!this._inSnapAll) {
       this._armRateState[side] = {

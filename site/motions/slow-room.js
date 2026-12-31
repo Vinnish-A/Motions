@@ -61,19 +61,50 @@ export function drawChair(g,bg,yaw,dent,dark=WW.stage.dark,back=0){
   }
   g.drawImage(cut,RECT[0]/3.75,RECT[1]/3.75,RECT[2]/3.75,RECT[3]/3.75);
 }
+// The two empty-chair motions and the return share one live angle and cushion.
+export function emptyChairLayer(c,dent=0){
+  const rig=c.rig;
+  if(rig._emptyChair2D)return rig._emptyChair2D;
+  const {el,g,bg}=roomLayer();
+  sheet(bg);sheet(bg,null,true);
+  const layer={el,dent,draw(yaw){
+    rig._emptyChairYaw=yaw;
+    drawChair(g,bg,yaw,layer.dent);
+  }};
+  rig._emptyChair2D=layer;
+  rig.releaseEmptyChair=()=>{
+    el.remove();
+    delete rig._emptyChair2D;
+    rig._emptyChairYaw=0;
+    c.env.resetChairAndDesk?.();
+    delete rig.releaseEmptyChair;
+  };
+  return layer;
+}
+
 export function chair(c){
-  // A chair canvas still held by empty_chair_yaw is taken over, not left under this one.
-  c.rig.releaseEmptyChair?.();
-  const {g,bg,el}=roomLayer(),model=c.rig.vrm.scene;
-  const shown=model.visible;
+  const model=c.rig.vrm.scene,shown=model.visible;
+  const layer=emptyChairLayer(c),start=c.rig._emptyChairYaw||0,depth=layer.dent;
   model.visible=false;
-  sheet(bg);
-  const frame=c=>drawChair(g,bg,1.08*(1-c.w(0,29)),c.w(16,29));
+  const frame=c=>{
+    // The room photograph is straight on. Ease out of that exact pose
+    // before rolling back towards the lens.
+    layer.dent=depth+(1-depth)*c.w(16,29);
+    layer.draw((start+(1.08-start)*c.w(0,7))*(1-c.w(7,29)));
+  };
   frame.close=done=>{
     model.visible=done?false:shown;
-    if(done && c.opts.holdChair){
-      c.rig.releaseEmptyChair=()=>{el.remove();delete c.rig.releaseEmptyChair;};
-    }else el.remove();
+    if(!c.opts.holdChair)c.rig.releaseEmptyChair();
   };
   return frame;
+}
+
+// Return from the angle that was actually visible when she caught the pen.
+export function straightenChair(c,k){
+  const layer=c.rig._emptyChair2D;
+  if(!layer)return;
+  const from=c.saved('chairFrom',()=>({yaw:c.rig._emptyChairYaw,dent:layer.dent}));
+  layer.dent=from.dent*(1-k);
+  layer.draw(from.yaw*(1-k));
+  if(k===1)c.rig.releaseEmptyChair();
 }

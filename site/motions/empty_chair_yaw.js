@@ -6,7 +6,7 @@
 // bounce-back, and chaining seamlessly with `act4_empty_turn` and subsequent
 // `empty_chair_yaw` calls.
 import { handPen } from '../stage/actions.js';
-import { roomLayer, drawChair } from './slow-room.js';
+import { emptyChairLayer } from './slow-room.js';
 
 const DEG2RAD = Math.PI / 180;
 const CHAIR_PIVOT_Z = -0.13; // vertical gas-lift shaft z in room.js study_chair_group
@@ -45,41 +45,6 @@ function durationSeconds(opts) {
   const ms = opts?.ms == null ? 3000 : Number(opts.ms);
   const sec = (Number.isFinite(ms) ? ms : 3000) / 1000;
   return clamp(sec, 0.5, 10);
-}
-
-// The same chair as `chair(c)` in `slow-room.js` (`act4_empty_turn` ends at yaw 0, dent 1), so `act4_empty_turn` ->
-// `empty_chair_yaw` -> `WW.stage.rig.releaseEmptyChair()` connects with zero seam.
-function ensure2DChairOverlay(c) {
-  if (c.rig._emptyChair2D && c.rig._emptyChair2D.el.isConnected) {
-    return c.rig._emptyChair2D;
-  }
-
-  // Seamlessly take over any static canvas left behind by `act4_empty_turn` (`holdChair: true`).
-  if (typeof c.rig.releaseEmptyChair === 'function') {
-    c.rig.releaseEmptyChair();
-  }
-
-  const { el, g, bg } = roomLayer();
-
-  const overlay = {
-    el,
-    g,
-    bg,
-    dent: 1,
-    draw(a) {
-      drawChair(g, bg, a, overlay.dent);
-    },
-  };
-
-  c.rig._emptyChair2D = overlay;
-  c.rig.releaseEmptyChair = () => {
-    overlay.el.remove();
-    delete c.rig._emptyChair2D;
-    c.rig._emptyChairYaw = 0;
-    c.env?.resetChairAndDesk?.();
-    delete c.rig.releaseEmptyChair;
-  };
-  return overlay;
 }
 
 function applyChairYaw(c, yawRad, overlay) {
@@ -145,7 +110,7 @@ export default {
       c.rig.pen.quaternion.copy(c.rig.penRest.q);
     }
 
-    const overlay = ensure2DChairOverlay(c);
+    const overlay = emptyChairLayer(c, 1);
     applyChairYaw(c, startYaw, overlay);
 
     c.inst.params.ecy = {

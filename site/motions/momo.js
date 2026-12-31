@@ -20,10 +20,14 @@ import touchSideMonitor from './touch_side_monitor.js';
 import { rebuke, pauseStare, muteTap } from './player-control-glass.js';
 import volumeReach, { playerControls } from './volume-reach.js';
 import act1PhoneDropStare from './act1_phone_drop_stare.js';
+import protectOldPen from './protect_old_pen.js';
+import {unheld,returnWriting} from './act3_unheld.js';
+import catWand from './cat_wand.js';
 import act1PhoneLaugh from './act1_phone_laugh.js';
 import act1PhonePickup from './act1_phone_pickup.js';
 import act1PhonePutdown from './act1_phone_putdown.js';
 import act4UnderdeskReturn from './act4_underdesk_return.js';
+import penConfront from './pen_confront.js';
 import act5Age1030 from './act5_age_1030.js';
 import act5ChinDropStand from './act5_chin_drop_stand.js';
 import act5ChinReachWait from './act5_chin_reach_wait.js';
@@ -109,6 +113,9 @@ const modules = [
   volumeReach, playerControls, rebuke, pauseStare, muteTap,
   act1PhoneDropStare,
   act1PhoneLaugh,
+  protectOldPen,
+  catWand,
+  unheld,returnWriting,
   act1PhonePickup,
   act1PhonePutdown,
   adjustCollarFocusSettle,
@@ -126,6 +133,7 @@ const modules = [
   ...HORROR_STORYLINE_SUITE_CLIPS,
   ...BRANCH_AND_IB_SUITE_CLIPS,
   act4UnderdeskReturn,
+  penConfront,
   act5Age1030,
   act5ChinDropStand,
   act5ChinReachWait,

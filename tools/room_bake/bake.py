@@ -2,6 +2,8 @@
 """Bake every picture of her room from site/room.js.
 
   python3 -B tools/room_bake/bake.py render [job ...]   light passes -> .cache (parallel browsers)
+  python3 -B tools/room_bake/bake.py lower    reveal the next 216 rows under the live frame
+  python3 -B tools/room_bake/bake.py death    death-room material overlay only
   python3 -B tools/room_bake/bake.py mix                .cache -> assets/momo-games/img/room
 """
 import base64, functools, http.server, json, sys, threading, time
@@ -47,6 +49,13 @@ def work(chunk):
         g.on('pageerror', lambda e: print('ERR', e, flush=True))
         g.goto(f'http://127.0.0.1:{srv.server_port}/tools/room_bake/bake.html'); g.wait_for_function('window.READY', timeout=60000)
         for name, spec in chunk:
+            if name == 'death':
+                image = base64.b64decode(g.evaluate('bakeDeath()'))
+                if image[8:12] != b'WEBP':
+                    raise ValueError('death room bake failed')
+                (ROOT / 'site/models/death-room/weather.webp').write_bytes(image)
+                print('death-room material pass', len(image), flush=True)
+                continue
             if name == 'measure':
                 (CACHE / 'measure.json').write_text(json.dumps(g.evaluate('measure()'))); c = g.evaluate('curtainClear()'); print('curtain', c, flush=True)
                 for m in c.values():
@@ -68,5 +77,13 @@ def render(only):
 
 if __name__ == '__main__':
     if sys.argv[1] == 'render': render(sys.argv[2:])
+    elif sys.argv[1] == 'lower':
+        # Same camera and lighting as the night plate. Continue below the
+        # original window without rescaling or stretching the last scanline.
+        import mix
+        CACHE.mkdir(exist_ok=True)
+        work([(f'lower.{k}',dict(comp=k,n=32,crop=[0,1080,1920,216])) for k in PASSES + ['bulb']])
+        mix.save(mix.grade(mix.mixed('lower','night',sky=0)), 'room_night_lower.jpg')
+    elif sys.argv[1] == 'death': work([('death', {})])
     else:
         import mix; mix.main()
