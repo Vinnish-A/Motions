@@ -173,7 +173,7 @@ function buildNightWindowTexture() {
 }
 
 // High-dread Ju-On / Gonjiam pale half-face texture peeking out from the dark curtain slit,
-// enriched when `site/assets/horror/fig_curtain_night.png` loads asynchronously.
+// Replaced by curtain_face_behind.png after it loads.
 function buildProceduralCurtainPeekFaceTexture() {
   return makeCanvasTex(256, 512, (c, W, H) => {
     c.clearRect(0, 0, W, H);
