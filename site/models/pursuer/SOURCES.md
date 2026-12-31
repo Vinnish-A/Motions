@@ -49,7 +49,9 @@
 
 [Poly Molly · High-school student (girl)](https://polymolly.dev/characters/student-jp-f) 的 Basic GLB，按 [Poly Molly Free License 1.2](https://polymolly.dev/license) 在作品中改绑。下载文件 SHA-256 为 `313aaa1cb3373d2f98139360827a8b36da9ec0307f02583e29d3fcc676ba6c39`。在 Motions 根目录用 `python3 -B tools/bake_wraith_arms.py /path/to/student.glb` 生成 walkKeys 和 runKeys，需 NumPy 和 SciPy。源文件留在本地，不作为素材包分发。
 
-源 Walk 与 Run 是作者制作的程序动画。仅取肩臂运动，在寞寞身上与上文 ACCAD 的落脚、肩胯和上臂偏差合用。左大臂跟步，肘下继续被动。急停从当下的快走或小跑进入，以当前脚位收步。转身让肩胸先转，外侧手臂随后收回。两者均不持物，重启沿用实际脚位。近扑、贴耳、失衡撑地和瞬移打断另走原状态。眼球沿用项目原模型，降低角膜镜面反光，眼白与浊眼分别压暗。
+源 Walk 与 Run 是作者制作的程序动画。按每周期 16 个等距步相采样，取左右上臂、右前臂、上臂提前量、髋部升降、左踝抬升和肩线转角。右脚沿用相隔半周期的收跟轨迹。髋高和收跟按本模型腿长调幅，小跑保留上文 ACCAD 的基础步相和支撑约束。另对照 [CLIP STUDIO 走る002](https://assets.clip-studio.com/ja-jp/detail?id=1693664) 和吉邉尚希的走る女の子检查收脚和松握，仅作视觉参考。
+
+左大臂跟步，肘下继续被动。急停从当下的快走或小跑进入，以当前脚位收步。转身让肩胸先转，外侧手臂随后收回。两者均不持物，重启沿用实际脚位。近扑、贴耳、失衡撑地和瞬移打断另走原状态。眼球沿用项目原模型，降低角膜镜面反光，眼白与浊眼分别压暗。
 
 ## 2026-12-30 · 跳步、背手与伸手要笔
 

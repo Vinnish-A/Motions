@@ -1,4 +1,4 @@
-"""Read Poly Molly student-jp-f GLB and print the adapted arm keys for wraith-v2-walk.js."""
+"""Read Poly Molly student-jp-f GLB and print the retargeted arm, hip, heel and shoulder keys for wraith-v2-walk.js."""
 
 import json
 import struct
@@ -54,7 +54,20 @@ def bake(file):
         upper = angle("RightArm", "RightForeArm") - (.43 if run else .26)
         fore = angle("RightForeArm", "RightHand", .068) - (.36 if run else -.12)
         # A restrained shoulder lead on the injured side. The elbow folds on the return.
-        keys = np.column_stack((left, upper, fore, np.roll(upper, -1) - upper.mean()))
+        # Match footfall, keeping the girl's own delay from toe-off to heel recovery.
+        # Sagittal arm angles and shoulder rotation are in radians. Lift is in metres.
+        def cycle(samples):
+            values = samples[:-1]
+            return np.interp(np.arange(16) / 16 + .25, np.arange(len(values)) / len(values), values, period=1)
+
+        def lift(bone):
+            y = cycle(positions[bone][:, 1])
+            return y - y.min()
+
+        width = positions["LeftArm"] - positions["RightArm"]
+        twist = cycle(np.arctan2(-width[:, 2], width[:, 0]))
+        keys = np.column_stack((left, upper, fore, np.roll(upper, -1) - upper.mean(),
+                                lift("Hips"), lift("LeftFoot"), twist))
         print("const " + clip["name"] + "Keys=[")
         for row in np.rint(keys * 1000).astype(int):
             print("  [" + ",".join(map(str, row)) + "],")

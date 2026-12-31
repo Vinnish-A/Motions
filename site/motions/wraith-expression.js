@@ -12,7 +12,7 @@ function everydaySmile({S,m,t}){
     const at=t%4;
     return .44*(rise(at,.83,1.4)-rise(at,1.96,2.58));
   }
-  return 0;
+  return S.want?.smile??0;
 }
 
 export function expression(p){

@@ -60,15 +60,16 @@ export function wraith_reach(p){
     const excess=arm.y-Math.sqrt(Math.max(0,.412**2-arm.x**2-arm.z**2));
     p.hips.position.y-=clamp(excess,0,.014)*ease(fold,.6,1);
   }
-  const left=v(.088,.101,-.065),right=v(-.104,.101,.068);
+  const left=v(.088,.101,-.065),right=v(-.104,.101,.047);
   lowerHipForFoot(p,'L',left);
   lowerHipForFoot(p,'R',right);
   p.foot('L',left.x,left.y,left.z,0,.07,v(.16+s*(.99*lean+.45*drop),.52*drop,1));
   p.foot('R',right.x,right.y,right.z,0,-.17,v(-.16+s*(1.05*lean+.45*drop),0,1));
   const trail=(1-cross)*ease(t,.635,.765)*(1-ease(t,.765,.90));
   const avoid=(1-cross)*ease(age,.062,.19)*(1-ease(age,.433,.53));
+  // 反向回身时先让左肘离开衣摆，再放下大臂。
   b.face('upperArmL',.07+.57*thrust+.31*drop+.29*trail+.67*(1-cross)*thrust-2.28*avoid,
-    0,-1.27+(.23*cross+.45*(1-cross))*thrust+.12*avoid+.175*clearance);
+    0,-1.27+(.23*cross+.45*(1-cross))*thrust+.12*avoid+.175*clearance+.06*trail);
   p.look(.035+.17*slip+.46*fold,-.08+s*.12*thrust);
   S.want.brow=.23+.29*slip;
   S.want.lids=.11+.32*fold;
@@ -93,8 +94,9 @@ export function wraith_reach(p){
   const pole=v(-.74,-.69+.96*brace,-.42);
   // 先把腹部撤到墙后，掌心从身前绕回右侧，最后垂下。
   const home=ease(t,.655,.866);
-  wrist.lerp(v(p.hips.position.x-.256,1.02,.098),home*cross*(1-ease(t,.848,.91)));
-  wrist.z+=withdraw*Math.max(0,.125-wrist.z);
+  // 长臂横过中柱前先收腕，给仍然张开的食指留出纵深。
+  wrist.lerp(v(p.hips.position.x-.256,1.02,.078),home*cross*(1-ease(t,.848,.91)));
+  wrist.z+=withdraw*Math.max(0,.105-wrist.z);
   pole.x-=.66*withdraw;
   pole.z+=.45*withdraw;
   b.limb('upperArmR','lowerArmR','handR',wrist,pole);

@@ -20,7 +20,8 @@ export function arrivalPlan(rig,S,state,dt,gait){
   const scale=rig.ch.modelPivot.scale.x;
   const feet=S.feet.map(({point,pitch,yaw:heading},i)=>{
     const side=i?'R':'L';
-    const h=i?-.104:.088,d=i?(close ? .068 : .089):-.065;
+    // 扒框前给右脚的脚尖和松框转身留出墙边间隙。
+    const h=i?-.104:.088,d=i?(close ? .047 : .089):-.065;
     const target=v(x+scale*(h*Math.cos(yaw)+d*Math.sin(yaw)),p.y+scale*.101-rig.pursuer.soleOffset,
       z+scale*(d*Math.cos(yaw)-h*Math.sin(yaw)));
     return {side,point,pitch,target,from:heading+(i?-.058:.058),to:yaw+(i?-.17:.07)};
@@ -48,7 +49,7 @@ export function arrive(p){
   b.turn('chest',.034+.032*load,-.11+.11*sign*catchUp,-.045);
   b.turn('shoulderL',0,-.11-.07*load,-.085);
   b.turn('shoulderR',0,.089+.12*sign*catchUp,-.055+.044*load);
-  b.face('upperArmL',.036+.26*sign*catchUp,0,-1.30+.07*load);
+  b.face('upperArmL',.036+(.26*sign-(close ? .45 : 0))*catchUp,0,-1.30+.07*load+(close ? .10 : 0));
   const block=close && side>0 ? catchUp : 0;
   freeRight(b,-.13+.36*sign*catchUp-.49*block,.17+.45*catchUp-.52*block,
     .27+.06*load,-.08*catchUp,.34+.39*load);

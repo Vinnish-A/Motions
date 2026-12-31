@@ -304,7 +304,7 @@ export function driveWraith(action, rig, state, dt, nowSec, dist3D) {
 
     const eye = b.local(V(state.px, (state.py ?? 0) + 1.6, state.pz));
     const buzz = f => Math.sin(nowSec * f);
-    const p = { b, S, m, eye, playerVelocity, dt, reset, t: S.t, now: nowSec, q: S.q, dist3D, buzz, still, k, hips, chase };
+    const p = { b, S, m, standingHeightM: rig.standingHeightM, eye, playerVelocity, dt, reset, t: S.t, now: nowSec, q: S.q, dist3D, buzz, still, k, hips, chase };
     p.look = (pitch = 0, roll = 0, kYaw = 1) => {   // 脸朝玩家；pitch 是在这之上再低头多少
       const h = b.at('head'), v = eye.clone().sub(h);
       let yaw=clamp(Math.atan2(v.x,v.z)*kYaw,-1.15,1.15);

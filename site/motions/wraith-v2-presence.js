@@ -195,7 +195,9 @@ export function peek(p) {
     };
   }
   const grip=b.local(anchor);
-  grip.y-=.057*rise(t,.4,1.19);
+  // 柱面纵向连续。沿用原来的胸口扣框高度，够到侧棱再下划，
+  // 以免高个子在探身前伸直手臂仍够不着，探出时指尖又跳下去。
+  grip.y=Math.max(grip.y,1.10)-.057*rise(t,.4,1.19);
   const advance=clamp((grip.z-.43)*1.16,0,.245);
 
   // 斜看门框时，探脸前先把重心送近，手指沿同一个落点滑下去。
@@ -204,8 +206,9 @@ export function peek(p) {
   const stretch=show*close;
   const leanIn=stretch*(1-rise(p.eye.length(),2.4,4.0));
   const twist=.54*cross*reach;
+  // 右侧门洞的前臂挡在身前，探脸时让胸口退开，保持指尖原来的支点。
   p.hip(s*(.018+.024*show+(.171-.033*cross)*stretch),.864-.14*advance-.025*stretch-.052*leanIn,
-    -.012+advance*.6+lean+.094*leanIn+.012*cross*stretch-.121*close*rise(t,0,.23)*(1-.95*show));
+    -.012+advance*.6+lean+(.054+.04*cross)*leanIn+.012*cross*stretch-.121*close*rise(t,0,.23)*(1-.95*show));
   b.turn('hips',.056,twist*.28,0);
   b.turn('spine',.081+advance*.82+.12*stretch+.42*leanIn+.11*cross*stretch,twist*.44,-s*(.036+.33*show+.19*stretch));
   b.turn('chest',.048+.04*read,twist*.28,-s*.17*show);
@@ -213,7 +216,7 @@ export function peek(p) {
   b.turn('upperArmL',-.01,-.053,-1.25);
   // 门柱离得近，膝盖朝开口折，靠墙一侧的脚尖留在柱后。
   p.foot('L',.088,.101,-.065,0,.07,v(.16+s*close,0,1));
-  p.foot('R',-.104,.101,.089-.021*close,0,-.17,v(-.16+s*1.05*close,0,1));
+  p.foot('R',-.104,.101,.089-.042*close,0,-.17,v(-.16+s*1.05*close,0,1));
   p.look(.33-.13*show-.078*read+.106*shy,-s*(.12+.274*show-.10*read));
   S.want.brow=.21+.3*show+.17*shy;
   S.want.lids=.08*(1-read)+.145*shy;
@@ -231,7 +234,7 @@ export function peek(p) {
   // 肩越过手时把右肘让到身侧，避免肘点在折叠极限翻到另一边。
   pole.x+=.38*cross*stretch;
   // 扒框时肘在胸前或身体外侧。右肩越过棱边后，前臂仍需从外侧绕过衣身。
-  pole.lerp(v(.9,-.15,.88),close*cross);
+  pole.lerp(v(.55,-.15,.88),close*cross);
   pole.lerp(v(-.36,-.75,1),close*(1-cross));
   b.hand('R',fingers,palm);
   b.fingers('R',curl,.038);
@@ -260,7 +263,11 @@ export function whisper(p){
   const catchBreath=rise(progress,.32,.49)*(1-rise(progress,.52,.77));
   const tremor=Math.sin(13*2*Math.PI*t)*burst;
   const angle=clamp(Math.atan2(eye.x,eye.z),-.96,.96);
-  p.hip(-.003,.891+.005*lean,-.018+.042*lean);
+  // 门棱是关卡里的固定落点。贴肩时让髋部下沉，把眼睛送到耳侧，
+  // 双脚仍由原来两个支点承重。离开门口即交回别的动作。
+  const edge=m.doorEdge && b.local(v(m.doorEdge.x,m.doorEdge.y,m.doorEdge.z));
+  const lower=edge ? clamp(1.262-edge.y,0,.16) : 0;
+  p.hip(-.003,.891+(.005-lower)*lean,-.018+(.042-.15*lower)*lean);
   p.torso(.103+.14*lean,angle*.5,.065);
   b.turn('chest',.061+.08*lean,angle*.28,.015*tremor);
   b.turn('shoulderR',0,.22*reach,-.04);
@@ -272,13 +279,12 @@ export function whisper(p){
   const sh=b.at('upperArmR');
   const wrist=sh.clone().add(v(-.117,-.38,.095));
   const target=v(.113,1.48,.32);
-  if(m.doorEdge){
-    const edge=b.local(v(m.doorEdge.x,m.doorEdge.y,m.doorEdge.z));
-    target.lerp(edge,1-rise(Math.hypot(edge.x,edge.z),.43,.53));
-  }
+  if(edge)target.lerp(edge,1-rise(Math.hypot(edge.x,edge.z),.43,.53));
   wrist.lerp(target,reach);
   wrist.z+=.13*Math.sin(Math.PI*reach);
-  right(b,wrist,v(.43,-.77,-.5),v(1-reach,-reach,.11),.28+reach*.29);
+  // 右肘向外绕过太阳穴，搭到门边时别用前臂遮住眼睛。
+  const pole=v(.43,-.77,-.5).lerp(v(-1,-.4,.28),edge ? reach : 0);
+  right(b,wrist,pole,v(1-reach,-reach,.11),.28+reach*.29);
   rollForearm(p);
   S.want.whisper=.17+.12*lean+.27*burst+.26*tremor;
   S.want.jaw=m.voiceLevel===undefined ? .1+.31*burst-.28*tremor : .05+.58*m.voiceLevel;
