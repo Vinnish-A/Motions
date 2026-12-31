@@ -32,7 +32,7 @@ function alloy(pbr,color,roughness){
     normalMap:pbr.rust04Nor,normalScale:new T.Vector2(.18,.18),roughnessMap:pbr.rustFineRough});
 }
 
-function assembly(pbr,hanging){
+function assembly(pbr,hanging,tagged=true){
   const key=new T.Group();
   key.name='grille-key';
   // 钥匙尖在原点。背脊留一道铣槽，五个齿谷切深不一，匙柄开孔供双圈穿过。
@@ -50,6 +50,11 @@ function assembly(pbr,hanging){
     silver.push(new T.TorusGeometry(19,1.18,8,36).translate(0,0,1.1*s).rotateX(.82).translate(-104,0,0));
   }
   finish(key,alloy(pbr,0xffbf54,.47),gold);
+
+  if(!tagged){
+    finish(key,alloy(pbr,0xb5ada1,.53),silver);
+    return key;
+  }
 
   // 铝牌从圈的另一侧垂下，折角、冲孔和卷边都保留实物轮廓。
   const tag=stamping([[-8,4],[-8,-4],[3,-16],[62,-16],[68,-10],[68,11],[63,16],[4,16]],1.8,.56,[[0,0,4.7]]);
@@ -100,4 +105,22 @@ export function grilleKeyRack(pbr){
   key.position.set(.104*Math.sin(.18),-.043-.104*Math.cos(.18),.049);
   root.add(key);
   return {root,key,rest:key.position.clone()};
+}
+
+// 信箱里是裸钥匙。以匙柄为握点，双圈贴在锈铁皮上。
+export function mailboxKey(pbr){
+  const key=new T.Group(), blade=assembly(pbr,false,false);
+  blade.name='mailbox-key';
+  blade.position.x=.071;
+  blade.children[0].material.color.setHex(0xd3a153);
+  key.add(blade);
+  const light=new T.PointLight(0xffdda3,0,.215,2);
+  light.position.set(.015,.115,-.042);
+  const shadow=new T.Mesh(new T.CircleGeometry(1,32),new T.MeshBasicMaterial({
+    color:0x130b04,transparent:true,depthWrite:false
+  }));
+  shadow.rotation.x=-Math.PI/2;
+  shadow.scale.set(.022,.063,1);
+  shadow.position.set(0,.0004,.014);
+  return {key,light,shadow};
 }
