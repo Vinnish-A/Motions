@@ -55,7 +55,7 @@ export async function kitchenWood() {
 export function lighting(scene,renderer,camera,rig) {
   scene.environment=reflection();
   scene.environmentIntensity=.32;
-  const sun=new T.DirectionalLight(0xffedcd,2.14);
+  const sun=new T.DirectionalLight(0xffedcd,1.78);
   sun.target.position.set(0,1.11,.18);
   sun.position.set(1.83,3.24,-.60);
   sun.castShadow=true;

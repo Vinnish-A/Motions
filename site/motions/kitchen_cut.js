@@ -97,7 +97,7 @@ export default registerMotion({
       l.d2.x+=.06*close;
       l.grip2='mug';
       l.gmix+=(1-l.gmix)*close;
-      const wrap=[.78-.04*lower,.38,-.065,.065,.11];
+      const wrap=[.78-.04*lower,.26+.12*motion(u,13.66,14.17),-.065,.065,.11];
       l.fingers=l.fingers.map((v,i)=>v+(wrap[i]-v)*close);
     }
     l.pole.set(.68+.17*reach,-.42-.18*reach,-.25);
