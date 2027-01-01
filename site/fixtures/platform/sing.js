@@ -1,4 +1,6 @@
 // 深夜电台。星月刺绣用上衣本身的 UV，头戴、领结跟随这一间独有的演员。
+import {dress,contact} from './studio-textile.js';
+import sing from '../../motions/platform_sing.js';
 import { makeRng } from '../../stage/rig.js';
 
 const TAU = Math.PI * 2;
@@ -61,17 +63,7 @@ function costume(T, rig, rand) {
       c.restore();
     }
   });
-  print.flipY = false;
-  rig.vrm.scene.traverse(o => {
-    if (!o.isMesh) return;
-    for (const m of [o.material].flat()) {
-      if (m.name === 'Tops_01_CLOTH') {
-        m.map = m.shadeMultiplyTexture = print;
-        m.uniforms.litFactor.value.setRGB(1, 1, 1);
-        m.uniforms.shadeColorFactor.value.setRGB(.50, .46, .63);
-      }
-    }
-  });
+  dress(T,rig,print);
 }
 
 function skyline(T, rand) {
@@ -116,6 +108,7 @@ function skyline(T, rand) {
 
 export function setup({ THREE: T, scene, camera, rig, perf }) {
   const rand = makeRng(19740);
+  const shade = contact(T);
   const vec = (x,y,z) => new T.Vector3(x,y,z);
   function place(parent, o, x, y, z) {
     o.position.set(x,y,z); parent.add(o); return o;
@@ -159,16 +152,16 @@ export function setup({ THREE: T, scene, camera, rig, perf }) {
 
   perf.idle(false,{activity:'reading'});
   perf.penInHand = false;
-  const monitor = vec(-.13,1.44,1);
-  perf.gaze(monitor,{hold:Infinity,follow:.85,slow:.22});
+  const signal={time:0,level:0};
+  perf.play(sing.name,{signal});
   camera.position.set(.205,1.49,1.032);
   camera.lookAt(-.024,1.374,.055);
   camera.fov = 33; camera.updateProjectionMatrix();
   scene.background = new T.Color(0x100f25);
-  scene.add(new T.HemisphereLight(0xd4dfff,0x493767,.81));
-  place(scene,new T.DirectionalLight(0xffe1c7,1.39),-1,1.4,2);
+  scene.add(new T.HemisphereLight(0xa4b9ee,0x44334c,.55));
+  place(scene,new T.DirectionalLight(0xffe7cf,1.33),-1,1.4,2);
   const fill = place(scene,new T.DirectionalLight(0x95bcff,.82),1.1,.65,.4);
-  place(scene,new T.DirectionalLight(0xcd9cff,.92),-.8,1,-1);
+  place(scene,new T.DirectionalLight(0xbeb0ff,.64),-.8,1,-1);
   costume(T,rig,rand);
   const hat = group(rig.nb('head'),0,.051,-.019);
   const headsetLight = unlit(0xd3b1ff);
@@ -187,6 +180,11 @@ export function setup({ THREE: T, scene, camera, rig, perf }) {
   }
   for (const [z,r,m] of [[-.019,.008,ivory],[.019,.008,ivory],[0,.013,dark]]) {
     pipe(hat,m,r,[[-.133,.055,z],[-.118,.124,z],[-.07,.165,z],[0,.176,z],[.07,.165,z],[.118,.124,z],[.133,.055,z]]);
+  }
+  // 头梁伸缩槽与金属卡扣。
+  for(const s of [-1,1]){
+    box(hat,dark,s*.133,.078,.009,.017,.052,.033);
+    for(const delta of [-.002,.007,.016]) box(hat,ivory,s*.134,.077+delta,.027,.013,.003,.002);
   }
   const bow = group(rig.nb('upperChest'),0,.083,.086);
   const ribbon = mat(0x473398,0x784095);
@@ -285,6 +283,10 @@ export function setup({ THREE: T, scene, camera, rig, perf }) {
     box(shelf,dark,0,y,.047,.96,.049,.32);
     box(shelf,headsetLight,0,y-.014,.208,.96,.006,.004);
   }
+  shade(shelf,.039,-.011,.043,.48,.34);
+  shade(shelf,-.2,-.011,.129,.29,.17);
+  shade(shelf,.052,.235,-.051,.48,.67,.72).rotation.x=0;
+  shade(shelf,-.211,.201,-.051,.33,.4,.61).rotation.x=0;
   const speaker = group(shelf,.038,.19,.045);
   speaker.rotation.y=-.2;
   box(speaker,dark,0,.014,0,.246,.411,.218);
@@ -347,24 +349,19 @@ export function setup({ THREE: T, scene, camera, rig, perf }) {
   const purple = place(scene,new T.PointLight(0xa56aff,.47,.53),.265,1.522,-.228);
   const accent = glow(scene,.26,1.664,-.365,0xb65ffd,.51);
   const hidden = [rig.pen,rig.mug,rig.phone,rig.cup2,rig.keyboard,rig.card,rig.phoneShadow];
-  let level=0, phrase=-1;
+  let level=0;
   return {
     before(t,dt,voice=0) {
       level += (voice-level)*(1-Math.exp(-dt*(voice>level ? 21:13)));
-      perf.voiceAA = Math.min(.76,level*.98);
-      const phase = Math.floor(t/6);
-      if (phase !== phrase) {
-        phrase = phase;
-        perf.expression(phase%2 ? 'warm_smile' : 'relaxed',.22,530,2220);
-      }
-      monitor.set(-.062+.193*Math.sin(t*.71),1.47+.113*Math.cos(t*1.39),1.023);
+      signal.time=t;
+      signal.level=level;
     },
     tick(t) {
       for (const prop of hidden) if (prop) prop.visible=false;
       const pulse=.5+.5*Math.sin(t*1.41);
       headsetLight.color.setHSL(.704+.09*pulse,.78,.68+.2*level);
       purple.intensity=.12+.18*pulse+.16*level;
-      fill.intensity=.52+.19*pulse;
+      fill.intensity=.41+.15*pulse;
       accent.material.opacity=.36+.53*pulse;
       bulbs.forEach((bulb,i)=>{bulb.material.opacity=.72+.25*Math.sin(t*1.6+i*1.42);});
     }

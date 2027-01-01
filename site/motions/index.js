@@ -3,11 +3,13 @@ import { moduleActions as momo, registerMotion } from './momo.js';
 import gloryOpening from './glory_opening.js';
 import gloryGuardPen from './glory_guard_pen.js';
 import gloryFinalSlap from './glory_final_slap.js';
+import sing from './platform_sing.js';
+import race from './platform_race.js';
 import kitchenCut from './kitchen_cut.js';
 
 export * from './momo.js';
 export const moduleActions = [
   ...momo,
-  kitchenCut,
+  kitchenCut, sing, race,
   ...[gloryOpening, gloryGuardPen, gloryFinalSlap].map(registerMotion),
 ];

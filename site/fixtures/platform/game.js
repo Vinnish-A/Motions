@@ -1,3 +1,5 @@
+import {dress,contact} from './studio-textile.js';
+import drive from '../../motions/platform_race.js';
 import {race} from './game-race.js';
 
 // 小窗用机位前的显示屏补光，背面是直播桌旁的双风扇主机和隔音棉。
@@ -40,53 +42,78 @@ export function setup({THREE:T,scene,camera,rig,perf,renderer}) {
     const inset = mesh(head,new T.ConeGeometry(.023,.038,3),led,s*.079,.215,.015);
     inset.rotation.z=-s*.32;
   }
-  cable(head,dark,.004,[[.127,.054,.036],[.115,.019,.095],[.077,.016,.123],[.047,.009,.131]]);
-  sphere(head,pad,.046,.009,.131,.015,.01,.011);
-  sphere(head,pink,.038,.01,.14,.004,.003,.003);
+  cable(head,dark,.004,[[.127,.054,.036],[.115,.019,.095],[.077,.016,.123],[.060,.006,.128]]);
+  sphere(head,pad,.060,.006,.128,.015,.01,.011);
+  sphere(head,pink,.052,.006,.137,.004,.003,.003);
 
   const chest = rig.nb('upperChest');
-  // 外套跟随上胸，领口和原衬衫叠穿。
-  const jacket = new T.LatheGeometry([
-    [.167,-.15],[.176,-.052],[.178,.019],[.169,.078],[.127,.119],[.082,.143],[.066,.148]
-  ].map(([r,y])=>new T.Vector2(r,y)),48);
-  // 前襟留出余量，到喉部逐渐收窄，发梢下方内收。
-  const fabric = jacket.attributes.position;
-  for (let i=0;i<fabric.count;i++) {
-    const z=fabric.getZ(i);
-    const ease=Math.max(0,Math.min(1,(.09-fabric.getY(i))*9));
-    const tuck = Math.min(1, Math.abs(fabric.getX(i))/.092) * Math.max(0,1-Math.abs(fabric.getY(i)-.06)/.076);
-    fabric.setZ(i,z*(.69-tuck*.165)+.008+Math.max(0,z)**2*ease);
-  }
-  jacket.computeVertexNormals();
-  mesh(chest,jacket,violet,0,0,0);
-  const neck = mesh(chest,new T.CylinderGeometry(.068,.075,.044,36),dark,0,.141,0);
-  neck.scale.z=.91;
-  for (const s of [-1,1]) {
-    const sleeve = sphere(chest,pad,.141*s,-.011,.013,.08,.158,.096);
-    const panel = sleeve.geometry.attributes.position;
-    for (let i=0;i<panel.count;i++) {
-      const x=panel.getX(i);
-      if (s*x<0) panel.setZ(i,panel.getZ(i)*(1+s*x*.55));
+  // 07 号队服的面料随原有蒙皮弯曲。袖口、拼接、布章都留在同一张图里。
+  const cloth=document.createElement('canvas');
+  cloth.width=1024;cloth.height=2048;
+  const c=cloth.getContext('2d');
+  const base=c.createLinearGradient(0,172,0,820);
+  base.addColorStop(0,'#20224a');base.addColorStop(.49,'#5c40a2');base.addColorStop(1,'#261f4e');
+  c.fillStyle=base;c.fillRect(0,0,1024,2048);
+  for(const side of [-1,1]){
+    c.save();c.translate(512,0);c.scale(side,1);
+    c.beginPath();c.moveTo(0,480);c.lineTo(245,235);c.lineTo(476,211);
+    c.lineTo(418,480);c.lineTo(278,451);c.lineTo(249,822);c.lineTo(0,822);c.closePath();
+    c.fillStyle='#211f42';c.fill();
+    for(const [y,width,color] of [[0,23,'#7d62d1'],[22,5,'#71eaed'],[32,3,'#a9a0f9']]){
+      c.strokeStyle=color;c.lineWidth=width;
+      c.beginPath();c.moveTo(0,460+y);
+      c.lineTo(225,285+y);c.lineTo(450,284+y);c.stroke();
     }
-    sleeve.geometry.computeVertexNormals();
-    // 沿袖山缝两道反光滚边，内侧留给头发。
-    for (const [x,color] of [[.153,led],[.168,white]]) {
-      const seam = Array.from({length:15},(_,i)=>{
-        const a = 1.68-i*.158, r=Math.sqrt(1-((x-.141)/.08)**2);
-        return [s*x,r*.158*Math.sin(a)-.011,r*.096*Math.cos(a)+.013];
-      });
-      cable(chest,color,.004,seam);
+    for(let i=0;i<4;i++){
+      c.fillStyle=i===0?'#75f5ed':'#fcf5ff';
+      c.beginPath();c.moveTo(109+i*21,179);c.lineTo(125+i*21,173);
+      c.lineTo(318+i*21,276);c.lineTo(304+i*21,276);c.fill();
     }
+    c.beginPath();c.moveTo(373,193);c.lineTo(284,415);c.lineTo(245,800);
+    c.lineWidth=3;c.strokeStyle='#7c7397';c.setLineDash([5,4]);c.stroke();c.setLineDash([]);
+    c.beginPath();c.moveTo(456,246);c.lineTo(381,489);
+    c.lineWidth=12;c.strokeStyle='#948ada';c.stroke();
+    c.restore();
   }
-  cable(chest,pad,.016,[[-.092,.127,0],[-.067,.124,.058],[0,.113,.101],[.067,.124,.058],[.092,.127,0]]);
-  cable(chest,dark,.006,[[0,.113,.103],[0,.055,.137],[0,-.032,.163],[0,-.103,.158]]);
-  box(chest,white,0,.081,.133,.01,.027,.009);
+  c.fillStyle='#17162c';c.fillRect(504,220,16,598);
+  c.fillStyle='#9281ba';for(let i=0;i<94;i++)c.fillRect(506,258+6*i,12,2);
+  c.font='italic 900 66px sans-serif';c.fillStyle='#efeacb';c.fillText('07',386,372);
+  c.strokeStyle='#96eff1';c.lineWidth=5;c.beginPath();c.moveTo(550,359);c.lineTo(598,324);c.lineTo(628,324);c.stroke();
+  c.beginPath();c.moveTo(566,359);c.lineTo(610,334);c.stroke();
+  dress(T,rig,new T.CanvasTexture(cloth));
+  const neck = mesh(chest,new T.CylinderGeometry(.057,.065,.032,48,1,true),dark,0,.143,0);
+  neck.scale.z=.93;
+  for(const y of [.155,.15]){
+    const trim=mesh(chest,new T.TorusGeometry(.059,.0018,8,46),y===.155 ? violet : white,0,y,0);
+    trim.scale.y=.93;trim.rotation.x=Math.PI/2;
+  }
+  box(chest,pad,0,.092,.068,.012,.023,.005);
+  box(chest,white,0,.089,.072,.007,.016,.003);
+  const shade=contact(T);
+  const deskMat=new T.MeshStandardMaterial({color:0x212337,roughness:.64});
+  box(scene,deskMat,0,.977,.369,2.1,.046,.692);
+  box(scene,dark,.043,1.001,.23,.72,.002,.337);
+  box(scene,violet,.043,1.002,.396,.72,.002,.002);
+  rig.keyboard.position.z+=.052;
+  perf.env.points.keyboard.z+=.052;
+  shade(scene,0,1.003,rig.keyboard.position.z,.49,.23);
+  const palms=[-1,1].map(x=>shade(scene,x*.09,1.016,.188,.186,.189,.42));
+  const keys=rig.keyboard.children[1];
+  const cap=new T.Matrix4();
+  const pressed=new T.Color(0x91fffa),rest=[new T.Color(0xe5a6f7),new T.Color(0x8cdef7)],tint=new T.Color();
+  const playKeys=[[21,36,51,50],[26,43,60,61]];
 
-  box(scene,pad,0,1.4,-1.14,4,3,.1);
-  const ridges = new T.InstancedMesh(new T.BoxGeometry(.023,.248,.023),pad,9*4*5);
+  shade(scene,.41,1.114,-.718,.62,.7);
+  shade(scene,.605,1.114,-.514,.239,.21);
+  shade(scene,-.7,1.321,-.977,.59,.65,.97).rotation.x=0;
+  for(const x of [-1,1]){
+    cable(scene,white,.001,[[x*.336,1.004,.096],[x*.339,1.004,.306],[x*.285,1.004,.36]]);
+  }
+  box(scene,pad,0,1.4,-1.14,6,3,.1);
+  const ridges = new T.InstancedMesh(new T.BoxGeometry(.023,.248,.023),pad,13*4*5);
   const matrix = new T.Matrix4();
   let index=0;
-  for (let i=-4;i<=4;i++) {
+  for (let i=-6;i<=6;i++) {
     for(let j=0;j<4;j++) {
       const tile = box(scene,(i+j)%2 ? dark : pad, i*.26,1.1+.26*j,-1.04,.253,.253,.083);
       if ((i+j)%2) tile.rotation.z=Math.PI/2;
@@ -99,8 +126,9 @@ export function setup({THREE:T,scene,camera,rig,perf,renderer}) {
   }
   scene.add(ridges);
   // 灯管沿墙转折，机箱压在搁板上。
-  cable(scene,pink,.012,[[-1.3,1.68,-.963],[-.49,1.68,-.963],[-.28,1.895,-.963],[.95,1.895,-.963]]);
+  cable(scene,pink,.012,[[-1.82,1.68,-.963],[-.49,1.68,-.963],[-.28,1.895,-.963],[.95,1.895,-.963]]);
   box(scene,dark,.41,1.093,-.69,1.1,.04,.74);
+  box(scene,violet,.41,1.087,-.318,1.1,.003,.004);
   for (const x of [.07,.76]) {
     box(scene,pad,x,.92,-.985,.054,.306,.053);
     box(scene,pad,x,.933,-.832,.051,.414,.04).rotation.x=Math.PI/4;
@@ -113,7 +141,16 @@ export function setup({THREE:T,scene,camera,rig,perf,renderer}) {
   scene.add(display);
   box(display,dark,0,0,0,.32,.267,.038);
   box(display,pad,0,0,.021,.23,.189,.015);
-  box(display,dark,0,-.162,.031,.029,.104,.023);
+  for (const x of [-.102,.102]) for(const y of [-.08,.08])
+    sphere(display,dark,x,y,.03,.003,.003,.001);
+  for (let j=0;j<12;j++) box(display,dark,-.094+.007*j,.067,.03,.004,.026,.002);
+  // 电源指示灯，背盖贴纸和桌面反光。
+  box(display,led,-.121,-.11,.021,.009,.003,.003);
+  box(display,white,-.067,-.043,.03,.054,.029,.0015);
+  for(let j=0;j<17;j++)box(display,dark,-.089+j*.0026,-.042,.031,.0008+(j%3)*.00041,.016,.001);
+  box(display,pad,0,-.072,.044,.056,.053,.036);
+  sphere(display,dark,0,-.072,.065,.017,.017,.008);
+  box(display,dark,0,-.162,.039,.029,.137,.023);
   box(display,pad,0,-.215,0,.221,.01,.136);
   for (let i=0;i<7;i++) box(display,dark,.009*i+.048,.067,.03,.005,.026,.002);
   box(display,violet,.16,0,.001,.004,.266,.034);
@@ -178,9 +215,11 @@ export function setup({THREE:T,scene,camera,rig,perf,renderer}) {
       blade.rotation.z=a+.42;
     }
   }
+  sphere(scene,dark,0,1.284,-.239,.225,.284,.069);
   for (const s of [-1,1]) {
+
     sphere(scene,dark,s*.155,1.28,-.158,.091,.252,.074);
-    cable(scene,violet,.011,[[s*.077,1.532,-.135],[s*.192,1.444,-.09],[s*.217,1.25,-.082]]);
+    cable(scene,violet,.011,[[0,1.537,-.181],[s*.048,1.536,-.15],[s*.077,1.532,-.135],[s*.192,1.444,-.09],[s*.217,1.25,-.082],[s*.209,1.211,-.126]]);
   }
 
   function light(color,x,y,z,strength) {
@@ -191,14 +230,16 @@ export function setup({THREE:T,scene,camera,rig,perf,renderer}) {
   }
   light(0xff37b6,-.47,1.71,-.81,.57);
   light(0xffb074,.647,1.433,-.447,.062);
-  light(0x95245d,-.267,1.43,.025,.084);
+  light(0xb64379,-.267,1.43,.025,.042);
   light(0x48dbff,.29,1.48,-.368,.145);
   const monitor = light(0x92dbff,-.21,1.44,.56,.26);
-  scene.add(new T.HemisphereLight(0xeaf2ff,0xe9bfed,1.1));
-  const key = new T.DirectionalLight(0xffe0fa,1.34);
+  scene.add(new T.HemisphereLight(0xa0b4ea,0x583d68,.63));
+  const key = new T.DirectionalLight(0xffe0dd,1.05);
   key.position.set(-.6,1.2,1.1);
   scene.add(key);
-  perf.typing(true);
+  const signal={time:0};
+  perf.penInHand=false;
+  perf.play(drive.name,{signal});
 
   const video = new T.CanvasTexture(game.canvas);
   video.colorSpace = T.SRGBColorSpace;
@@ -215,19 +256,37 @@ export function setup({THREE:T,scene,camera,rig,perf,renderer}) {
   camera.updateProjectionMatrix();
   const hostCamera = camera.clone();
   hostCamera.aspect=16/9;
-  hostCamera.fov=30.5;
-  hostCamera.position.set(.08,1.50,1.06);
-  hostCamera.lookAt(.027,1.409,0);
+  hostCamera.position.set(.281,1.583,1.210);
+  hostCamera.fov=36.7;
+  hostCamera.lookAt(.012,1.311,.091);
   hostCamera.updateProjectionMatrix();
   return {
     shots:['直播','赛道','主播'],
     setShot(index) { shot=index; },
     before(t) {
-      perf.env.points.monitor.set(-.125+.13*Math.sin(.47*t),1.42+.026*Math.cos(t*1.2),.72);
+      signal.time=t;
+      perf.env.points.monitor.set(-.144,1.378,.72);
     },
     tick(t) {
+      for(const p of [rig.phone,rig.pen,rig.cup2,rig.mug,rig.phoneShadow])if(p)p.visible=false;
+      // 方向键和加速键随同一只手指沉下去，光从键缝中露出来。
+      const fingers=[perf.P.R.fingers,perf.P.L.fingers];
+      for(const [j,side] of ['R','L'].entries()){
+        const wrist=rig.effectorWorld(side,'palm');
+        palms[j].position.set(wrist.x,1.016,wrist.z+.02);
+        for(let k=0;k<4;k++) {
+          const i=playKeys[j][k];
+          keys.getMatrixAt(i,cap);
+          const press=Math.max(0,(fingers[j]?.[k+1]||0)*5);
+          cap.elements[13]=.007-.0025*press;
+          keys.setColorAt(i,tint.copy(rest[j]).lerp(pressed,press));
+          keys.setMatrixAt(i,cap);
+        }
+      }
+      keys.instanceMatrix.needsUpdate=true;
+      keys.instanceColor.needsUpdate=true;
       for (const fan of fans) fan.rotation.z=t*4;
-      monitor.intensity=.26+.045*Math.sin(1.8*t);
+      monitor.intensity=.095+.019*Math.sin(1.8*t);
     },
     render(t) {
       if (shot===2) return renderer.render(scene,hostCamera);

@@ -2,7 +2,7 @@
 import {Ink} from '../../stage/ink.js';
 import {makeRng} from '../../stage/rig.js';
 
-export function setup({THREE:T,scene,camera,rig,perf,cfg}) {
+export async function setup({THREE:T,scene,camera,rig,perf,cfg,renderer}) {
   const r=makeRng(53);
   function texture(w,h,draw) {
     const c=document.createElement('canvas');c.width=w;c.height=h;
@@ -19,14 +19,15 @@ export function setup({THREE:T,scene,camera,rig,perf,cfg}) {
     const line=new T.CatmullRomCurve3(path.map(p=>new T.Vector3(...p)));
     return object(new T.TubeGeometry(line,22,width,8),m,0,0,0,parent);
   }
-  const wood=mat(0xffffff,{map:texture(768,384,(c,w,h)=>{
-    c.fillStyle='#b97947';c.fillRect(0,0,w,h);
-    for(let i=0;i<900;i++){
-      c.strokeStyle=i%3?'#471b0b16':'#ffedb829'; c.lineWidth=r.range(.2,2.1); c.beginPath();
-      let x=r.range(-300,w),y=r.range(0,h);
-      c.moveTo(x,y);c.bezierCurveTo(x+80,y+3,x+220,y-5,x+490,y-1);c.stroke();
-    }
-  }),roughness:.48});
+  const loader=new T.TextureLoader();
+  const [map,normalMap,roughnessMap]=await Promise.all(['diff','nor','rough'].map(key=>
+    loader.loadAsync('/img/games/pbr/wood_table_worn_'+key+'.jpg')));
+  map.colorSpace=T.SRGBColorSpace;
+  for(const t of [map,normalMap,roughnessMap]){
+    t.wrapS=t.wrapT=T.RepeatWrapping;
+    t.repeat.set(1.8,.5);t.anisotropy=4;
+  }
+  const wood=mat(0xd7ac8d,{map,normalMap,roughnessMap,normalScale:new T.Vector2(.28,.28)});
   const spruce=mat(0x24514b),brass=mat(0xd59c42,{metalness:.32,roughness:.3}),cream=mat(0xffeac1);
   function shade(x,y,z,w,d,opacity=.46){
     const map=texture(128,128,(c)=>{
@@ -79,7 +80,7 @@ export function setup({THREE:T,scene,camera,rig,perf,cfg}) {
     }
     if(w>1){branch(a,b,len*.74,angle+.41,w*.6);branch(a,b,len*.68,angle-.47,w*.62);}
   }
-  branch(750,970,343,-2.15,28);
+  branch(811,1090,408,-2.15,28);
   branch(0,20,236,.2,19);
   object(new T.PlaneGeometry(2,1.75),new T.MeshBasicMaterial({map:sky}),1.05,1.55,-1.14);
   for(const x of [.18,.88,1.58]) {
@@ -88,6 +89,21 @@ export function setup({THREE:T,scene,camera,rig,perf,cfg}) {
   }
   block(cream,1.45,.035,.105,.88,1.79,-1.02);
   block(wood,1.6,.065,.31,.88,.96,-1.01);
+  // 内侧百叶、拉绳与窗扣。窗沿后是玻璃上的一缕反光。
+  const slat=mat(0xf2e6ca);
+  for(let i=0;i<6;i++){
+    block(slat,1.44,.009,.079,.89,1.68+i*.072,-.92).rotation.x=.35;
+  }
+  for(const x of [.30,1.376]){
+    rod(cream,.0025,[[x,2.08,-.882],[x,1.91,-.883],[x,1.68,-.885]]);
+  }
+  rod(cream,.0017,[[1.027,1.735,-.873],[1.02,1.55,-.85],[1.02,1.38,-.85]]);
+  ball(wood,.012,.028,.012,1.02,1.38,-.85);
+  block(brass,.039,.092,.009,.88,1.316,-.957);
+  block(brass,.038,.032,.034,.88,1.32,-.935);
+  block(brass,.095,.021,.017,.843,1.32,-.913);
+  const clear=new T.MeshBasicMaterial({color:0xffeed1,transparent:true,opacity:.12,depthWrite:false});
+  block(clear,1.38,.85,.004,.885,1.416,-1.095);
   // 窗下的盆栽
   shade(.7,.994,-.95,.35,.32);
   const leaf=mat(0x599442,{side:T.DoubleSide});
@@ -97,7 +113,15 @@ export function setup({THREE:T,scene,camera,rig,perf,cfg}) {
   for(let j=0;j<17;j++){
     const a=j*2.4,x=.71+Math.cos(a)*r.range(.04,.17),y=r.range(1.23,1.49),z=-.94+Math.sin(a)*.12;
     rod(spruce,.003,[[.71,1.13,-.94],[.71+(x-.71)*.65,y-.07,z],[x,y,z]]);
-    const l=ball(j%3?leaf:spruce,.033,.072,.009,x,y,z);
+    const mesh=new T.PlaneGeometry(.092,.18,10,12);
+    const pos=mesh.attributes.position;
+    for(let i=0;i<pos.count;i++){
+      const vx=pos.getX(i),vy=pos.getY(i),v=vy/.09;
+      pos.setXYZ(i,vx*Math.pow(Math.max(.0001,1-v*v),.85),vy,.011*Math.abs(vx/.046)+.035*v*v);
+    }
+    mesh.computeVertexNormals();
+    const l=object(mesh,j%3?leaf:spruce,x,y,z);
+    l.material.side=T.DoubleSide;
     l.rotation.set(.4*Math.cos(a),Math.sin(a),-Math.cos(a)*1.5);
   }
   // 前景实木桌和手账
@@ -105,7 +129,14 @@ export function setup({THREE:T,scene,camera,rig,perf,cfg}) {
   block(spruce,.75,.003,.51,0,1.002,.344);
   const note=new T.Group();note.position.set(cfg.notebook.x,1.004,cfg.notebook.z);note.rotation.y=cfg.notebook.rotY;scene.add(note);
   block(mat(0x9e553b),.435,.003,.312,0,.001,0,note);
-  block(cream,.42,.005,.3,0,.0055,0,note);
+  const paper=texture(1536,1024,(c,w,h)=>{
+    c.fillStyle='#fff9ec';c.fillRect(0,0,w,h);c.fillStyle='#bbcacb';
+    for(let i=63;i<h;i+=48)c.fillRect(0,i,w,1.6);
+    const grad=c.createLinearGradient(w/2-46,0,w/2+46,0);
+    grad.addColorStop(0,'#87542900');grad.addColorStop(.5,'#65472970');grad.addColorStop(1,'#87542900');
+    c.fillStyle=grad;c.fillRect(0,0,w,h);
+  });
+  block(mat(0xffffff,{map:paper}),.42,.005,.3,0,.0055,0,note);
   block(mat(0xb3946e),.002,.001,.295,0,.008,0,note);
   for(let i=0;i<3;i++){
     const w=.214-i*.012,x=.43+i*.008,y=1.005+i*.041,z=.271+i*.009;
@@ -116,11 +147,26 @@ export function setup({THREE:T,scene,camera,rig,perf,cfg}) {
   shade(.395,1.0037,.314,.56,.455,.79);
   shade(.007,1.0037,.424,.714,.416,.65);
   shade(-.441,1.0037,.302,.39,.19,.82);
+  // 书签从压实的纸页中伸出来，笔套夹在合上的书封上。
+  const cloth=mat(0xb44437);
+  for(const [i,m] of [brass,cloth,books[3]].entries()){
+    block(m,.020,.001,.042,.395+.026*i,1.094,.396+i*.006);
+  }
+  const pencil=new T.Group();scene.add(pencil);pencil.position.set(.426,1.133,.274);pencil.rotation.y=-.35;
+  const body=object(new T.CylinderGeometry(.0045,.0045,.148,8),mat(0xcc6928),0,0,0,pencil);
+  body.rotation.x=Math.PI/2;
+  object(new T.CylinderGeometry(.005,.005,.019,16),brass,0,0,-.067,pencil).rotation.x=Math.PI/2;
+  object(new T.ConeGeometry(.0045,.018,8),cream,0,0,.083,pencil).rotation.x=Math.PI/2;
+  ball(spruce,.0012,.0012,.0019,0,0,.092,pencil);
   // 台历式计时器，支撑架与桌面相接
   const timer=texture(512,208,()=>{}),display=new T.MeshBasicMaterial({map:timer});
   const stand=new T.Group();scene.add(stand);stand.position.set(-.415,1.073,.272);stand.rotation.y=.26;
   block(cream,.21,.112,.053,0,-.012,0,stand);block(spruce,.17,.01,.044,0,-.069,0,stand);
   block(display,.186,.079,.003,0,-.012,.027,stand);
+  for(const x of [-.096,.096]){
+    for(const y of [-.057,.034])ball(brass,.002,.002,.001,x,y,.027,stand);
+  }
+  for(let i=0;i<3;i++)block(i?cream:cloth,.021,.006,.013,-.068+i*.029,.047,0,stand);
   const face=timer.image.getContext('2d');
   // 独立角色的灯芯绒绿衫，象牙领口，玳瑁眼镜
   const knit=texture(1024,2048,(c,w,h)=>{
@@ -143,16 +189,33 @@ export function setup({THREE:T,scene,camera,rig,perf,cfg}) {
     rod(frame,.002,[[sign*.065,.069,.091],[sign*.096,.06,.044],[sign*.096,.057,-.005]],head);
   }
   rod(frame,.002,[[-.004,.069,.091],[0,.071,.093],[.004,.069,.091]],head);
-  const sun=new T.DirectionalLight(0xffedb4,2.05);sun.position.set(3,3,-1);
-  const fill=new T.DirectionalLight(0xfff4de,.72);fill.position.set(.8,2,1);
-  scene.add(new T.HemisphereLight(0xe2fdff,0xedd0bc,1.24),sun,fill);
+  const sun=new T.DirectionalLight(0xffe6b3,1.58);sun.position.set(2.26,3.15,-.93);
+  sun.target.position.set(0,1.15,.16);
+  scene.add(sun.target);
+  sun.castShadow=true;
+  sun.shadow.mapSize.set(1024,1024);
+  Object.assign(sun.shadow.camera,{left:-1.42,right:1.42,top:1.4,bottom:-1.4,near:.1,far:6});
+  sun.shadow.camera.updateProjectionMatrix();
+  sun.shadow.normalBias=.0035;sun.shadow.bias=-.0002;sun.shadow.radius=3;
+  scene.traverse(o=>{
+    if (!o.isMesh||o===rig.deskMask||o.material?.isMeshBasicMaterial||o.material?.transparent) return;
+    o.receiveShadow=true;
+    o.castShadow=o.isSkinnedMesh||o.position.z>-.81||o.material===leaf;
+  });
+  const fill=new T.DirectionalLight(0xfff4de,.43);fill.position.set(.8,2,1);
+  scene.add(new T.HemisphereLight(0xd3eaef,0xb5a992,.89),sun,fill);
   camera.position.set(-.22,1.69,1.62);camera.lookAt(0,1.275,.14);
 
   const ink=new Ink(scene,perf.writer,rig,71);ink.prefill();
   perf.idle(true,{activity:'problem'});
   perf.exclude=new Set(['sip','hold_mug','blow_cocoa','check_cup','sip_read','sip_never','look_phone','type_notes']);
   let prev=-1;
-  return {tick(t){
+  return {render(){
+    const old=renderer.shadowMap.enabled;
+    renderer.shadowMap.enabled=true;
+    renderer.render(scene,camera);
+    renderer.shadowMap.enabled=old;
+  },tick(t){
     rig.keyboard.visible=rig.phone.visible=rig.phoneShadow.visible=rig.mug.visible=false;
     ink.update(perf.P.penHeld>=.999&&!rig.frozen);
     const n=1500-(Math.floor(t)+361)%1500;

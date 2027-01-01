@@ -1,6 +1,7 @@
 // 番茄浓汤。窗外远景与瓷砖釉面贴图绘制在本地。橱柜、灶台、锅和衣装使用真实尺寸。
 import * as T from 'three';
-import kitchenCut, {stroke} from '../../motions/kitchen_cut.js';
+import {lighting,kitchenWood,tailor,carrotSurface,tomatoSoup,leafGeometry,sourdough,cherryTomato} from './kitchen-art.js';
+import kitchenCut, {stroke,cutsAt} from '../../motions/kitchen_cut.js';
 
 function place(parent, object, x, y, z) {
   parent.add(object);
@@ -92,9 +93,31 @@ function background(c,exterior) {
     rect(['#618252','#789d55','#a9be55','#bfd574','#dbd16a'][i%5],x,y,62,54,29);
   }
   c.restore();
-  rect('#ffdeb044',1060,0,610,620);
+  // 树冠穿过窗框，窗外的楼面和屋顶留出空隙。
+  c.save();
+  let seed=137;
+  const noise=()=>(seed=seed*16807%2147483647)/2147483647;
+  for (let j=0;j<8;j++) {
+    const x=1050+74*j,y=383+50*Math.cos(j*2.1);
+    rect('#eed6a8',x,y,72,198);
+    rect('#ce8664',x-2,y,76,8);
+    rect('#c09e7a',x+44,y+8,28,164);
+    for (let k=0;k<4;k++) for (let a=0;a<3;a++)
+      rect(a===2?'#8b8675':'#b5b99d',x+7+a*21,y+16+k*31,12,19);
+  }
+  for (const [ox,oy,r] of [[1208,490,131],[1307,451,92],[1420,484,141],[1553,339,117]]) {
+    for(let i=0;i<650;i++){
+      const a=noise()*Math.PI*2, d=r*Math.sqrt(noise());
+      const y=d*Math.sin(a);
+      c.fillStyle=y<0?(noise()>.5?'#bada6fbb':'#89ad50bd'):(noise()>.5?'#60803ac9':'#436734ae');
+      c.beginPath(); c.ellipse(ox+d*Math.cos(a),oy+y,5+noise()*12,3+noise()*4,a,0,Math.PI*2); c.fill();
+    }
+  }
+  c.restore();
+  c.save();c.resetTransform();c.filter='blur(4px)';c.drawImage(c.canvas,0,0);c.restore();
+  rect('#ffdeb01e',1060,0,610,620);
   const sun=c.createRadialGradient(1252,192,20,1252,192,560);
-  sun.addColorStop(0,'#fffddf99');
+  sun.addColorStop(0,'#fffddf77');
   sun.addColorStop(1,'#ffe9ae00');
   rect(sun,0,0,1600,900);
 }
@@ -105,43 +128,26 @@ function uniform(rig) {
   hat.rotation.z=-.065;
   jar(hat,pearl,0,.007,0,.137,.064,.128);
   rim(hat,red,0,-.017,0,.130,.004);
-  oval(hat,pearl,0,.077,0,.149,.073,.143);
-  for(let i=0;i<10;i++) {
-    const a=i*Math.PI/5;
-    oval(hat,pearl,.103*Math.cos(a),.070,.103*Math.sin(a),.063,.071+.009*Math.sin(3*a),.060);
-  }
   tomato(hat,-.065,.003,.122,.018).rotation.x=.65;
   // A separate chef's placket and rolled neckerchief fit over the existing undershirt.
   const coat=group(rig.nb('upperChest'),0,0,0);
-  const points=[[.153,-.181],[.163,-.17],[.162,-.11],[.158,-.055],[.152,.01],[.143,.058],[.122,.092],[.084,.120],[.045,.135]];
-  const body=mesh(coat,new T.LatheGeometry(points.map(([x,y])=>new T.Vector2(x,y)),48),pearl,0,0,-.006);
-  body.scale.z=1.04;
+  tailor(hat,coat,pearl,red);
   for(const side of [-1,1]){
     for(const [y,z] of [[.024,.144],[-.025,.149],[-.075,.154],[-.125,.157]]) {
       oval(coat,cord,side*.043,y,z,.009,.009,.0055);
     }
-    const scarf=oval(coat,red,side*.034,.119,.047,.034,.017,.068);
-    scarf.rotation.y=-side*.35;
-    scarf.rotation.x=.29;
-    const end=oval(coat,red,side*.015,.074,.145,.013,.039,.009);
-    end.rotation.z=side*.39;
-    end.rotation.x=-.37;
   }
   oval(coat,red,0,.101,.126,.021,.022,.019);
 }
 
 function tomato(parent,x,y,z,r){
   const g=group(parent,x,y,z);
-  oval(g,new T.MeshStandardMaterial({color:0xec3514,roughness:.28}),0,0,0,r,r*.89,r);
-  for(let j=0;j<5;j++){
-    const a=j*Math.PI*2/5;
-    oval(g,0x547627,r*.24*Math.sin(a),r*.865,r*.24*Math.cos(a),r*.105,r*.065,r*.36).rotation.y=a;
-  }
+  cherryTomato(g,r);
   return g;
 }
 
-function kitchen(scene) {
-  const tile=new T.MeshStandardMaterial({map:canvas(1600,900,c=>background(c,false)),roughness:.46});
+function kitchen(scene,wood) {
+  const tile=new T.MeshStandardMaterial({map:canvas(1600,900,c=>background(c,false)),roughness:.34});
   box(scene,tile,-.675,1.34,-.60,2,.99,.035);
   const scenery=new T.MeshBasicMaterial({map:canvas(1600,900,c=>background(c,true))});
   mesh(scene,new T.PlaneGeometry(1.46,1.3),scenery,.85,1.53,-.85);
@@ -154,10 +160,12 @@ function kitchen(scene) {
   box(scene,frame,.78,1.062,-.59,.92,.074,.23);
   box(scene,0xffe0bd,.78,1.101,-.59,.94,.012,.24);
 
-  const brass=new T.MeshStandardMaterial({color:0xf7ae58,roughness:.38,metalness:.23});
-  const walnut=matte(0x914927),stone=matte(0x294845);
-  const panel=matte(0xae6033);
-  const trim=matte(0xca8145);
+  const brass=new T.MeshStandardMaterial({color:0xf7ae58,roughness:.3,metalness:.4});
+  for(const y of [1.453,1.508])box(scene,0xeac799,.78,y,-.545,.85,.008,.024);
+  for (const x of [.36,.73,.79]) box(scene,0xeac799,x,1.49,-.545,.008,.762,.024);
+  const walnut=wood([1.22,1.32,1.4]),stone=matte(0x294845);
+  const panel=wood([1.92,2.25,2.2],.7,.9,.31);
+  const trim=wood([2.52,3.31,3.2],.82,.92,.08);
   box(scene,walnut,-.43,1.86,-.49,1.486,.435,.248);
   for(let i=0;i<4;i++) {
     const door=group(scene,.126-.371*i,1.856,-.355);
@@ -201,26 +209,14 @@ function kitchen(scene) {
     oval(g,brass,0,h+.021,0,.013,.01,.013);
     rim(g,brass,0,h-.023,0,.055,.002);
   }
-  const counter=canvas(1024,512,c=>{
-    for(let i=0;i<8;i++){
-      c.fillStyle=['#d99554','#d99051','#e6a662','#d68c53'][i%4];c.fillRect(0,64*i,1024,64);
-      c.fillStyle='#6d351644'; c.fillRect(0,64*i,1024,3);
-      for(let j=0;j<24;j++){
-        c.fillStyle='#844c1f16';
-        c.beginPath();
-        c.ellipse(522+500*Math.sin(i+j*35),64*i+31+28*Math.cos(j*21),373,1.5,.002,0,Math.PI*2);
-        c.fill();
-      }
-    }
-  });
-  box(scene,new T.MeshStandardMaterial({map:counter}),0,.976,.394,2.4,.052,.722);
+  box(scene,wood([3.25,4.12,4.7],2,.7),0,.976,.394,2.4,.052,.722);
 }
 
-function supper(scene,rig) {
+function supper(scene,rig,wood) {
   const soft=canvas(128,128,c=>{
     const g=c.createRadialGradient(64,64,0,64,64,64);
     g.addColorStop(0,'#fff');
-    g.addColorStop(.4,'#ffffff88');
+    g.addColorStop(.4,'#ffffffbd');
     g.addColorStop(1,'#ffffff00');
     c.fillStyle=g;
     c.fillRect(0,0,128,128);
@@ -266,40 +262,44 @@ function supper(scene,rig) {
   for(let i=-5;i<=5;i++) box(cutting,0xd7a56c,.027*i,.028,0,.001,.0003,.358);
 
   const knife=group(scene,-.051,1.031,.352);
-  const blade=canvas(256,128,c=>{
-    const g=c.createLinearGradient(0,0,37,128);
-    ['#667182','#cfd2d9','#a6acb8','#f8e0b9','#938574'].forEach((col,i)=>g.addColorStop(i/4,col));
-    c.fillStyle=g;c.fillRect(0,0,256,128);
-    c.fillStyle='#fff';c.fillRect(0,121,256,7);
+  // A forged blade tapers into a polished bevel. The outer curve rolls onto the board last.
+  const steelMap=canvas(512,256,c=>{
+    const g=c.createLinearGradient(0,0,54,256);
+    ['#dde1ed','#afb2bb','#c4c0bd','#ece5d8','#a5a4a6'].forEach((col,i)=>g.addColorStop(i/4,col));
+    c.fillStyle=g;c.fillRect(0,0,512,256);
+    for(let i=0;i<260;i++){
+      c.fillStyle=i%2?'#ffffff22':'#33425510';
+      c.fillRect(255+242*Math.sin(12*i),127+128*Math.cos(39*i),1,20+i%60);
+    }
   });
-  box(knife,new T.MeshStandardMaterial({map:blade,roughness:.32}),.146,.034,0,.172,.068,.002);
-  const handle=jar(knife,0x552a21,0,.060,0,.012,.124);
+  const forged=new T.MeshStandardMaterial({map:steelMap,metalness:.55,roughness:.25});
+  const bevel=new T.MeshStandardMaterial({color:0xf8f5eb,roughness:.18,metalness:.38});
+  const profile2D=new T.Shape();
+  profile2D.moveTo(.059,.06);profile2D.lineTo(.059,.015);
+  profile2D.quadraticCurveTo(.059,.003,.064,.003);
+  profile2D.lineTo(.173,.003);
+  profile2D.quadraticCurveTo(.208,.003,.229,.013);
+  profile2D.lineTo(.229,.058);
+  profile2D.quadraticCurveTo(.229,.065,.222,.065);
+  profile2D.lineTo(.059,.065);
+  profile2D.closePath();
+  const eye=new T.Path();
+  eye.absarc(.217,.053,.0039,0,Math.PI*2,false);
+  profile2D.holes.push(eye);
+  const shape=new T.ExtrudeGeometry(profile2D,{depth:.0016,bevelSize:.0004,bevelThickness:.0004,bevelSegments:2});
+  const uv=shape.attributes.uv;
+  for(let i=0;i<uv.count;i++)uv.setXY(i,(uv.getX(i)-.059)/.17,uv.getY(i)/.065);
+  mesh(knife,shape,forged,0,0,-.0008);
+  const edge=new T.Shape();
+  edge.moveTo(.062,.003); edge.lineTo(.064,0);edge.lineTo(.173,0);
+  edge.quadraticCurveTo(.207,0,.229,.013);edge.quadraticCurveTo(.208,.005,.173,.005);
+  edge.lineTo(.062,.005);edge.closePath();
+  mesh(knife,new T.ExtrudeGeometry(edge,{depth:.0008,bevelEnabled:false}),bevel,0,0,-.0004);
+  const handle=jar(knife,new T.MeshStandardMaterial({color:0x472118,roughness:.45}),0,.060,0,.010,.121,.011);
   handle.rotation.z=Math.PI/2;
-  for (const x of [-.058,.054]) jar(knife,0xc0babb,x,.060,0,.013,.011).rotation.z=Math.PI/2;
-  const hole=oval(knife,0x514a4b,.218,.055,.001,.005,.005,.001);
-  hole.name='knife_rivet';
-  const disc=new T.CylinderGeometry(.021,.021,1,48);
-  disc.rotateX(Math.PI/2);
-  const skin=canvas(256,192,c=>{
-    c.fillStyle='#f67311';
-    c.fillRect(0,0,256,192);
-    for(let i=0;i<64;i++){
-      c.fillStyle=i%2?'#c3551144':'#fbb92688';
-      c.fillRect(128+120*Math.sin(i*37),92+90*Math.cos(i*31),i%12+4,2);
-    }
-  });
-  const flesh=canvas(256,256,c=>{
-    const g=c.createRadialGradient(128,128,22,128,128,128);
-    ['#ffae46','#fda536','#ffdb7c','#fe8d25','#ff8d15','#ffc03c','#f47b15'].forEach((col,i)=>g.addColorStop([0,.19,.29,.34,.68,.95,1][i],col));
-    c.fillStyle=g;c.fillRect(0,0,256,256);
-    c.translate(128,128);
-    for(let i=0;i<60;i++) {
-      c.rotate(.1047);
-      c.fillStyle='#ffec9744';c.fillRect(0,42,1+i%5,4+i%17);
-    }
-  });
-  const carrotSkin=new T.MeshStandardMaterial({map:skin});
-  const orange=new T.MeshStandardMaterial({map:flesh});
+  for(const x of [-.058,.054]) jar(knife,forged,x,.060,0,.011,.008).rotation.z=Math.PI/2;
+  for(const x of [-.046,.043])oval(knife,bevel,x,.06,.010,.0024,.0024,.001).name='knife_rivet';
+  const {disc,carrotSkin,orange}=carrotSurface();
   function carrot() {
     const piece=group(scene,.091,1.052,.35);
     mesh(piece,disc,[carrotSkin,orange,orange],0,0,0);
@@ -307,10 +307,11 @@ function supper(scene,rig) {
     return piece;
   }
   const root=carrot();
+  root.name="kitchen_carrot";
   const standby=carrot();
   standby.scale.z=.12;
   standby.position.set(.266,1.052,.279);
-  box(scene,0xc68c50,.262,1.016,.209,.153,.030,.319);
+  box(scene,wood([5.95,7.69,6.12],.31,.46,.52),.262,1.016,.209,.153,.030,.319);
   box(scene,0x31514c,.262,1.09,.110,.153,.014,.134);
   for(const side of [-1,1])box(scene,0x31514c,.262+.072*side,1.056,.110,.009,.056,.134);
   for(const x of [.218,.312]){
@@ -319,29 +320,41 @@ function supper(scene,rig) {
     spare.position.set(x,1.052,.279);
   }
   // A narrow catch pan tucked under the front lip of the board.
-  const tray=matte(0x25483f);
+  const tray=new T.MeshStandardMaterial({color:0x355c54,metalness:.25,roughness:.29});
   box(scene,tray,.04,1.009,.567,.268,.012,.091);
   box(scene,tray,.04,1.041,.615,.268,.078,.009);
   for(const side of [-1,1])box(scene,tray,.04+.131*side,1.041,.57,.009,.078,.094);
   box(scene,0xf2d588,.04,1.08,.615,.269,.005,.01);
+  for (const x of [-.079,.159]) {
+    jar(scene,0xb49659,x,1.066,.620,.003,.002).rotation.x=Math.PI/2;
+    box(scene,0x1a3532,x,1.042,.619,.012,.048,.003);
+  }
+  box(scene,0x1b403a,.04,1.021,.619,.251,.003,.003);
   // The slices land in a fan along the flat of the cleaver. Neighbours overlap by one layer.
   const landing=[
-    [-.047,.477,0],[.012,.49,0],[-.006,.475,1],[.061,.481,0],
-    [.108,.481,0],[.076,.464,1],[.029,.455,0],[-.021,.439,0],
-    [.004,.444,1],[.103,.420,0],[.057,.416,0],[.081,.419,1]
+    [-.045,.481,0],[.010,.491,0],[-.017,.481,1],[.061,.481,0],
+    [.11,.483,0],[.076,.464,1],[.026,.444,0],[-.025,.43,0],
+    [-.001,.437,1],[.103,.429,0],[.060,.411,0],[.081,.419,1]
   ];
   const cuts=landing.map(carrot);
   const shade=shadow(.091,.276,.081,.19,1.0315);
   const reflections=cuts.map(()=>shadow(.091,.4,.072,.064,1.0315));
   const leftPalmShade=shadow(.113,.27,.15,.163,1.0315);
   const knifeShade=shadow(.04,.352,.31,.043,1.0315);
-  const palm=rig.effectorWorld('R','palm');
+  const grip=new T.Vector3();
   const steel=matte(0x282633), enamel=new T.MeshStandardMaterial({color:0xc73612,roughness:.23});
   const pot=group(scene,-.292,1.003,.476);
   shadow(-.292,.476,.63,.57);
   box(pot,steel,0,.018,0,.324,.034,.31);
-  box(pot,0x7b4231,0,.034,0,.321,.009,.31);
+  box(pot,new T.MeshStandardMaterial({color:0x333539,metalness:.51,roughness:.36}),0,.034,0,.321,.009,.31);
   jar(pot,steel,0,.041,0,.127,.017);
+  for(const side of [-1,1]){
+    box(pot,steel,.139*side,.038,.122,.018,.009,.044);
+    jar(pot,0xa89171,.139*side,.043,.123,.004,.002);
+  }
+  const dial=jar(pot,steel,.112,.02,.156,.014,.028);
+  dial.rotation.x=Math.PI/2;
+  box(pot,0xfbf4df,.112,.028,.17,.002,.008,.001);
   jar(pot,0xb39c84,0,.046,0,.094,.022);
   // Support lugs carry the weight of the pot over the burner.
   for(const angle of [0,Math.PI/2,Math.PI,Math.PI*1.5]) {
@@ -362,28 +375,10 @@ function supper(scene,rig) {
   rim(pot,trim,0,.167,0,.150,.0016);
   rim(pot,trim,0,.146,0,.149,.0012);
   const broth=group(pot,0,.171,0);
-  const soup=canvas(512,512,c=>{
-    const g=c.createRadialGradient(256,256,50,256,256,258);
-    g.addColorStop(0,'#e64411');g.addColorStop(.72,'#f15415');
-    g.addColorStop(.93,'#e33b05');g.addColorStop(1,'#b52703');
-    c.fillStyle=g;c.fillRect(0,0,512,512);
-    c.translate(256,256);
-    // Lentils of oil and froth collect around the circumference.
-    for(let i=0;i<760;i++){
-      c.rotate(2.4);
-      const y=i%3?233+17*Math.cos(i*18):217*Math.sin(i*71);
-      c.fillStyle=i%4?'#ffcf584d':'#8b29085b';
-      c.beginPath();c.ellipse(0,y,2+i%6,1+i%5,0,0,2*Math.PI);c.fill();
-    }
-    c.lineWidth=5;c.strokeStyle='#ffb94288';c.beginPath();
-    for(let i=0;i<=380;i++) {
-      const a=i*.05, r=i*.55+11*Math.sin(a*4);
-      c.lineTo(r*Math.cos(a),r*Math.sin(a));
-    }
-    c.stroke();
-  });
-  jar(broth,new T.MeshStandardMaterial({map:soup,roughness:.24}),0,-.003,0,.143,.008);
-  const leaves=matte(0x65a634);
+  const stir=tomatoSoup(broth);
+  const leaves=matte(0x5f941a);
+  leaves.side=T.DoubleSide;
+  const mint=leafGeometry();
   const crustMap=canvas(128,128,c=>{
     c.fillStyle='#e39a48';c.fillRect(0,0,128,128);
     for(let i=0;i<148;i++) {
@@ -392,26 +387,27 @@ function supper(scene,rig) {
     }
   });
   const croutons=new T.MeshStandardMaterial({map:crustMap});
-  const cream=matte(0xffedd1);
+  const cream=new T.MeshStandardMaterial({color:0xffcb83,roughness:.32});
   const garnish=[];
   for(let i=0;i<38;i++){
     const a=i*2.4+.3*Math.sin(i*3),r=.0175*Math.sqrt(i+1);
     const x=r*Math.sin(a),z=r*Math.cos(a);
     const cluster=group(broth,x,0,z);
     garnish.push(cluster);
-    if(i%3===0)box(cluster,croutons,0,.002,0,.019,.013,.018).rotation.set(.42,a,.32);
+    if(i%3===0)box(cluster,croutons,0,.001,0,.016+.006*Math.sin(a),.012,.019).rotation.set(.32*Math.sin(i),a,.29);
     else if(i%3===1) {
       cluster.rotation.y=a;
-      oval(cluster,leaves,0,.003,0,.007,.003,.014);
-      oval(cluster,0x9bbd38,0,.0055,0,.0006,.0007,.011);
-    } else oval(cluster,cream,0,.002,0,.005,.002,.008).rotation.y=a;
+      mesh(cluster,mint,leaves,0,.002,0).scale.set(.013,.008,.007);
+      oval(cluster,0x9bbd38,0,.0046,0,.01,.0004,.00035);
+    } else oval(cluster,cream,0,.0015,0,.004,.0015,.006).rotation.y=a;
   }
   const steam=Array.from({length:16},()=>place(pot,new T.Sprite(new T.SpriteMaterial({
     map:soft,transparent:true,depthWrite:false,opacity:.32
   })),0,0,0));
+  const oil=new T.MeshStandardMaterial({color:0xe86c15,roughness:.135,envMapIntensity:1.94});
   const bubbles=Array.from({length:27},(_,i)=>{
     const a=i*2.4,r=.025*Math.sqrt(i+1);
-    return oval(broth,0xffac44,r*Math.sin(a),.003,r*Math.cos(a),.007,.007,.007);
+    return oval(broth,oil,r*Math.sin(a),.003,r*Math.cos(a),.007,.007,.007);
   });
 
   // Kitchen garden and chopping block
@@ -429,43 +425,32 @@ function supper(scene,rig) {
       const arc=a+j*2.7;
       const leaf=group(stem,0,h-j*.024,0);
       leaf.rotation.set(0,arc,0);
-      oval(leaf,j>2?0x47701e:0x80aa31,.036,.01,0,.043,.008,.023).rotation.z=.31;
+      const basil=mesh(leaf,mint,j>2?0x36591e:0x76a133,.034,.01,0);
+      basil.material.side=T.DoubleSide;
+      basil.scale.set(.041+.004*Math.cos(j),.046,.025);
+      basil.rotation.set(.37*Math.cos(j*3.1),0,.35*Math.sin(j*2));
+      const mid=oval(leaf,0x9baa38,.034,.026,0,.027,.0009,.00065);
+      mid.rotation.z=basil.rotation.z;
     }
   }
   shadow(.374,.495,.62,.4);
   const board=group(scene,.401,1.002,.487);
   board.rotation.y=.12;
-  box(board,0xd78c47,0,.013,0,.425,.026,.209);
-  box(board,0xe7b264,0,.026,0,.425,.004,.209);
+  box(board,wood([2.22,2.77,2.93]),0,.013,0,.425,.026,.209);
+  box(board,wood([5.68,7.54,6.5],.5,.32,.14),0,.026,0,.425,.004,.209);
   const bread=group(board,.052,.074,-.018);
   bread.rotation.y=-.27;
-  const crust=canvas(512,256,c=>{
-    const g=c.createLinearGradient(0,0,0,256);
-    ['#ffe093','#ce7523','#99441a','#f4a347','#ae501a'].forEach((color,i)=>g.addColorStop(i/4,color));
-    c.fillStyle=g;
-    c.fillRect(0,0,512,256);
-    for(let i=0;i<480;i++) {
-      c.fillStyle=i%3===0?'#71330d77':'#fff5b455';
-      c.beginPath();
-      c.ellipse(255+255*Math.sin(i*14.8),125+119*Math.cos(i*7.52),i%3+1,1,i,0,Math.PI*2);
-      c.fill();
-    }
-  });
-  oval(bread,new T.MeshStandardMaterial({map:crust,roughness:.87}),0,0,0,.136,.061,.071);
-  for(let i=-1;i<=1;i++){
-    const slash=oval(bread,0xffce72,.055*i,.034,0,.016,.029,.052);
-    slash.rotation.set(.09,.34,-i*.2);
-  }
+  sourdough(bread);
   for(const [x,z,r] of [[-.148,.006,.05],[-.074,.052,.035],[-.16,.068,.023]]){
     const fruit=tomato(board,x,.028+.89*r,z,r);
     fruit.rotation.z=x*3.1;
-    shadow(.401+x,z+.487,r*3.5,r*3,1.032);
+    shadow(.401+x,z+.487-.12*x,r*3.5,r*3,1.032);
   }
   shadow(.457,.469,.37,.21,1.032);
   // Tasting spoon on the near corner of the worktop, clear of her fingers.
   const spoon=group(scene,-.554,1.007,.418);
   spoon.rotation.y=.36;
-  const cherry=matte(0x984421);
+  const cherry=wood([1.95,1.72,1.42],.12,.5);
   oval(spoon,cherry,0,.011,-.106,.034,.015,.056);
   oval(spoon,0x643120,0,.022,-.106,.027,.005,.042);
   jar(spoon,cherry,0,.009,.033,.009,.205,.013).rotation.x=-Math.PI/2;
@@ -484,52 +469,63 @@ function supper(scene,rig) {
     map:sun, transparent:true,opacity:.32,depthWrite:false
   }),.55,1.022,-.208).rotation.x=-Math.PI/2;
   return t=>{
-    const {u,feed,pick,reach}=stroke(t);
-    rig.effectorWorld('R','palm',palm);
-    knife.position.set(palm.x,Math.max(1.031,palm.y-.073),palm.z+.015);
-    knifeShade.position.z=knife.position.z;
-    knifeShade.material.opacity=.58-4.7*(knife.position.y-1.031);
-    const total=Math.min(12,Math.floor(u+.28));
-    const advance=Math.min(12,Math.floor(u)+feed);
+    const {u,feed,pick,reach,angle,total,load}=stroke(t);
+    rig.nb('rightHand').localToWorld(grip.set(-.057,-.027,-.002));
+    knife.rotation.z=angle;
+    const minY=1.031-.173*Math.sin(angle);
+    knife.position.set(grip.x+.060*Math.sin(angle),Math.max(minY,grip.y-.060*Math.cos(angle)),grip.z);
+    knifeShade.position.set(knife.position.x+.104,1.0315,knife.position.z);
+    knifeShade.material.opacity=Math.max(.04,.58-6*(knife.position.y-minY));
+    const advance=total+feed;
     const rear=.231+advance*.010;
-    const front=.351+(advance-total)*.010;
-    leftPalmShade.position.z=.251+.01*feed;
+    const front=.351+feed*.010;
+    leftPalmShade.position.z=.275+.002*total+.008*feed;
     leftPalmShade.material.opacity=.45*(1-reach)*(1-pick);
     root.position.set(.091,1.052,(rear+front)/2);
     root.visible=total<12;
     root.scale.z=Math.max(.0001,front-rear);
-    standby.visible=u<13.65 || u>14.2;
+    root.scale.y=1-.021*load;
+    standby.visible=u<13.45 || u>14.2;
     standby.position.z=.279-(u>14.2?.167*(1-T.MathUtils.smoothstep(u,14.2,15.25)):0);
-    if(u>=13.65){
+    if(u>=13.45){
       root.visible=true;
       root.scale.z=.12;
       const hand=rig.effectorWorld('L','palm');
-      root.position.set(hand.x-.022,1.052+.089*pick,.291-.012*reach-.041*pick);
-    } else root.position.x=.091;
+      const grasp=T.MathUtils.smoothstep(u,13.45,13.53)*(1-T.MathUtils.smoothstep(u,15.13,15.25));
+      root.position.set(.091+.175*reach,1.052,.291-.012*reach);
+      root.position.lerp(hand.add(new T.Vector3(-.020,-.045-.012*T.MathUtils.smoothstep(u,14.74,15.10),.030+.004*reach)),grasp);
+      root.position.y=Math.max(root.position.y,1.052);
+    }
     shade.visible=root.visible;
     shade.position.x=root.position.x;
     shade.position.z=root.position.z;
     shade.scale.y=root.scale.z/.19;
     shade.material.opacity=.68*(1-pick);
     cuts.forEach((piece,i)=>{
-      const age=u-i-.72;
-      const falling=T.MathUtils.smoothstep(age,0,.18);
-      const slide=T.MathUtils.smoothstep(age,.06,.36);
-      const [endX,endZ,layer]=landing[i];
+      const age=u-cutsAt[i];
+      const falling=T.MathUtils.smoothstep(age,0,.132+.008*(i%4));
+      const slide=T.MathUtils.smoothstep(age,.042,.285+.026*(i%3));
+      const [baseX,baseZ,layer]=landing[i];
+      const round=Math.floor(t/16);
+      const endX=baseX+.012*Math.sin(round*2.72)+.003*Math.sin(i*7+round);
+      const endZ=baseZ-.006*Math.cos(round*1.97)+.002*Math.cos(i*2+round);
+
       const x=.091+(endX-.091)*slide;
       const z=.357+.021*Math.sin(falling*Math.PI/2)+(endZ-.378)*slide;
       const angle=falling*Math.PI/2;
       piece.visible=reflections[i].visible=age>=0 && u<13.47;
       piece.scale.z=.010;
       piece.rotation.set(angle,0,Math.sin(i*31)*slide);
-      piece.position.set(x,1.031+.021*Math.cos(angle)+.005*Math.sin(angle)+.016*Math.sin(slide*Math.PI)+.010*layer*slide,z);
+      piece.position.set(x,1.031+.021*Math.cos(angle)+.005*Math.sin(angle)+.005*Math.sin(slide*Math.PI)+.010*layer*T.MathUtils.smoothstep(slide,.12,.54),z);
       if(u>12.3 && u<13.47){
         const push=Math.max(0,knife.position.z+.023-z);
         piece.position.z=Math.min(.568,z+push*(1+.55*(z-.41)));
         const edge=T.MathUtils.smoothstep(u,13.12,13.42);
         piece.position.z+=(.57-piece.position.z)*edge;
         const drop=T.MathUtils.smoothstep(piece.position.z,.546,.57);
-        piece.position.y+=.014*push-.044*drop;
+        const stack=T.MathUtils.smoothstep(push,0,.019);
+        const shelf=[0,0,1,0,0,1,1,2,2,2,2,3][i];
+        piece.position.y+=.0103*stack*(shelf-layer)-.057*drop;
         piece.rotation.x+=drop*.6;
         reflections[i].visible=drop<.6 && u<13.47;
 
@@ -537,6 +533,7 @@ function supper(scene,rig) {
       reflections[i].position.set(x,1.0315,piece.position.z);
     });
     fire.color.setRGB(.12,.54+Math.sin(11*t)*.08,.97);
+    stir(t);
     broth.rotation.y=.15*Math.sin(t*.56);
     garnish.forEach((piece,i)=>{
       piece.position.y=.0018*Math.sin(t*(2+.2*(i%4))+i*37);
@@ -545,39 +542,38 @@ function supper(scene,rig) {
     bubbles.forEach((b,i)=>{
       const u=(i*.402+t*(.73+(i%7)*.14))%1;
       const r=(.003+i%4*.002)*Math.sin(u*Math.PI);
-      b.scale.set(r,.8*r,r);
+      b.scale.set(r,.48*r,r);
     });
     steam.forEach((s,i)=>{
       const u=(t*.38+i/16)%1;
       s.position.set(.049*(i%2 ? -1:1)+.02*Math.sin(i%2*3+u*9+t)-.077*u,.184+.35*u,.058*Math.cos(i*3.5));
       s.scale.set(.039+u*.102,.086+u*.16,1);
-      s.material.opacity=.30*Math.sin(Math.PI*u);
+      s.material.opacity=.17*Math.sin(Math.PI*u);
     });
+    return knife.position.y-minY;
   };
 }
 
-export function setup({scene,camera,rig,perf,onChop}){
+export async function setup({scene,camera,rig,perf,onChop,renderer}){
   camera.position.set(0,1.66,1.935);
   camera.lookAt(0,1.268,0);
   camera.updateMatrixWorld();
-  scene.add(new T.HemisphereLight(0xece7ff,0xbd8e79,1.34));
-  place(scene,new T.DirectionalLight(0xffead1,2.02),1.6,2,.36);
-  place(scene,new T.DirectionalLight(0xfffaff,.72),-.65,1,1);
-  place(scene,new T.PointLight(0xffedb8,.47,1.3,1.7),.71,1.68,-.33);
-  kitchen(scene);
-  const simmer=supper(scene,rig);
+  const wood=await kitchenWood();
+  kitchen(scene,wood);
+  const simmer=supper(scene,rig,wood);
   uniform(rig);
   perf.setActivity('reading');
   perf.penInHand=false;
-  let target, time=0, prev=0;
+  let target, time=0, prev=0, strike=null;
   const shots=[
     [[0,1.66,1.935],[0,1.268,0]],
     [[.162,1.584,.79],[.045,1.065,.366]],
     [[-.271,1.555,.804],[-.306,1.159,.476]],
   ];
-  const sights=[camera.position.clone(),new T.Vector3(.089,1.07,.352),new T.Vector3(-.20,1.22,.48)];
+  const sights=[camera.position.clone(),new T.Vector3(.089,1.07,.352),new T.Vector3(-.20,1.22,.48),new T.Vector3(.27,1.06,.25)];
   perf.play(kitchenCut.name,{clock:()=>time});
   return {
+    render:lighting(scene,renderer,camera,rig),
     shots:['直播','案板','锅内'],
     setShot(index){
       const [position,aim]=shots[index];
@@ -585,20 +581,23 @@ export function setup({scene,camera,rig,perf,onChop}){
       camera.lookAt(...aim);
       camera.updateMatrixWorld();
     },
+    resume(){prev=0;},
     before(t){
-      time=t;
       const u=t%16;
-      const next=u<14.9?1:u<15.48?2:0;
-      if(next===target) return;
+      // In a slow frame draw the missing impact once, never replay prior cuts after a room change.
+      const hit=cutsAt.find(at=>u>=at && prev<t-u+at);
+      strike=prev>0 && hit!==undefined && t-prev<.85 ? hit : null;
+      time=strike===null?t:t-u+strike+.001;
+      const next=u>3.10 && u<4.24 || u>15.25?0:u>7.22 && u<8.33?2:u>12.86 && u<14.44?3:1;
+      if(next===target)return;
       target=next;
-      perf.gaze(sights[next],{hold:Infinity,follow:.40,slow:.23});
-      if(next===0) perf.expression('warm_smile',.25,650,2800);
+      perf.gaze(sights[next],{hold:Infinity,follow:next===0?.79:.39,slow:.123});
+      if(next===0)perf.expression('warm_smile',.28,510,1000);
     },
     tick(t){
       rig.keyboard.visible=rig.mug.visible=rig.phone.visible=rig.pen.visible=false;
-      simmer(t);
-      const beat=Math.floor(t+.28+1e-6)-1;
-      if(prev>0 && t-prev<.35 && beat%16<12 && prev<beat+.72-1e-6) onChop?.();
+      const gap=simmer(time);
+      if(strike!==null && gap<.003)onChop?.();
       prev=t;
     }
   };

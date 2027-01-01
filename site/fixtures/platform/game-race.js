@@ -1,3 +1,4 @@
+import {bendAt,speedAt} from '../../motions/platform_race.js';
 // 山海高架。以开播时间为时钟，换台再回来时车队已经跑到了另一段。
 const W = 1280, H = 720, horizon = 294;
 const {sin, cos, PI} = Math;
@@ -141,7 +142,7 @@ function coupe(g, x, y, scale, steer, paint, boost, plate) {
 
 // 一条三车道高架。d 为摄影机前方距离，车道与路灯共用同一个投影。
 function highway(g,t,distance,bonnet) {
-  const bend = sin(.47*t)*.8 + sin(.93*t)*.27;
+  const bend = bendAt(t);
   const lane = sin(t*1.17)*.12;
   const project = d => {
     const s = bonnet ? 7.3/d : 6/d;
@@ -245,13 +246,17 @@ function display(g,t,position,speed) {
     g.fillStyle = col;
     g.fillText(s,x,y);
   };
+  g.save();
+  g.translate(0,62);
   poly(g,'#0b112eab',0,28,177,28,177,108,0,108);
-  label('POS',42,57,17,acid);
-  label(position,75,95,64,'white');
-  label('/ 5',120,94,25,'#b4b5d5');
+  label('POS',28,57,16,acid);
+  label(position,82,95,60,'white');
+  label('/ 5',124,94,24,'#b4b5d5');
   const secs = Math.floor(t*100)%6000/100;
   const clock = Math.floor(t/60)%60+':'+secs.toFixed(2).padStart(5,'0');
+  poly(g,'#0b112ebd',1085,28,1300,28,1300,84,1085,84);
   label(clock,1110,69,36,'white');
+  g.restore();
   poly(g,'#0b112eab',0,566,412,566,412,685,0,685);
   label('KM/H',310,646,17,acid);
   label(speed,139,648,82,'white');
@@ -294,7 +299,7 @@ export function race() {
   const g = canvas(W,H);
   const skyline = harbour();
   function draw(t,bonnet) {
-    const speed = 212 + 27*sin(.9*t) + 9*sin(1.8*t);
+    const speed = speedAt(t);
     const distance = (212*t+35-30*cos(.9*t)-5*cos(1.8*t))/3.6;
     g.drawImage(skyline,-460-240*sin(.47*t),0);
     const offset = bonnet ? 6 : 0;
