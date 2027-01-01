@@ -21,7 +21,7 @@ function sample(clock) {
   const tooth=Math.round(distance/step);
   const delta=Math.asin((distance-tooth*step)/radius);
   return {
-    x:c*distance, z:.72-s*distance, y:radius*Math.cos(delta),
+    x:c*distance, z:.75-s*distance, y:radius*Math.cos(delta),
     spin:-tooth*angle-delta, yaw:tilt-Math.PI/2,
   };
 }
