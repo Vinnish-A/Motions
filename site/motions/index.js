@@ -5,11 +5,12 @@ import gloryGuardPen from './glory_guard_pen.js';
 import gloryFinalSlap from './glory_final_slap.js';
 import sing from './platform_sing.js';
 import race from './platform_race.js';
+import asmr from './platform_asmr.js';
 import kitchenCut from './kitchen_cut.js';
 
 export * from './momo.js';
 export const moduleActions = [
   ...momo,
-  kitchenCut, sing, race,
+  kitchenCut, sing, race, asmr,
   ...[gloryOpening, gloryGuardPen, gloryFinalSlap].map(registerMotion),
 ];
