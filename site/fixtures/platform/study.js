@@ -210,19 +210,39 @@ export async function setup({THREE:T,scene,camera,rig,perf,cfg,renderer}) {
   perf.idle(true,{activity:'problem'});
   perf.exclude=new Set(['sip','hold_mug','blow_cocoa','check_cup','sip_read','sip_never','look_phone','type_notes']);
   let prev=-1;
-  return {render(){
-    const old=renderer.shadowMap.enabled;
-    renderer.shadowMap.enabled=true;
-    renderer.render(scene,camera);
-    renderer.shadowMap.enabled=old;
-  },tick(t){
-    rig.keyboard.visible=rig.phone.visible=rig.phoneShadow.visible=rig.mug.visible=false;
-    ink.update(perf.P.penHeld>=.999&&!rig.frozen);
-    const n=1500-(Math.floor(t)+361)%1500;
-    if(n===prev)return;
-    prev=n;
-    face.fillStyle='#1d3833';face.fillRect(0,0,512,208);
-    face.fillStyle='#eaffe3';face.font='bold 149px monospace';face.textAlign='center';face.fillText(Math.floor(n/60)+':'+String(n%60).padStart(2,'0'),256,157);
-    timer.needsUpdate=true;
-  }};
+  // 她还握着笔。停在本行的最后一笔，先读副屏，随后越过镜片看镜头。
+  let looking=false;
+  const reader=new T.Vector3(.36,1.53,.82);
+  return {
+    reject(on){
+      if(looking===on)return;
+      looking=on;
+      perf.idle(!on);
+      if(!on){
+        perf.gaze(null);
+        perf.expression('neutral',0,380);
+        return;
+      }
+      const since=perf.time;
+      perf.gaze(()=>perf.time-since<1.32 ? reader : camera.position,
+        {hold:Infinity,follow:.93,slow:.14,square:true});
+      perf.expression('concerned',.51,530);
+    },
+    render(){
+      const old=renderer.shadowMap.enabled;
+      renderer.shadowMap.enabled=true;
+      renderer.render(scene,camera);
+      renderer.shadowMap.enabled=old;
+    },
+    tick(t){
+      rig.keyboard.visible=rig.phone.visible=rig.phoneShadow.visible=rig.mug.visible=false;
+      ink.update(perf.P.penHeld>=.999&&!rig.frozen);
+      const n=1500-(Math.floor(t)+361)%1500;
+      if(n===prev)return;
+      prev=n;
+      face.fillStyle='#1d3833';face.fillRect(0,0,512,208);
+      face.fillStyle='#eaffe3';face.font='bold 149px monospace';face.textAlign='center';face.fillText(Math.floor(n/60)+':'+String(n%60).padStart(2,'0'),256,157);
+      timer.needsUpdate=true;
+    }
+  };
 }

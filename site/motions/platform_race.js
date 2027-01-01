@@ -11,17 +11,17 @@ export default registerMotion({
   name:'platform_race',zh:'看弯心，按键加速出弯',group:'make',layer:'body',hands:'both',pen:'free',
   dur:(_,opts)=>opts.signal ? Infinity : 24,
   run({P,perf,opts,t,rig}) {
-    const time=opts.signal?.time??t;
+    const {time=t,panic=0,shock=0,brake:miss=0}=opts.signal||{};
     const bend=bendAt(time), effort=Math.abs(bend);
-    const boost=ease.sine((speedAt(time)-218)/12);
+    const boost=ease.sine((speedAt(time)-218)/12)*(1-panic);
     const gap=Math.sin(.31*time+.24);
     const danger=span(gap,-.71,-.54,-.20,.02);
     const pass=span(gap,-.18,-.03,.15,.44);
     const glance=span(time%21,6.4,6.65,7.25,7.49);
-    const brake=span(time%12.6,3.4,3.56,3.86,4.3);
+    const brake=span(time%12.6,3.4,3.56,3.86,4.3)*(1-panic)+miss;
     const grin=pass*(1-ease.sine((Math.cos(.31*time+.24)+.22)/.44));
     const key=perf.env.points.keyboard;
-    const steer=bendAt(time+.16);
+    const steer=bendAt(time+.16)*(1-panic)-miss;
     for (const side of ['L','R']) {
       const h=P[side];
       const target=key.clone();
@@ -50,8 +50,21 @@ export default registerMotion({
     P.expr.surprised=.37*danger;
     P.expr.happy=.33*grin;
     P.mouth=.18*danger+.062*boost+.14*grin;
-    rig.setMorph('Fcl_BRW_Fun',.25*grin);
-    rig.setMorph('Fcl_BRW_Surprised',.19*glance);
+    if(panic>0) {
+      P.gaze.lerp(key.clone().set(.36,1.45,.75),panic*(1-.7*miss**5));
+      P.lean.x-=(.18-.22*miss)*panic;
+      P.lean.z-=.085*panic;
+      P.shR.x+=.12*panic;
+      P.shL.x+=.12*panic;
+      P.head.z+=.09*panic;
+      P.expr.happy*=1-panic;
+      P.expr.surprised=.56*shock;
+      P.expr.angry=.48*(panic-shock);
+      P.mouth=.34*shock+.04*panic;
+      P.lid*=1-panic;
+    }
+    rig.setMorph('Fcl_BRW_Fun',.25*grin*(1-panic));
+    rig.setMorph('Fcl_BRW_Surprised',.19*glance+.34*panic);
   },
   end({rig}) {
     rig.setMorph('Fcl_BRW_Fun',0);

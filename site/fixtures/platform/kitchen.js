@@ -468,8 +468,8 @@ function supper(scene,rig,wood) {
   mesh(scene,new T.PlaneGeometry(1.34,.50),new T.MeshBasicMaterial({
     map:sun, transparent:true,opacity:.32,depthWrite:false
   }),.55,1.022,-.208).rotation.x=-Math.PI/2;
-  return t=>{
-    const {u,feed,pick,reach,angle,total,load}=stroke(t);
+  return (phase,t,rest)=>{
+    const {u,feed,pick,reach,angle,total,load}=stroke(phase,rest);
     rig.nb('rightHand').localToWorld(grip.set(-.057,-.027,-.002));
     knife.rotation.z=angle;
     const minY=1.031-.173*Math.sin(angle);
@@ -502,18 +502,24 @@ function supper(scene,rig,wood) {
     shade.scale.y=root.scale.z/.19;
     shade.material.opacity=.68*(1-pick);
     cuts.forEach((piece,i)=>{
-      const age=u-cutsAt[i];
+      piece.visible=reflections[i].visible=i<total && u<13.47;
+      if(!piece.visible)return;
+      // 离刃以后只受重力和案板影响，停刀和重新握刀都不能把落片倒带。
+      const round=Math.floor(phase/16);
+      if(piece.userData.round!==round){
+        piece.userData.round=round;
+        piece.userData.fellAt=t-(u-cutsAt[i]);
+      }
+      const age=t-piece.userData.fellAt;
       const falling=T.MathUtils.smoothstep(age,0,.132+.008*(i%4));
       const slide=T.MathUtils.smoothstep(age,.042,.285+.026*(i%3));
       const [baseX,baseZ,layer]=landing[i];
-      const round=Math.floor(t/16);
       const endX=baseX+.012*Math.sin(round*2.72)+.003*Math.sin(i*7+round);
       const endZ=baseZ-.006*Math.cos(round*1.97)+.002*Math.cos(i*2+round);
 
       const x=.091+(endX-.091)*slide;
       const z=.357+.021*Math.sin(falling*Math.PI/2)+(endZ-.378)*slide;
       const angle=falling*Math.PI/2;
-      piece.visible=reflections[i].visible=age>=0 && u<13.47;
       piece.scale.z=.010;
       piece.rotation.set(angle,0,Math.sin(i*31)*slide);
       piece.position.set(x,1.031+.021*Math.cos(angle)+.005*Math.sin(angle)+.005*Math.sin(slide*Math.PI)+.010*layer*T.MathUtils.smoothstep(slide,.12,.54),z);
@@ -571,7 +577,10 @@ export async function setup({scene,camera,rig,perf,onChop,renderer}){
     [[-.271,1.555,.804],[-.306,1.159,.476]],
   ];
   const sights=[camera.position.clone(),new T.Vector3(.089,1.07,.352),new T.Vector3(-.20,1.22,.48),new T.Vector3(.27,1.06,.25)];
-  perf.play(kitchenCut.name,{clock:()=>time});
+  let halted=false, stopAt=null, delay=0;
+  const signal={rest:0};
+  const chat=new T.Vector3(.45,1.555,.86);
+  perf.play(kitchenCut.name,{clock:()=>time,signal});
   return {
     render:lighting(scene,renderer,camera,rig),
     shots:['直播','案板','锅内'],
@@ -582,8 +591,41 @@ export async function setup({scene,camera,rig,perf,onChop,renderer}){
       camera.updateMatrixWorld();
     },
     resume(){prev=0;},
-    before(t){
-      const u=t%16;
+    reject(on){
+      if(halted===on)return;
+      if(!on) {
+        delay+=signal.rest;
+        signal.rest=Math.min(signal.rest,.69);
+      }
+      halted=on;
+      // 正在切第二刀前若突然停手，不能因下一帧跨过落刀点而无声多切一片。
+      if(on && prev>0){
+        const u=time%16;
+        const end=u>=13.45 ? 15.27 : u>12.30 ? 13.45 : u;
+        stopAt=time+Math.max(0,end-u);
+      }else stopAt=null;
+      target=null;
+      prev=0;
+      perf.gaze(on?chat:null,{hold:Infinity,follow:.94,slow:.092});
+      perf.expression(on?'surprised':'neutral',.48,180,760);
+    },
+    before(now,dt=0){
+      if(!halted && signal.rest>0){
+        const release=Math.min(signal.rest,dt*1.5);
+        delay+=release/1.5;
+        signal.rest-=release;
+        strike=null;
+        return;
+      }
+      const t=now-delay, u=t%16;
+      if(halted){
+        // 已经推过板沿的切片要落下，手里拿着整根菜时先把它放回板上。
+        stopAt??=t;
+        time=Math.min(t,stopAt);
+        signal.rest=Math.max(0,t-stopAt);
+        strike=null;
+        return;
+      }
       // In a slow frame draw the missing impact once, never replay prior cuts after a room change.
       const hit=cutsAt.find(at=>u>=at && prev<t-u+at);
       strike=prev>0 && hit!==undefined && t-prev<.85 ? hit : null;
@@ -596,9 +638,9 @@ export async function setup({scene,camera,rig,perf,onChop,renderer}){
     },
     tick(t){
       rig.keyboard.visible=rig.mug.visible=rig.phone.visible=rig.pen.visible=false;
-      const gap=simmer(time);
+      const gap=simmer(time,t,signal.rest);
       if(strike!==null && gap<.003)onChop?.();
-      prev=t;
+      prev=t-delay;
     }
   };
 }

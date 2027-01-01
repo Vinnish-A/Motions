@@ -7,7 +7,7 @@ const heights=[.085,.077,.065,.070,.092,.073,.067,.071,.089,.074,.078,.090];
 const motion=(u,start,end)=>ease.sine((u-start)/(end-start));
 const pulse=(u,start,apex,hold,end)=>motion(u,start,apex)-motion(u,hold,end);
 
-export function stroke(time){
+export function stroke(time,rest=0){
   const u=time%16;
   const total=cutsAt.filter(t=>u>=t).length;
   const next=cutsAt[total]??17;
@@ -37,9 +37,13 @@ export function stroke(time){
   }
   const rise=Math.max(0,y-.060*scrape);
   angle=Math.min(0,Math.max(-rise/.255,angle+.075*scrape));
-  const gripX=x+.020*sweep-.018*reach;
-  const gripY=1.031+rise+.06*Math.cos(angle);
-  const gripZ=.352+.148*sweep-.006*inspect;
+  // 收刀时先退出切面，再把刀刃安放到菜和落片之间的空档。
+  const lower=motion(rest,.26,.69);
+  const slide=motion(rest,0,.43);
+  angle*=1-lower;
+  const gripX=(x+.020*sweep-.018*reach)*(1-slide)-.081*slide;
+  const gripY=1.031+rise*(1-lower)+.06*Math.cos(angle);
+  const gripZ=(.352+.148*sweep-.006*inspect)*(1-slide)+.369*slide;
   return {u,total,feed,handOff,sweep,reach,pick,inspect,angle,load,lift,follow,gripX,gripY,gripZ};
 }
 
@@ -47,7 +51,8 @@ export default registerMotion({
   name:'kitchen_cut',zh:'在案板上切胡萝卜',group:'make',layer:'body',hands:'both',pen:'free',
   dur:(_,opts)=>opts.clock ? Infinity : 16,
   run({P,opts,t}) {
-    const s=stroke(opts.clock ? opts.clock() : t);
+    const rest=opts.signal?.rest||0;
+    const s=stroke(opts.clock ? opts.clock() : t,rest);
     const {u,total,feed,sweep,reach,pick,inspect,angle,load,lift,follow,handOff}=s;
     P.hl.body=.071;
     P.hl.sh=.039;
@@ -62,6 +67,15 @@ export default registerMotion({
     P.head.set(.029*load-.017*lift, -.066*inspect, -.022+.098*inspect+.014*follow);
     P.expr.happy=.21*inspect;
     P.lid=.08+.055*load-.08*inspect;
+    if(rest>0) {
+      const lean=motion(rest,.5,1.24);
+      P.lean.x+=.066*lean;
+      P.lean.y+=.14*lean;
+      P.head.z+=.045*lean;
+      P.expr.happy=0;
+      P.expr.surprised=.48*(1-lean);
+      P.expr.sad=.33*lean;
+    }
 
     // 虎口坐标固定在掌骨局部空间。拇指绕柄，抬刀时手指放松一小点。
     const h=P.R;

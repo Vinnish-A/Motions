@@ -349,9 +349,17 @@ export function setup({ THREE: T, scene, camera, rig, perf }) {
   const purple = place(scene,new T.PointLight(0xa56aff,.47,.53),.265,1.522,-.228);
   const accent = glow(scene,.26,1.664,-.365,0xb65ffd,.51);
   const hidden = [rig.pen,rig.mug,rig.phone,rig.cup2,rig.keyboard,rig.card,rig.phoneShadow];
-  let level=0;
+  let level=0, stopAt=null;
   return {
+    reject(on) {
+      if(on) stopAt??=perf.time;
+      else stopAt=null;
+    },
     before(t,dt,voice=0) {
+      const stopped=stopAt!==null;
+      if(stopped) voice=0;
+      signal.read=stopped?T.MathUtils.smoothstep(perf.time-stopAt,.69,1.55):0;
+      signal.hush=T.MathUtils.damp(signal.hush||0,stopped?1:0,stopped?6:3,dt);
       level += (voice-level)*(1-Math.exp(-dt*(voice>level ? 21:13)));
       signal.time=t;
       signal.level=level;

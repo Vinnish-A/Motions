@@ -237,7 +237,8 @@ export function setup({THREE:T,scene,camera,rig,perf,renderer}) {
   const key = new T.DirectionalLight(0xffe0dd,1.05);
   key.position.set(-.6,1.2,1.1);
   scene.add(key);
-  const signal={time:0};
+  const signal={time:0,panic:0,drift:0,brake:0,delay:0};
+  let alarm=null;
   perf.penInHand=false;
   perf.play(drive.name,{signal});
 
@@ -263,8 +264,20 @@ export function setup({THREE:T,scene,camera,rig,perf,renderer}) {
   return {
     shots:['直播','赛道','主播'],
     setShot(index) { shot=index; },
-    before(t) {
-      signal.time=t;
+    reject(on) {
+      if(on) alarm??=perf.time;
+      else alarm=null;
+    },
+    before(t,dt=0) {
+      // 松油门，车偏向护栏，再急打方向。三个机位共用同一段失误和车速。
+      const s=alarm===null ? 0 : perf.time-alarm;
+      const ramp=(a,b)=>T.MathUtils.smoothstep(s,a,b);
+      signal.panic=ramp(0,.22);
+      signal.shock=signal.panic-ramp(.66,1.7);
+      signal.drift=.78*ramp(.18,1.06)-.37*ramp(1.06,1.62)+.15*ramp(1.62,2.1);
+      signal.brake=ramp(.48,1.16)-.39*ramp(1.3,2.35);
+      signal.delay=alarm===null ? 0 : signal.delay+dt*.74*signal.brake;
+      signal.time=t-signal.delay;
       perf.env.points.monitor.set(-.144,1.378,.72);
     },
     tick(t) {
@@ -290,7 +303,7 @@ export function setup({THREE:T,scene,camera,rig,perf,renderer}) {
     },
     render(t) {
       if (shot===2) return renderer.render(scene,hostCamera);
-      game.draw(t,shot===1);
+      game.draw(t,shot===1,signal);
       video.needsUpdate=true;
       renderer.render(screen,camera);
       if (shot===1) return;

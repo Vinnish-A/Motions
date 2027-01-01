@@ -12,7 +12,7 @@ export default registerMotion({
   name:'platform_sing',zh:'听返送，换气跟拍唱歌',group:'make',layer:'body',hands:'L',pen:'free',
   dur:(_,opts)=>opts.signal ? Infinity : 32*BEAT,
   run({P,rig,perf,opts,t}) {
-    const {time=t,level=0}=opts.signal||{};
+    const {time=t,level=0,hush=0,read=0}=opts.signal||{};
     const beat=(time+.385)/BEAT, u=beat%8, bar=beat%32;
     const sway=Math.sin(beat*Math.PI/4-.6);
     // 抬肩准备稍早于吸气，气口过后才把重心压到桌前。
@@ -21,7 +21,7 @@ export default registerMotion({
     const release=span(u,4.72,5.8,6.33,7.93);
     const line=span(u,0,1.08,4.2,6.52);
     const accent=span(beat%2,.01,.29,.37,1.09);
-    const hold=span(bar,2.72,4.4,7.8,9.23)+span(bar,19.42,20.75,22.8,23.93);
+    const hold=(span(bar,2.72,4.4,7.8,9.23)+span(bar,19.42,20.75,22.8,23.93))*(1-hush);
     const close=span(u,2.43,2.91,3.88,4.55)*Math.min(1,level*1.78);
     const lyric=span(u,4.98,5.51,6.48,7.55);
     const camera=span(bar,10.9,11.32,12.1,12.63)+span(bar,26.15,26.52,27.6,28.18);
@@ -38,14 +38,30 @@ export default registerMotion({
     P.expr.relaxed=.10+.16*release;
     P.expr.happy=.18*camera+.115*release;
     P.lid=.13+.19*line+.072*release;
-    rig.setMorph('Fcl_EYE_Close',.96*close);
-    rig.setMorph('Fcl_BRW_Surprised',.19*inhale+.11*camera);
-    rig.setMorph('Fcl_BRW_Fun',.21*release);
+    rig.setMorph('Fcl_EYE_Close',.96*close*(1-hush));
+    rig.setMorph('Fcl_BRW_Surprised',(.19*inhale+.11*camera)*(1-hush)+.53*hush);
+    rig.setMorph('Fcl_BRW_Fun',.21*release*(1-hush));
     const round=.5+.5*Math.sin(beat*2.2-.3);
     P.mouth=.084*inhale;
     perf.mouthShape='ou';
     perf.mouthW=level*(.064+.36*round);
     P.mouth+=level*(.67-.31*round);
+    // 一口气断在半句里。盯住右边公屏，手顺原来的弧线落回桌面。
+    if(hush>0){
+      P.gaze.lerp(v(.42,1.46-.11*read,.78),Math.min(1,hush*1.5));
+      P.head.lerp(v(-.034,.025,.055),hush);
+      P.lean.lerp(v(.029,.09,.032),hush);
+      P.hip.multiplyScalar(1-hush);
+      P.shL.multiplyScalar(1-hush);
+      P.shR.multiplyScalar(1-hush);
+      P.mouth*=1-hush;
+      perf.mouthW*=1-hush;
+      P.expr.relaxed*=1-hush;
+      P.expr.happy*=1-hush;
+      P.expr.surprised=.45*hush*(1-read);
+      P.expr.sad=.39*read;
+      P.lid*=1-hush;
+    }
     Object.assign(P.hl,{body:.132,head:.063,sh:.094,gazeHead:.105,hand:.053,finger:.069});
     // 靠麦的长句里，掌心先抬，与拍子合上后四指依次放松。
     // 指尖始终在胸前的空处，不去追头发或耳罩的位置。

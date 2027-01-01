@@ -141,9 +141,9 @@ function coupe(g, x, y, scale, steer, paint, boost, plate) {
 }
 
 // 一条三车道高架。d 为摄影机前方距离，车道与路灯共用同一个投影。
-function highway(g,t,distance,bonnet) {
+function highway(g,t,distance,bonnet,drift) {
   const bend = bendAt(t);
-  const lane = sin(t*1.17)*.12;
+  const lane = sin(t*1.17)*.12*(1-drift)+drift;
   const project = d => {
     const s = bonnet ? 7.3/d : 6/d;
     const y = horizon + (bonnet ? 129 : 279)*s;
@@ -298,12 +298,12 @@ function hood(g,t,bend,boost) {
 export function race() {
   const g = canvas(W,H);
   const skyline = harbour();
-  function draw(t,bonnet) {
-    const speed = speedAt(t);
+  function draw(clock,bonnet,{time:t,brake,drift}) {
+    const speed = speedAt(t)*(1-.74*brake);
     const distance = (212*t+35-30*cos(.9*t)-5*cos(1.8*t))/3.6;
     g.drawImage(skyline,-460-240*sin(.47*t),0);
     const offset = bonnet ? 6 : 0;
-    const {bend,project} = highway(g,t,distance+offset,bonnet);
+    const {bend,project} = highway(g,t,distance+offset,bonnet,drift);
     // 同侧的两车前后相隔 16 米，另一队的追赶节奏会随赛程变化。
     const gap = 2.4+.72*sin(.081*t);
     const rivalsAhead = rivals.map((paint,i) => ({
@@ -330,7 +330,7 @@ export function race() {
       g.fillRect(941,421,68,3);
       g.fillRect(1199,672,68,3);
     }
-    display(g,t,1+rivalsAhead.filter(r=>r.d>6).length,Math.round(speed));
+    display(g,clock,1+rivalsAhead.filter(r=>r.d>6).length,Math.round(speed));
   }
   const poster=canvas(320,420);
   poster.drawImage(skyline,-1080,0);
