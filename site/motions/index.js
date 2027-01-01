@@ -10,6 +10,7 @@ import kitchenCut from './kitchen_cut.js';
 
 export * from './momo.js';
 export {gunmuRoll} from './gunmu_roll.js';
+export {platformStare} from './platform_stare.js';
 export const moduleActions = [
   ...momo,
   kitchenCut, sing, race, asmr,

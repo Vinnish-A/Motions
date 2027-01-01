@@ -301,6 +301,20 @@ export function setup({THREE:T,scene,camera,rig,perf,renderer}) {
       for (const fan of fans) fan.rotation.z=t*4;
       monitor.intensity=.095+.019*Math.sin(1.8*t);
     },
+    renderStare(){
+      renderer.render(scene,camera);
+      if(shot===2)return;
+      game.draw(16,shot===1,{time:16,drift:.985,stopped:true});
+      video.needsUpdate=true;
+      renderer.getViewport(viewport);
+      const w=viewport.z*(shot===1?.32:.23),h=w*9/16;
+      renderer.setScissorTest(true);
+      renderer.setViewport(8,8,w,h);
+      renderer.setScissor(8,8,w,h);
+      renderer.render(screen,camera);
+      renderer.setScissorTest(false);
+      renderer.setViewport(viewport);
+    },
     render(t) {
       if (shot===2) return renderer.render(scene,hostCamera);
       game.draw(t,shot===1,signal);

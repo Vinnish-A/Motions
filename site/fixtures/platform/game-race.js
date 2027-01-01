@@ -298,8 +298,8 @@ function hood(g,t,bend,boost) {
 export function race() {
   const g = canvas(W,H);
   const skyline = harbour();
-  function draw(clock,bonnet,{time:t,brake,drift}) {
-    const speed = speedAt(t)*(1-.74*brake);
+  function draw(clock,bonnet,{time:t,brake,drift,stopped}) {
+    const speed = stopped?0:speedAt(t)*(1-.74*brake);
     const distance = (212*t+35-30*cos(.9*t)-5*cos(1.8*t))/3.6;
     g.drawImage(skyline,-460-240*sin(.47*t),0);
     const offset = bonnet ? 6 : 0;
@@ -323,7 +323,7 @@ export function race() {
       const f = ((i*.183+t*2)%1)*.33;
       poly(g,'#f4edff66',x,y,x,y+2, x+(640-x)*f, y+(horizon-y)*f);
     }
-    if (!bonnet) {
+    if (!bonnet&&!stopped) {
       g.fillStyle=ink;
       g.fillRect(941,421,326,254);
       g.fillStyle=acid;

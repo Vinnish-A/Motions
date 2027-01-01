@@ -196,8 +196,10 @@ export async function setup({THREE:T,scene,camera,renderer}) {
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   const roll=await rollingLog(T,scene,shade);
-  return {render(time){
-    if (roll(time)) beam.shadow.needsUpdate=true;
+  let occupied=false;
+  return {render(time,dt,voice,seated=false){
+    if (roll(time)||seated||occupied) beam.shadow.needsUpdate=true;
+    occupied=seated;
     const shadows=renderer.shadowMap.enabled;
     renderer.shadowMap.enabled=true;
     renderer.render(scene,camera);
