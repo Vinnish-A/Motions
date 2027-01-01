@@ -1,4 +1,6 @@
 // 滚木的固定机位。长宽均按米，室内唯一的家具是一把榉木靠背椅。
+import {rollingLog} from './gunmu-log.js';
+
 export const vacant = true;
 
 export async function setup({THREE:T,scene,camera,renderer}) {
@@ -189,11 +191,13 @@ export async function setup({THREE:T,scene,camera,renderer}) {
   rim.position.set(1.5,1.73,-.69);
   scene.add(rim);
   camera.fov=32;
-  camera.position.set(.13,1.04,2.56);
-  camera.lookAt(0,.465,0);
+  camera.position.set(.14,1.23,3.295);
+  camera.lookAt(0,.259,0);
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
-  return {render(){
+  const roll=await rollingLog(T,scene,shade);
+  return {render(time){
+    if (roll(time)) beam.shadow.needsUpdate=true;
     const shadows=renderer.shadowMap.enabled;
     renderer.shadowMap.enabled=true;
     renderer.render(scene,camera);

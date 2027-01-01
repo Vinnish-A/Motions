@@ -9,6 +9,7 @@ import asmr from './platform_asmr.js';
 import kitchenCut from './kitchen_cut.js';
 
 export * from './momo.js';
+export {gunmuRoll} from './gunmu_roll.js';
 export const moduleActions = [
   ...momo,
   kitchenCut, sing, race, asmr,
