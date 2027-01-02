@@ -228,15 +228,17 @@ export function setup({THREE:T,scene,camera,rig,perf,renderer}) {
     scene.add(l);
     return l;
   }
-  light(0xff37b6,-.47,1.71,-.81,.57);
+  const strip = light(0xff37b6,-.47,1.71,-.81,.57);
   light(0xffb074,.647,1.433,-.447,.062);
   light(0xb64379,-.267,1.43,.025,.042);
   light(0x48dbff,.29,1.48,-.368,.145);
   const monitor = light(0x92dbff,-.21,1.44,.56,.26);
-  scene.add(new T.HemisphereLight(0xa0b4ea,0x583d68,.63));
+  const fill=new T.HemisphereLight(0xa0b4ea,0x583d68,.63);
+  scene.add(fill);
   const key = new T.DirectionalLight(0xffe0dd,1.05);
   key.position.set(-.6,1.2,1.1);
   scene.add(key);
+  const daylight = new T.Color(0xffd6b1), dusk = new T.Color(0xedbcd5), night = new T.Color(0xa0b4ea);
   const signal={time:0,panic:0,drift:0,brake:0,delay:0};
   let alarm=null;
   perf.penInHand=false;
@@ -263,6 +265,19 @@ export function setup({THREE:T,scene,camera,rig,perf,renderer}) {
   hostCamera.updateProjectionMatrix();
   return {
     shots:['直播','赛道','主播'],
+    weather(sky,t) {
+      const {dark}=sky;
+      game.weather(sky,t);
+      // 画外窗光退去，吸音墙上的灯带和屏幕反光逐渐显出来。
+      fill.color.copy(daylight).lerp(dusk,Math.min(1,2*dark)).lerp(night,Math.max(0,2*dark-1));
+      fill.intensity=1.10-.47*dark;
+      key.color.copy(daylight).lerp(night,dark*.46);
+      key.intensity=1.42-.37*dark;
+      strip.intensity=.15+.42*dark;
+      monitor.color.copy(daylight).lerp(night,dark);
+      // 海报仍然是夕阳那张，纸面只能反射室内的光。
+      print.color.setRGB(.92-.58*dark,.81-.53*dark,.73-.23*dark);
+    },
     setShot(index) { shot=index; },
     reject(on) {
       if(on) alarm??=perf.time;
@@ -300,20 +315,6 @@ export function setup({THREE:T,scene,camera,rig,perf,renderer}) {
       keys.instanceColor.needsUpdate=true;
       for (const fan of fans) fan.rotation.z=t*4;
       monitor.intensity=.095+.019*Math.sin(1.8*t);
-    },
-    renderStare(){
-      renderer.render(scene,camera);
-      if(shot===2)return;
-      game.draw(16,shot===1,{time:16,drift:.985,stopped:true});
-      video.needsUpdate=true;
-      renderer.getViewport(viewport);
-      const w=viewport.z*(shot===1?.32:.23),h=w*9/16;
-      renderer.setScissorTest(true);
-      renderer.setViewport(8,8,w,h);
-      renderer.setScissor(8,8,w,h);
-      renderer.render(screen,camera);
-      renderer.setScissorTest(false);
-      renderer.setViewport(viewport);
     },
     render(t) {
       if (shot===2) return renderer.render(scene,hostCamera);

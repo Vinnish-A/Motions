@@ -1,4 +1,5 @@
 // 绒耳。左手边的陶灯照着织物，另一侧的窗光勾出头发和双麦的轮廓。
+import {windowView} from './weather.js';
 import {dress,contact} from './studio-textile.js';
 import {makeRng} from '../../stage/rig.js';
 
@@ -61,25 +62,39 @@ function nightshirt(T,rig) {
 
 // 远景光斑和近处玻璃分开，切近景时窗格会挡掉不同的灯。
 function city(T,r) {
-  return layout(T,768,896,c=>{
-    const g=c.createLinearGradient(0,0,0,896);
-    g.addColorStop(0,'#08152f'); g.addColorStop(.48,'#264269'); g.addColorStop(1,'#18213c');
-    c.fillStyle=g; c.fillRect(0,0,768,896);
-    for(let layer=0;layer<3;layer++){
-      for(let x=-20;x<768;){
-        const y=r.range(190,430)+150*layer,w=r.range(74,150);
-        c.fillStyle=['#233b5c','#1a2b49','#131e37'][layer]; c.fillRect(x,y,w,896);
-        for(let a=x+12;a<x+w-6;a+=23) for(let b=y+19;b<896;b+=22)if (r.chance(.23)){
-          c.fillStyle=r.pick(['#6e9fcb','#84c0e2','#ffc086','#cb9360']);
-          c.globalAlpha=r.range(.2,.89); c.shadowColor=c.fillStyle; c.shadowBlur=19;
-          c.fillRect(a,b,r.range(6,13),7);
-          c.globalAlpha=1; c.shadowBlur=0;
-        }
-        x+=w+6;
+  // 楼和窗只排一次，天暗下来时，亮灯的窗户在原位逐渐显出来。
+  const blocks=[];
+  for(let layer=0;layer<3;layer++){
+    for(let x=-20;x<768;){
+      const y=r.range(190,430)+150*layer,w=r.range(74,150),lights=[];
+      for(let a=x+12;a<x+w-6;a+=23)for(let b=y+19;b<896;b+=22)if(r.chance(.23)){
+        const color=r.pick(['#6e9fcb','#84c0e2','#ffc086','#cb9360']);
+        lights.push({a,b,color,alpha:r.range(.2,.89),width:r.range(6,13)});
       }
+      blocks.push({x,y,w,layer,lights});
+      x+=w+6;
+    }
+  }
+  const view=(sky,wall,lit)=>layout(T,768,896,c=>{
+    const g=c.createLinearGradient(0,0,0,896);
+    g.addColorStop(0,sky[0]);g.addColorStop(.39,sky[1]);g.addColorStop(1,sky[2]);
+    c.fillStyle=g;c.fillRect(0,0,768,896);
+    for(const {x,y,w,layer,lights} of blocks){
+      c.fillStyle=wall[layer];c.fillRect(x,y,w,896-y);
+      for(const {a,b,color,alpha,width} of lights){
+        c.fillStyle=lit?color:sky[1];
+        c.globalAlpha=alpha*(lit||.41);
+        c.shadowColor=c.fillStyle;c.shadowBlur=lit*19;
+        c.fillRect(a,b,width,7);
+      }
+      c.globalAlpha=1;c.shadowBlur=0;
     }
     c.filter='blur(6px)';c.drawImage(c.canvas,0,0);
   });
+  return windowView(T,
+    view(['#a6adca','#ffdab3','#b6b0bd'],['#c4aea5','#978e9b','#716e85'],0),
+    view(['#6a6f99','#dc928f','#775c80'],['#9a7c8e','#62617e','#474665'],.54),
+    view(['#08152f','#264269','#18213c'],['#233b5c','#1a2b49','#131e37'],1));
 }
 
 export async function room({THREE:T,scene,camera,renderer,rig,cfg}) {
@@ -164,21 +179,31 @@ export async function room({THREE:T,scene,camera,renderer,rig,cfg}) {
   }
   const trim=mat(0x2d2334);
   const pane=group(scene,.827,1.405,-1.102);
-  mesh(pane,new T.PlaneGeometry(1.77,1.68),new T.MeshBasicMaterial({map:city(T,r)}),.27,.02,-.8);
-  const rain=layout(T,512,512,c=>{
+  const view=city(T,r);
+  mesh(pane,new T.PlaneGeometry(1.77,1.68),view,.27,.02,-.8);
+  const mist=layout(T,512,512,c=>{
     for(let i=0;i<750;i++){
-      const x=r()*512, y=r()*512, d=r.range(.25,1.5);
-      c.fillStyle='#a1d4fd6e'; c.beginPath(); c.ellipse(x,y,d,d*1.3,0,0,6.29); c.fill();
-      if(i%17===0)c.fillRect(x,y-r()*31,.65,21);
+      const x=r()*512, y=r()*512, d=r.range(.35,1.8);
+      // 亮天能看见雨珠上缘折进来的暗色，入夜则是下缘的灯光。
+      c.lineWidth=.9;
+      c.strokeStyle='#253149ac';c.beginPath();c.ellipse(x,y,d,d*1.3,0,Math.PI,2*Math.PI);c.stroke();
+      c.strokeStyle='#daefffe3';c.beginPath();c.ellipse(x,y,d,d*1.3,0,0,Math.PI);c.stroke();
+      if(i%17===0){
+        const len=r()*31;
+        c.fillStyle='#829ec35a';c.fillRect(x,y-len,.84,len);
+      }
     }
   });
-  mesh(pane,new T.PlaneGeometry(.92,1.15),new T.MeshBasicMaterial({map:rain,transparent:true,opacity:.54}),0,0,-.017);
+  const glass=new T.MeshBasicMaterial({map:mist,transparent:true,opacity:.54,depthWrite:false});
+  mesh(pane,new T.PlaneGeometry(.92,1.15),glass,0,0,-.017);
   // 沿玻璃慢慢往下走的水珠，越过窗框时由窗框自身挡住。
   const film=layout(T,16,96,c=>{
     const fade=c.createLinearGradient(0,0,0,96);
     fade.addColorStop(0,'#8cc8fa00'); fade.addColorStop(.87,'#a6d6ff40');
     fade.addColorStop(1,'#cae5ffb0');
     c.fillStyle=fade; c.fillRect(6,0,3,84);
+    c.strokeStyle='#18354e9e';c.lineWidth=2.4;
+    c.beginPath();c.ellipse(8,84,6,9,0,Math.PI,2*Math.PI);c.stroke();
     c.beginPath(); c.ellipse(8,84,6,9,0,0,2*Math.PI); c.fill();
   });
   const drops=Array.from({length:38},()=>({
@@ -189,11 +214,23 @@ export async function room({THREE:T,scene,camera,renderer,rig,cfg}) {
   }),drops.length);
   pane.add(runoff);
   const xf=new T.Matrix4();
-  function tick(t){
+  function weather({dark,rain},t){
+    view.uniforms.dark.value=dark;
+    glass.opacity=(.85-.31*dark)*rain;
+    runoff.material.opacity=(.94-.26*dark)*rain;
+    const night=T.MathUtils.smoothstep(dark,.12,.87);
+    lamp.intensity=.05+.45*night;
+    foot.intensity=.045*night;
+    shade.emissiveIntensity=.09+.53*night;
+    halo.material.opacity=.07+.93*night;
+    ambient.intensity=.86-.41*dark;
+    key.intensity=.92+.22*dark;
+    side.color.copy(sunset).lerp(moonlight,dark);
+    side.intensity=1.4-.36*dark;
     drops.forEach(({x,y,speed,length},i)=>{
       const phase=(y+t*speed)%1;
       const h=.524-1.048*phase;
-      const spread=.004*Math.min(1,phase*20,(1-phase)*20);
+      const spread=.006*Math.min(1,phase*20,(1-phase)*20);
       xf.makeScale(spread,length,1).setPosition(x+.002*Math.sin(phase*24+i),h,-.013);
       runoff.setMatrixAt(i,xf);
     });
@@ -273,12 +310,13 @@ export async function room({THREE:T,scene,camera,renderer,rig,cfg}) {
     edge.setXYZ(i,edge.getX(i)*scale,edge.getY(i),edge.getZ(i)*scale);
   }
   shadeGeo.computeVertexNormals();
-  mesh(table,shadeGeo,mat(0xffd094,{emissive:0xffac58,emissiveIntensity:.62,side:T.DoubleSide,flatShading:true}),0,.366,0);
+  const shade=mat(0xffd094,{emissive:0xffac58,emissiveIntensity:.62,side:T.DoubleSide,flatShading:true});
+  mesh(table,shadeGeo,shade,0,.366,0);
   for(const [y,rad] of [[.266,.158],[.466,.113]]) ring(table,brass,0,y,0,rad,.004).rotation.x=Math.PI/2;
   pipe(table,brass,.0013,[[.068,.318,.062],[.068,.207,.062]]);
   egg(table,brass,.068,.2,.062,.006,.01,.006);
-  put(table,new T.PointLight(0xffb369,.50,1.43,1.75),0,.36,0);
-  put(table,new T.PointLight(0xffbd71,.045,.48,1.6),0,.231,.081);
+  const lamp=put(table,new T.PointLight(0xffb369,.50,1.43,1.75),0,.36,0);
+  const foot=put(table,new T.PointLight(0xffbd71,.045,.48,1.6),0,.231,.081);
   const flare=layout(T,256,256,c=>{
     const g=c.createRadialGradient(128,128,0,128,128,128);
     g.addColorStop(0,'#ffd38b9e');g.addColorStop(.34,'#ffaf583d');g.addColorStop(1,'#ec703900');
@@ -308,7 +346,8 @@ export async function room({THREE:T,scene,camera,renderer,rig,cfg}) {
     egg(mobile,i===0?blush:cream,x,y-.023,0,.011,.016,.011);
   }
   scene.background=new T.Color(0x101933);
-  scene.add(new T.HemisphereLight(0xedecff,0x806483,.45));
+  const ambient=new T.HemisphereLight(0xedecff,0x806483,.45);
+  scene.add(ambient);
   const key=put(scene,new T.DirectionalLight(0xffe0cd,1.14),-.92,2.06,1.28);
   key.target.position.set(0,1.26,.14);
   scene.add(key.target);
@@ -326,8 +365,9 @@ export async function room({THREE:T,scene,camera,renderer,rig,cfg}) {
     o.getWorldPosition(pos);
     o.castShadow=pos.z>-.25 && !o.receiveShadow;
   });
-  put(scene,new T.DirectionalLight(0x8abaff,1.04),1,.63,-.66);
-  return {tick,render(){
+  const sunset=new T.Color(0xffc59b),moonlight=new T.Color(0x8abaff);
+  const side=put(scene,new T.DirectionalLight(moonlight,1.04),1,.63,-.66);
+  return {weather,render(){
     const was=renderer.shadowMap.enabled;
     renderer.shadowMap.enabled=true;
     renderer.render(scene,camera);

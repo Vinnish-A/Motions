@@ -38,31 +38,38 @@ function glow(g, x, y, w, h, color) {
   g.restore();
 }
 
-// 远景一次绘制，转弯时相机沿天际线扫过。
-function harbour() {
+// 三次绘制沿用同一组楼体与窗户位置。入夜时只有天光和楼内的灯在变。
+const harbourLights = [
+  {sky:['#647393','#9487a5','#edac9c','#ffcb97','#ffddae'], haze:'#ffc9a1aa', ridge:['#c48386','#966783'], blocks:['#875e79','#584364','#373059'], water:'#af7c89'},
+  {sky:['#24215a','#553d88','#92549a','#e77f8e','#ffc1a1'], haze:'#fd647d99', ridge:['#a14979','#653474'], blocks:['#53326a','#342359','#19173e'], water:'#563968'},
+  {sky:['#090f25','#161943','#243676','#614b92','#a96298'], haze:'#6668ff55', ridge:['#443f8c','#2d2c62'], blocks:['#2b2b64','#201f49','#0e1031'], water:'#23284e'}
+];
+function harbour({sky,haze,ridge,blocks,water}, phase) {
   const ctx = canvas(2200, 560);
   let seed = 7083;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const rect = (x,y,w,h,color) => { ctx.fillStyle = color; ctx.fillRect(x,y,w,h); };
-  rect(0,0,2200,560,linear(ctx,0,335,'#100e36','#2e1c67','#864d96','#fe7a88','#ffd190'));
-  for (let i=0; i<270; i++) rect(rnd()*2200, rnd()*190, rnd()*2,1.2,'#ffffffaf');
-  glow(ctx,1240,159,520,320,'#ff3e60b0');
-  glow(ctx,1240,159,170,170,'#ff9557ee');
-  ctx.save();
-  ctx.beginPath(); ctx.arc(1240,159,99,0,2*PI); ctx.clip();
-  const sun = linear(ctx,58,254,'#fffcd9','#ffe894','#ff7b60');
-  rect(1140,58,200,108,sun);
-  for (let y=168; y<255; y+=12) rect(1140,y,200,10-(y-168)/12,sun);
-  ctx.restore();
-  for (let i=0; i<60; i++) rect(rnd()*2200, 45+rnd()*172, 22+rnd()*174, rnd()*2, '#ffddd340');
+  rect(0,0,2200,560,linear(ctx,0,335,...sky));
+  glow(ctx,1240,205,580,260,haze);
+  if (phase===0) {
+    glow(ctx,1240,159,170,170,'#ff9557d0');
+    ctx.save();
+    ctx.beginPath(); ctx.arc(1240,159,99,0,2*PI); ctx.clip();
+    const sun = linear(ctx,58,254,'#fffcd9','#ffe894','#ff7b60');
+    rect(1140,58,200,108,sun);
+    for (let y=168; y<255; y+=12) rect(1140,y,200,10-(y-168)/12,sun);
+    ctx.restore();
+  }
+  for (let i=0; i<270; i++) rect(rnd()*2200, rnd()*190, rnd()*170,1.2,'#dbd3ff13');
+  for (let i=0; i<60; i++) rect(rnd()*2200, 45+rnd()*172, 22+rnd()*174, rnd()*3, '#ffe0df22');
   for (let i=0; i<2; i++) {
     for (let x=0; x<2200; x+=70) {
       const y = 180 + sin(x/94+2*i)*36 + 25*i - rnd()*40;
-      poly(ctx,i ? '#653474' : '#a14979', x-200,320, x,y, x+180,320);
+      poly(ctx,ridge[i], x-200,320, x,y, x+180,320);
     }
   }
   for (let layer=0; layer<3; layer++) {
-    const shade = ['#53326a','#342359','#19173e'][layer];
+    const shade = blocks[layer];
     for (let x=0; x<2200;) {
       const w = 12+rnd()*(20+9*layer), y = 246-rnd()**3*(160-126*Math.exp(-Math.abs(x-1240)*.006)) + layer*14;
       rect(x,y,w,325-y,shade);
@@ -72,14 +79,16 @@ function harbour() {
         rect(x+8,y-33,2,2,'#ff7884');
       }
       const windowColor = rnd()>.65 ? '#ffc18c' : '#64cfff';
+      ctx.globalAlpha = [.27,.63,1][phase];
       for (let a=x+3; a<x+w-4; a+=5) {
         for (let b=y+4; b<302; b+=6) if (rnd()<.3) rect(a,b,3,2,windowColor+(rnd()>.4?'75':'db'));
       }
       if (rnd()<.28) rect(x+w-3,y+3,2,rnd()*65,rnd()<.5 ? '#ff477e' : '#72d6ff');
+      ctx.globalAlpha = 1;
       x+=w+rnd()*5;
     }
   }
-  rect(0,horizon,2200,300,linear(ctx,horizon,488,'#3c3261','#161738'));
+  rect(0,horizon,2200,300,linear(ctx,horizon,488,water,'#161738'));
   for (let i=0; i<3600; i++) {
     const y = rnd()**2*230;
     rect(rnd()*2200,y+horizon,rnd()*45,1, rnd()>.6 ? '#ff906133' : '#73cbf833');
@@ -87,7 +96,7 @@ function harbour() {
   return ctx.canvas;
 }
 
-function coupe(g, x, y, scale, steer, paint, boost, plate) {
+function coupe(g, x, y, scale, steer, paint, boost, plate, wet=0) {
   g.save();
   g.translate(x,y);
   g.scale(scale,scale);
@@ -97,6 +106,20 @@ function coupe(g, x, y, scale, steer, paint, boost, plate) {
   const nose = steer * 21;
   glow(g,0,-5,178,29,'#08091afc');
   glow(g,0,-8,127,12,body+'bd');
+  if(wet){
+    // 尾灯与车共用透视尺度，反射由接地处向近处拉长。
+    g.globalAlpha=wet;
+    for(const side of [-1,1]){
+      glow(g,side*69,40,61,56,'#ff2f5790');
+      glow(g,side*68,44,30,48,'#ff846d99');
+      for(let i=0;i<9;i++){
+        const w=13+8*sin(3*i+side);
+        rect(side*(63+i)-w,20+i*6,2*w,1.8,'#ffb68e58');
+      }
+      if(boost)glow(g,side*75,29,32,60*boost,'#4ae4ffb2');
+    }
+    g.globalAlpha=1;
+  }
   // 后挡风、C 柱和机盖
   shape(top,-106,-50,-64+nose,-95,-47+nose,-97,51+nose,-97,65+nose,-94,105,-50);
   shape(ink,-82,-58,-55+nose,-91,55+nose,-91,82,-58);
@@ -141,7 +164,7 @@ function coupe(g, x, y, scale, steer, paint, boost, plate) {
 }
 
 // 一条三车道高架。d 为摄影机前方距离，车道与路灯共用同一个投影。
-function highway(g,t,distance,bonnet,drift) {
+function highway(g,t,distance,bonnet,drift,{dark,rain}) {
   const bend = bendAt(t);
   const lane = sin(t*1.17)*.12*(1-drift)+drift;
   const project = d => {
@@ -154,16 +177,24 @@ function highway(g,t,distance,bonnet,drift) {
     near.x+r*near.w,near.y, near.x+l*near.w,near.y);
   let before = project(320);
   const road = linear(g,horizon,H,'#59476d','#282145',asphalt,'#16182b');
-  const sheen = linear(g,horizon,H,'#f5a5bb80','#b388ef15','#6357c31a');
+  const sheen = linear(g,horizon,H,'#ffcd9bd1','#eda69557','#a9759a26');
+  const lamp = linear(g,horizon,H,'#74cfff70','#30c3ff30','#80dbff17');
   for (let i=158; i>=0; i--) {
     const d = Math.max(bonnet ? 2 : 3.75, 2*i + 2 - distance%2);
     const current = project(d);
     const stripe = Math.floor(distance/2)+i;
     strip(before,current,-1,1,road);
-    strip(before,current,-.27,.27,sheen);
-    if (stripe%4<2) strip(before,current,-.23,.23,'#ffbaa10a');
+    // 湿路面映出天边的余晖和两侧的灯带。反光随道路一起过弯。
+    g.globalAlpha=(1-dark)*rain;
+    strip(before,current,-1,1,sheen);
+    if (stripe%4<2) strip(before,current,-.23,.23,'#ffdeaa38');
+    g.globalAlpha=1;
     if (stripe%2===0) strip(before,current,-1,1,'#01051b10');
     for (const side of [-1,1]) {
+      g.globalAlpha=(.15+.85*dark)*rain;
+      strip(before,current,.68*side,.932*side,lamp);
+      if(stripe%3!==1)strip(before,current,.79*side,.88*side,'#64e8ff24');
+      g.globalAlpha=1;
       if (stripe%6<2) strip(before,current,.326*side,.34*side,'#f1edffcc');
       strip(before,current,.932*side,.946*side,'#ded9ff');
       strip(before,current,.954*side,side,stripe%4<2 ? '#fd497b' : '#ffe1c9');
@@ -297,13 +328,21 @@ function hood(g,t,bend,boost) {
 
 export function race() {
   const g = canvas(W,H);
-  const skyline = harbour();
-  function draw(clock,bonnet,{time:t,brake,drift,stopped}) {
-    const speed = stopped?0:speedAt(t)*(1-.74*brake);
+  const skyline = harbourLights.map(harbour);
+  let sky, rainTime;
+  function draw(clock,bonnet,{time:t,brake,drift}) {
+    const speed = speedAt(t)*(1-.74*brake);
     const distance = (212*t+35-30*cos(.9*t)-5*cos(1.8*t))/3.6;
-    g.drawImage(skyline,-460-240*sin(.47*t),0);
+    const x=-460-240*sin(.47*t), phase=sky.dark*2, index=Math.floor(phase);
+    g.drawImage(skyline[index],x,0);
+    if(phase>index) {
+      g.globalAlpha=phase-index;
+      g.drawImage(skyline[index+1],x,0);
+      g.globalAlpha=1;
+    }
     const offset = bonnet ? 6 : 0;
-    const {bend,project} = highway(g,t,distance+offset,bonnet,drift);
+    const {bend,project} = highway(g,t,distance+offset,bonnet,drift,sky);
+    const wet=sky.rain*(.55+.45*sky.dark);
     // 同侧的两车前后相隔 16 米，另一队的追赶节奏会随赛程变化。
     const gap = 2.4+.72*sin(.081*t);
     const rivalsAhead = rivals.map((paint,i) => ({
@@ -313,17 +352,32 @@ export function race() {
     for (const {paint,plate,side,d} of rivalsAhead) {
       if (d-offset<2.5) continue;
       const p=project(d-offset);
-      coupe(g,p.x+p.w*side*.64,p.y,p.s,bend,paint,0,plate);
+      coupe(g,p.x+p.w*side*.64,p.y,p.s,bend,paint,0,plate,wet);
     }
     const boost = speed>229 ? .8+.2*sin(28*t) : 0;
     if (bonnet) hood(g,t,bend,boost);
-    else coupe(g,640,horizon+279+sin(22*t),1,bend,gold,boost,'07');
+    else coupe(g,640,horizon+279+sin(22*t),1,bend,gold,boost,'07',wet);
     if (boost) for (let i=0; i<36; i++) {
       const x = i%2 ? 0 : W, y = 180 + ((i*379+t*160)%632);
       const f = ((i*.183+t*2)%1)*.33;
       poly(g,'#f4edff66',x,y,x,y+2, x+(640-x)*f, y+(horizon-y)*f);
     }
-    if (!bonnet&&!stopped) {
+    // 车速越快，画面边沿的雨线越向外偏。车速表和直播小窗在雨层上方。
+    g.beginPath();
+    for(let i=0;i<140;i++) {
+      const fall=i*137+rainTime*(670+i%9*47), row=fall%810-60;
+      const start=(i*241+47*Math.floor(fall/810))%W;
+      const slope=(start-640)*speed/175000-.09;
+      const x=start+(row-horizon)*slope;
+      const len=14+(i%13)*1.7;
+      g.moveTo(x,row);
+      g.lineTo(x+slope*len,row+len);
+    }
+    g.strokeStyle='#dcf2ff';
+    g.globalAlpha=sky.rain*.18;
+    g.stroke();
+    g.globalAlpha=1;
+    if (!bonnet) {
       g.fillStyle=ink;
       g.fillRect(941,421,326,254);
       g.fillStyle=acid;
@@ -333,11 +387,11 @@ export function race() {
     display(g,clock,1+rivalsAhead.filter(r=>r.d>6).length,Math.round(speed));
   }
   const poster=canvas(320,420);
-  poster.drawImage(skyline,-1080,0);
+  poster.drawImage(skyline[0],-1080,0);
   poly(poster,ink,0,420,120,295,200,295,320,420);
   coupe(poster,160,376,1.08,.38,gold,0,'07');
   poster.fillStyle=acid;
   poster.fillRect(0,390,320,5);
   poster.fillRect(0,401,320,2);
-  return {canvas:g.canvas,poster:poster.canvas,draw};
+  return {canvas:g.canvas,poster:poster.canvas,draw,weather(value,t){sky=value;rainTime=t;}};
 }

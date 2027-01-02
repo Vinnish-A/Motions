@@ -1,5 +1,6 @@
 // 番茄浓汤。窗外远景与瓷砖釉面贴图绘制在本地。橱柜、灶台、锅和衣装使用真实尺寸。
 import * as T from 'three';
+import {rainGlass,windowView} from './weather.js';
 import {lighting,kitchenWood,tailor,carrotSurface,tomatoSoup,leafGeometry,sourdough,cherryTomato} from './kitchen-art.js';
 import kitchenCut, {stroke,cutsAt} from '../../motions/kitchen_cut.js';
 
@@ -43,7 +44,7 @@ function canvas(w,h,paint) {
   return map;
 }
 
-function background(c,exterior) {
+function background(c,sky) {
   function rect(color,x,y,w,h,r=0) {
     c.fillStyle = color;
     c.beginPath();
@@ -56,7 +57,7 @@ function background(c,exterior) {
     g.addColorStop(1,b);
     return g;
   }
-  if(!exterior) {
+  if(!sky) {
     rect('#bba184',0,0,1600,900);
     for(let j=0;j<14;j++) for(let i=-1;i<14;i++) {
       const x=128*i+64*(j%2), y=j*66;
@@ -77,49 +78,40 @@ function background(c,exterior) {
     c.restore();
     return;
   }
-  c.scale(1600/540,900/610);
+  // 三次曝光共用房顶、树枝和窗户的位置。越晚，越多邻居开灯。
+  c.scale(c.canvas.width/540,c.canvas.height/610);
   c.translate(-1060,0);
-  rect(gradient(0,510,'#91c7c6','#fff3c1'),1060,0,610,610);
+  rect(gradient(0,450,sky.top,sky.horizon),1060,0,540,610);
   c.save();
-  c.filter='blur(4px)';
+  c.filter='blur(11px)';
   for(let j=0;j<12;j++) {
-    const x=1080+j*57,y=287+59*Math.cos(j*2);
-    rect('#fef1c9cc',x,y,119,72,36);
-    rect(['#f8d19b','#ffe1b7','#dfbb9c'][j%3],x,404+Math.sin(j*3)*55,76,198);
-    for(let i=0;i<3;i++) rect('#bba48a',x+9,434+45*i+Math.sin(j*3)*55,32,29);
-  }
-  for(let i=0;i<110;i++) {
-    const x=1130+450*(Math.sin(i*14.23)*.5+.5), y=543+Math.cos(i*.2)*42+Math.sin(i*2.3)*65;
-    rect(['#618252','#789d55','#a9be55','#bfd574','#dbd16a'][i%5],x,y,62,54,29);
+    const x=1030+j*57,y=290+59*Math.cos(j*2);
+    rect(sky.cloud,x-60,y-92,206,28,14);
+    rect(sky.far,x,y,76,260);
+    for(let i=0;i<3;i++)rect(sky.side,x+8,y+15+i*40,28,16);
   }
   c.restore();
-  // 树冠穿过窗框，窗外的楼面和屋顶留出空隙。
-  c.save();
   let seed=137;
   const noise=()=>(seed=seed*16807%2147483647)/2147483647;
-  for (let j=0;j<8;j++) {
-    const x=1050+74*j,y=383+50*Math.cos(j*2.1);
-    rect('#eed6a8',x,y,72,198);
-    rect('#ce8664',x-2,y,76,8);
-    rect('#c09e7a',x+44,y+8,28,164);
-    for (let k=0;k<4;k++) for (let a=0;a<3;a++)
-      rect(a===2?'#8b8675':'#b5b99d',x+7+a*21,y+16+k*31,12,19);
+  for (let j=0;j<8;j++){
+    const x=1050+74*j,y=328+49*Math.cos(j*2.1);
+    rect(sky.wall,x,y,72,275);
+    rect(sky.roof,x-2,y,76,8);
+    rect(sky.side,x+44,y+8,28,264);
+    for (let k=0;k<6;k++) for (let a=0;a<3;a++){
+      const lit=noise()<sky.occupancy;
+      rect(lit?'#ffe0a8':sky.pane,x+7+a*21,y+16+k*31,12,19);
+    }
   }
-  for (const [ox,oy,r] of [[1208,490,131],[1307,451,92],[1420,484,141],[1553,339,117]]) {
+  for (const [ox,oy,r] of [[1208,490,131],[1307,451,92],[1420,484,141],[1553,339,117]]){
     for(let i=0;i<650;i++){
       const a=noise()*Math.PI*2, d=r*Math.sqrt(noise());
       const y=d*Math.sin(a);
-      c.fillStyle=y<0?(noise()>.5?'#bada6fbb':'#89ad50bd'):(noise()>.5?'#60803ac9':'#436734ae');
+      c.fillStyle=sky.leaves[(y<0?0:2)+(noise()>.5?0:1)];
       c.beginPath(); c.ellipse(ox+d*Math.cos(a),oy+y,5+noise()*12,3+noise()*4,a,0,Math.PI*2); c.fill();
     }
   }
-  c.restore();
-  c.save();c.resetTransform();c.filter='blur(4px)';c.drawImage(c.canvas,0,0);c.restore();
-  rect('#ffdeb01e',1060,0,610,620);
-  const sun=c.createRadialGradient(1252,192,20,1252,192,560);
-  sun.addColorStop(0,'#fffddf77');
-  sun.addColorStop(1,'#ffe9ae00');
-  rect(sun,0,0,1600,900);
+  c.resetTransform();c.filter='blur(3px)';c.drawImage(c.canvas,0,0);
 }
 
 function uniform(rig) {
@@ -147,9 +139,17 @@ function tomato(parent,x,y,z,r){
 }
 
 function kitchen(scene,wood) {
-  const tile=new T.MeshStandardMaterial({map:canvas(1600,900,c=>background(c,false)),roughness:.34});
+  const tile=new T.MeshStandardMaterial({map:canvas(1600,900,c=>background(c)),roughness:.34});
   box(scene,tile,-.675,1.34,-.60,2,.99,.035);
-  const scenery=new T.MeshBasicMaterial({map:canvas(1600,900,c=>background(c,true))});
+  const view=sky=>canvas(810,915,c=>background(c,sky));
+  const scenery=windowView(T,
+    view({top:'#a495a6', horizon:'#ffd5a0', cloud:'#ffd9ac5a', far:'#c09d91',wall:'#dbb18d',
+      roof:'#ac6e5f',side:'#b69280',pane:'#908884',occupancy:.04,leaves:['#a3aa67bb','#8a954ebd','#676f44c9','#46613bae']}),
+    view({top:'#484974',horizon:'#eb9894',cloud:'#b5788877',far:'#786784',wall:'#595374',
+      roof:'#534565',side:'#433d5b',pane:'#36354e',occupancy:.27,leaves:['#414363bb','#434058bd','#30354dc9','#283443ae']}),
+    view({top:'#0c142d',horizon:'#344876',cloud:'#44588933',far:'#273252',wall:'#192843',
+      roof:'#1d2338',side:'#131d3a',pane:'#091128',occupancy:.46,leaves:['#1a2e47bb','#15243bbd','#0a172cc9','#081026ae']}));
+  const droplets=rainGlass(T,scene,.86,.99,.78,1.59,-.64);
   mesh(scene,new T.PlaneGeometry(1.46,1.3),scenery,.85,1.53,-.85);
   const frame=matte(0xe2ac72);
   for(const x of [.33,.76,1.21]){
@@ -210,6 +210,22 @@ function kitchen(scene,wood) {
     rim(g,brass,0,h-.023,0,.055,.002);
   }
   box(scene,wood([3.25,4.12,4.7],2,.7),0,.976,.394,2.4,.052,.722);
+  // 后排橱柜上的窗棂影在傍晚先褪去。
+  const sun=canvas(256,256,c=>{
+    c.filter='blur(6px)';
+    c.fillStyle='#fff4b9';
+    c.transform(1,0,-.4,1,84,0);
+    for(const x of [0,98]) c.fillRect(x,0,87,256);
+  });
+  const reflection=mesh(scene,new T.PlaneGeometry(1.34,.50),new T.MeshBasicMaterial({
+    map:sun, transparent:true,opacity:.16,depthWrite:false
+  }),.55,1.022,-.208);
+  reflection.rotation.x=-Math.PI/2;
+  return ({dark,rain},t)=>{
+    scenery.uniforms.dark.value=dark;
+    reflection.material.opacity=.16*(1-dark)**3;
+    droplets(rain,t);
+  };
 }
 
 function supper(scene,rig,wood) {
@@ -458,16 +474,6 @@ function supper(scene,rig,wood) {
   shadow(-.591,.318,.113,.18).rotation.z=.36;
   shadow(-.54,.459,.058,.298).rotation.z=.36;
 
-  // Slanting sunlight across the back counter. The window mullion cuts the bright patch.
-  const sun=canvas(256,256,c=>{
-    c.filter='blur(6px)';
-    c.fillStyle='#fff4b9';
-    c.transform(1,0,-.4,1,84,0);
-    for(const x of [0,98]) c.fillRect(x,0,87,256);
-  });
-  mesh(scene,new T.PlaneGeometry(1.34,.50),new T.MeshBasicMaterial({
-    map:sun, transparent:true,opacity:.32,depthWrite:false
-  }),.55,1.022,-.208).rotation.x=-Math.PI/2;
   return (phase,t,rest)=>{
     const {u,feed,pick,reach,angle,total,load}=stroke(phase,rest);
     rig.nb('rightHand').localToWorld(grip.set(-.057,-.027,-.002));
@@ -565,7 +571,7 @@ export async function setup({scene,camera,rig,perf,onChop,renderer}){
   camera.lookAt(0,1.268,0);
   camera.updateMatrixWorld();
   const wood=await kitchenWood();
-  kitchen(scene,wood);
+  const updateWindow=kitchen(scene,wood);
   const simmer=supper(scene,rig,wood);
   uniform(rig);
   perf.setActivity('reading');
@@ -581,8 +587,13 @@ export async function setup({scene,camera,rig,perf,onChop,renderer}){
   const signal={rest:0};
   const chat=new T.Vector3(.45,1.555,.86);
   perf.play(kitchenCut.name,{clock:()=>time,signal});
+  const lights=lighting(scene,renderer,camera,rig);
   return {
-    render:lighting(scene,renderer,camera,rig),
+    render:lights.render,
+    weather(sky,t){
+      lights.weather(sky.dark);
+      updateWindow(sky,t);
+    },
     shots:['直播','案板','锅内'],
     setShot(index){
       const [position,aim]=shots[index];

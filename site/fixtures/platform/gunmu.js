@@ -186,7 +186,8 @@ export async function setup({THREE:T,scene,camera,renderer}) {
   beam.shadow.camera.far=9;
   beam.shadow.autoUpdate=false;
   beam.shadow.needsUpdate=true;
-  scene.add(beam,beam.target,new T.HemisphereLight(0xbcd7e1,0x695348,.49));
+  const sky=new T.HemisphereLight(0xbcd7e1,0x695348,.49);
+  scene.add(beam,beam.target,sky);
   const rim=new T.PointLight(0xffad69,1.25,3.5,2);
   rim.position.set(1.5,1.73,-.69);
   scene.add(rim);
@@ -196,10 +197,17 @@ export async function setup({THREE:T,scene,camera,renderer}) {
   camera.updateProjectionMatrix();
   camera.updateMatrixWorld();
   const roll=await rollingLog(T,scene,shade);
-  let occupied=false;
-  return {render(time,dt,voice,seated=false){
-    if (roll(time)||seated||occupied) beam.shadow.needsUpdate=true;
-    occupied=seated;
+  const sunset=new T.Color(0xffd29b),dusk=new T.Color(0xffad99),moon=new T.Color(0xd1edff);
+  return {weather({dark,rain}){
+    // 只改变高窗入光。固定机位下，空椅和滚木接地点始终留在同一个地方。
+    if(dark<.5)beam.color.copy(sunset).lerp(dusk,dark*2);
+    else beam.color.copy(dusk).lerp(moon,dark*2-1);
+    beam.intensity=(64+60*(1-dark))*(1+.22*(1-rain));
+    sky.color.setHex(0xf9ddbd).lerp(moon,dark);
+    sky.intensity=.49+1.05*(1-dark);
+    rim.intensity=.68+.57*dark;
+  },render(time){
+    if (roll(time)) beam.shadow.needsUpdate=true;
     const shadows=renderer.shadowMap.enabled;
     renderer.shadowMap.enabled=true;
     renderer.render(scene,camera);

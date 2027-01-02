@@ -162,7 +162,6 @@ export async function setup(env) {
     },
     tick(t,dt){
       for (const prop of [rig.pen,rig.phone,rig.mug,rig.keyboard,rig.cup2,rig.card,rig.phoneShadow]) if(prop)prop.visible=false;
-      studio.tick?.(t,dt);
       const amount=comb(rig.nb('rightHand').localToWorld(v(-.056,-.026,0)),signal.tip);
       const u=t%16;
       const tap=prev!=null && t-prev<.22 && taps.some(at=>u>=at&&prev<t-u+at);
@@ -172,6 +171,7 @@ export async function setup(env) {
       leds[1].color.setHex(alert ? 0x744a59 : 0xffbf82).multiplyScalar(1+sound.right*1.7+sound.tap*3);
       prev=t;
     },
+    weather:studio.weather,
     render:studio.render
   };
 }

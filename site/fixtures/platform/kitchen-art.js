@@ -70,7 +70,10 @@ export function lighting(scene,renderer,camera,rig) {
   warm.position.set(-.566,1.59,-.31);
   const fill=new T.DirectionalLight(0xfff5ef,.41);
   fill.position.set(-.51,.36,.82);
-  scene.add(new T.HemisphereLight(0xf0f6ff,0xdaa18a,.83),warm,fill);
+  const ambient=new T.HemisphereLight(0xf0f6ff,0xdaa18a,.83);
+  scene.add(ambient,warm,fill);
+  const evening=new T.Color(0xc3c1ec),moon=new T.Color(0x8cb1eb);
+  const ceiling=new T.Color(0xffdfb9),bounce=new T.Color(0x986f65);
   scene.updateMatrixWorld(true);
   const pos=new T.Vector3(),scale=new T.Vector3();
   scene.traverse(o=>{
@@ -81,11 +84,27 @@ export function lighting(scene,renderer,camera,rig) {
     if (!o.geometry.boundingSphere) o.geometry.computeBoundingSphere();
     o.castShadow=pos.z>-.09 && scale.length()*o.geometry.boundingSphere.radius>.023;
   });
-  return ()=>{
-    const enabled=renderer.shadowMap.enabled;
-    renderer.shadowMap.enabled=true;
-    renderer.render(scene,camera);
-    renderer.shadowMap.enabled=enabled;
+  return {
+    // 天黑后只留灶台和吊柜下的工作灯，锅与案板近景也共用这组光。
+    weather(dark){
+      const daylight=(1-dark)**2;
+      sun.intensity=.12+1.4*daylight;
+      sun.color.setHex(0xffd6a4).lerp(moon,dark);
+      ambient.intensity=.44+.39*daylight;
+      ambient.color.setHex(0xf0f6ff).lerp(evening,dark);
+      ambient.groundColor.setHex(0xdaa18a).lerp(bounce,dark);
+      warm.intensity=.35+.24*dark;
+      fill.color.setHex(0xfff5ef).lerp(ceiling,dark);
+      fill.position.y=.36+.62*dark;
+      fill.intensity=.41+.64*dark;
+      scene.environmentIntensity=.12+.20*daylight;
+    },
+    render(){
+      const enabled=renderer.shadowMap.enabled;
+      renderer.shadowMap.enabled=true;
+      renderer.render(scene,camera);
+      renderer.shadowMap.enabled=enabled;
+    }
   };
 }
 

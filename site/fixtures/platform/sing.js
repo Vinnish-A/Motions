@@ -1,4 +1,5 @@
 // 深夜电台。星月刺绣用上衣本身的 UV，头戴、领结跟随这一间独有的演员。
+import {windowView,rainGlass} from './weather.js';
 import {dress,contact} from './studio-textile.js';
 import sing from '../../motions/platform_sing.js';
 import { makeRng } from '../../stage/rig.js';
@@ -67,43 +68,61 @@ function costume(T, rig, rand) {
 }
 
 function skyline(T, rand) {
-  return paint(T, 1600, 1000, c => {
-    const sky = c.createLinearGradient(0, 0, 0, 900);
-    sky.addColorStop(0, '#0e102e'); sky.addColorStop(.39, '#26226c');
-    sky.addColorStop(.6, '#995184'); sky.addColorStop(1, '#1a215a');
-    c.fillStyle = sky; c.fillRect(0, 0, 1600, 1000);
-    for (let i = 0; i < 210; i++) {
-      c.fillStyle = rand.pick(['#726fb0', '#605aa8', '#fff6ed']);
-      c.fillRect(rand()*1600, rand()*510, 1.8, 1.8);
-    }
-    c.shadowColor = '#d89afe'; c.shadowBlur = 30;
-    c.fillStyle = '#fff6e6';
-    c.beginPath(); c.arc(552, 310, 43, 0, TAU); c.fill();
-    c.shadowBlur = 0;
-    for (let d = 0; d < 3; d++) {
-      const step = 9 + d * 6;
-      for (let x = 0; x < 1600;) {
-        const y = rand.int(366, 628) + d * 112, width = rand.int(3, 9)*step;
-        c.fillStyle = ['#483c82', '#26245a', '#131339'][d];
-        c.fillRect(x, y, width, 1000);
-        c.fillRect(x + 9, y - 9, width*.4, 11);
-        if (rand.chance(.25)) {
-          c.fillRect(x + 11, y - 59, 3, 56);
-          c.fillStyle = '#ff8c97'; c.fillRect(x + 10, y - 60, 6, 5);
+  const stars=Array.from({length:210},()=>({
+    color:rand.pick(['#726fb0','#605aa8','#fff6ed']),x:rand()*1600,y:rand()*510
+  }));
+  const blocks=[];
+  for (let layer=0;layer<3;layer++) {
+    const step=9+layer*6;
+    for(let x=0;x<1600;){
+      const y=rand.int(366,628)+layer*112,width=rand.int(3,9)*step;
+      const antenna=rand.chance(.25),lights=[];
+      for(let a=x+6;a+5<x+width;a+=step){
+        for(let b=y+7;b<1000;b+=step*1.3)if(rand()>=.4){
+          lights.push({a,b,color:rand.pick(['#6865c9','#f7acba','#7674fe','#697deb','#ffda8b','#43509d'])});
         }
-        for (let a = x + 6; a + 5 < x + width; a += step) {
-          for (let b = y + 7; b < 1000; b += step*1.3) {
-            if (rand() < .4) continue;
-            c.fillStyle = rand.pick(['#6865c9', '#f7acba', '#7674fe', '#697deb', '#ffda8b', '#43509d']);
-            c.fillRect(a, b, step * .47, step * .68);
-          }
-        }
-        x += width + rand.int(1, 27);
       }
+      blocks.push({x,y,width,layer,step,antenna,lights});
+      x+=width+rand.int(1,27);
     }
-    c.filter = 'blur(3px)';
-    c.drawImage(c.canvas, 0, 0);
+  }
+  const view=(colors,wall,lit)=>paint(T,1600,1000,c=>{
+    const sky=c.createLinearGradient(0,0,0,900);
+    colors.forEach((color,i)=>sky.addColorStop([0,.39,.6,1][i],color));
+    c.fillStyle=sky;c.fillRect(0,0,1600,1000);
+    if(lit===1){
+      for(const {x,y,color} of stars){
+        c.fillStyle=color;c.fillRect(x,y,1.8,1.8);
+      }
+      c.shadowColor='#d89afe';c.shadowBlur=30;c.fillStyle='#fff6e6';
+      c.beginPath();c.arc(552,310,43,0,TAU);c.fill();
+      c.shadowBlur=0;
+    }else{
+      // 雨云下窄窄的余晖，过了暮色才有月亮。
+      const glow=c.createRadialGradient(705,478,12,705,478,430);
+      glow.addColorStop(0,'#fff8c9aa');glow.addColorStop(1,'#ffb07400');
+      c.fillStyle=glow;c.fillRect(0,0,1600,1000);
+    }
+    for(const {x,y,width,layer,step,antenna,lights} of blocks){
+      c.fillStyle=wall[layer];
+      c.fillRect(x,y,width,1000);c.fillRect(x+9,y-9,width*.4,11);
+      if(antenna){
+        c.fillRect(x+11,y-59,3,56);
+        c.fillStyle=lit?'#ff8c97':wall[layer];c.fillRect(x+10,y-60,6,5);
+      }
+      c.globalAlpha=lit||.30;
+      for(const {a,b,color} of lights){
+        c.fillStyle=lit?color:colors[1];
+        c.fillRect(a,b,step*.47,step*.68);
+      }
+      c.globalAlpha=1;
+    }
+    c.filter='blur(3px)';c.drawImage(c.canvas,0,0);
   });
+  return windowView(T,
+    view(['#8b99b9','#f7c89e','#ffd9ae','#9c869c'],['#c8aca4','#a38791','#766b85'],0),
+    view(['#4f517d','#bc7b96','#fa9874','#744571'],['#8e6687','#5c5279','#423962'],.56),
+    view(['#0e102e','#26226c','#995184','#1a215a'],['#483c82','#26245a','#131339'],1));
 }
 
 export function setup({ THREE: T, scene, camera, rig, perf }) {
@@ -158,10 +177,12 @@ export function setup({ THREE: T, scene, camera, rig, perf }) {
   camera.lookAt(-.024,1.374,.055);
   camera.fov = 33; camera.updateProjectionMatrix();
   scene.background = new T.Color(0x100f25);
-  scene.add(new T.HemisphereLight(0xa4b9ee,0x44334c,.55));
+  const ambient=new T.HemisphereLight(0xa4b9ee,0x44334c,.55);
+  scene.add(ambient);
   place(scene,new T.DirectionalLight(0xffe7cf,1.33),-1,1.4,2);
   const fill = place(scene,new T.DirectionalLight(0x95bcff,.82),1.1,.65,.4);
-  place(scene,new T.DirectionalLight(0xbeb0ff,.64),-.8,1,-1);
+  const sunset=new T.Color(0xffc899),moonlight=new T.Color(0xbeb0ff);
+  const side=place(scene,new T.DirectionalLight(moonlight,.64),-.8,1,-1);
   costume(T,rig,rand);
   const hat = group(rig.nb('head'),0,.051,-.019);
   const headsetLight = unlit(0xd3b1ff);
@@ -258,7 +279,8 @@ export function setup({ THREE: T, scene, camera, rig, perf }) {
   box(scene,dark,-.57,.968,.30,.62,.064,.51);
   const window = group(scene,-.61,1.45,-.77);
   const city = skyline(T,rand);
-  mesh(window,new T.PlaneGeometry(2.05,1.28),new T.MeshBasicMaterial({map:city}),0,0,-.08);
+  mesh(window,new T.PlaneGeometry(2.05,1.28),city,0,0,-.08);
+  const rainfall=rainGlass(T,window,2.05,1.28,0,0,-.008);
   box(window,dark,0,-.403,0,2.08,.056,.13);
   for(const x of [-.644,.02,.52]) box(window,black,x,0,0,.043,1.31,.055);
   box(window,lilac,0,-.371,0,2.07,.004,.11);
@@ -349,8 +371,16 @@ export function setup({ THREE: T, scene, camera, rig, perf }) {
   const purple = place(scene,new T.PointLight(0xa56aff,.47,.53),.265,1.522,-.228);
   const accent = glow(scene,.26,1.664,-.365,0xb65ffd,.51);
   const hidden = [rig.pen,rig.mug,rig.phone,rig.cup2,rig.keyboard,rig.card,rig.phoneShadow];
-  let level=0, stopAt=null;
+  let level=0, stopAt=null, night=0;
   return {
+    weather({dark,rain},t) {
+      city.uniforms.dark.value=dark;
+      rainfall(rain,t);
+      night=T.MathUtils.smoothstep(dark,.1,.9);
+      ambient.intensity=.92-.37*dark;
+      side.color.copy(sunset).lerp(moonlight,dark);
+      side.intensity=1.55-.91*dark;
+    },
     reject(on) {
       if(on) stopAt??=perf.time;
       else stopAt=null;
@@ -368,10 +398,10 @@ export function setup({ THREE: T, scene, camera, rig, perf }) {
       for (const prop of hidden) if (prop) prop.visible=false;
       const pulse=.5+.5*Math.sin(t*1.41);
       headsetLight.color.setHSL(.704+.09*pulse,.78,.68+.2*level);
-      purple.intensity=.12+.18*pulse+.16*level;
+      purple.intensity=(.12+.18*pulse+.16*level)*(.3+.7*night);
       fill.intensity=.41+.15*pulse;
-      accent.material.opacity=.36+.53*pulse;
-      bulbs.forEach((bulb,i)=>{bulb.material.opacity=.72+.25*Math.sin(t*1.6+i*1.42);});
+      accent.material.opacity=(.36+.53*pulse)*(.24+.76*night);
+      bulbs.forEach((bulb,i)=>{bulb.material.opacity=(.72+.25*Math.sin(t*1.6+i*1.42))*(.18+.82*night);});
     }
   };
 }

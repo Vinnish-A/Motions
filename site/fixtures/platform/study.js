@@ -1,6 +1,7 @@
 // 靠窗的阅览室。窗格投在书柜背板上，玻璃外的树梢比室内亮一档。
 import {Ink} from '../../stage/ink.js';
 import {makeRng} from '../../stage/rig.js';
+import {rainGlass,windowView} from './weather.js';
 
 export async function setup({THREE:T,scene,camera,rig,perf,cfg,renderer}) {
   const r=makeRng(53);
@@ -56,33 +57,57 @@ export async function setup({THREE:T,scene,camera,rig,perf,cfg,renderer}) {
       }
     }
   }
-  const sky=texture(1024,1024,(c,w,h)=>{
-    const g=c.createLinearGradient(0,0,0,h);g.addColorStop(0,'#a1e3ef');g.addColorStop(.65,'#f9ffde');g.addColorStop(1,'#96b781');c.fillStyle=g;c.fillRect(0,0,w,h);
-    // 近处几根枝条压在远处亮树冠上。
-    for(let i=0;i<55;i++){
-      const x=r()*w,y=r.range(380,1030),color=r.pick(['#367755','#548752','#658f38','#afd367','#f2fbb2']);
-      c.fillStyle=color+'83';
-      for(let j=0;j<220;j++){c.beginPath();c.arc(x+r.range(-120,120),y+r.range(-85,120),r.range(3,14),0,7);c.fill();}
-    }
-  });
-  const tree=sky.image.getContext('2d');
-  function branch(x,y,len,angle,w){
-    const a=x+len*Math.cos(angle), b=y+len*Math.sin(angle);
-    tree.lineCap='round';tree.lineWidth=w;
-    tree.strokeStyle=w>5?'#465338':'#788653';
-    tree.beginPath();tree.moveTo(x,y);tree.lineTo(a,b);tree.stroke();
-    if(w<5){
-      for(let i=0;i<18;i++){
-        const t=r(),u=r.range(-1.4,1.4);
-        tree.fillStyle=r.pick(['#548332','#98bc44','#376137','#c6db54','#e2e990']);
-        tree.beginPath();tree.ellipse(x*(1-t)+a*t+30*u,y*(1-t)+b*t+r.range(-15,15),r.range(7,24),r.range(3,8),angle+u,0,7);tree.fill();
+  // 同一棵树在三个时段形状不变。教学楼在树后，灯光透过叶隙。
+  function view({sky,wall,window,leaves,trunk,lights}){
+    const rand=makeRng(53);
+    return texture(768,768,c=>{
+      c.scale(.75,.75);
+      const g=c.createLinearGradient(0,0,0,1024);
+      g.addColorStop(0,sky[0]);g.addColorStop(.68,sky[1]);g.addColorStop(1,sky[2]);
+      c.fillStyle=g;c.fillRect(0,0,1024,1024);
+      for(let i=0;i<6;i++){
+        const x=i*178-40,y=rand.range(405,577);
+        c.fillStyle=wall;c.fillRect(x,y,167,600);
+        for(let j=0;j<9;j++)for(let k=0;k<6;k++){
+          c.fillStyle=rand.chance(lights)?'#ffe1a6':window;
+          c.fillRect(x+8+k*26,y+17+j*41,16,19);
+        }
       }
-    }
-    if(w>1){branch(a,b,len*.74,angle+.41,w*.6);branch(a,b,len*.68,angle-.47,w*.62);}
+      for(let i=0;i<55;i++){
+        const x=rand()*1024,y=rand.range(382,1030);
+        c.fillStyle=rand.pick(leaves)+'8a';
+        for(let j=0;j<86;j++){
+          c.beginPath();c.arc(x+rand.range(-120,120),y+rand.range(-85,120),rand.range(4,17),0,7);c.fill();
+        }
+      }
+      c.filter='blur(3px)';c.drawImage(c.canvas,0,0,1024,1024);c.filter='none';
+      c.lineCap='round';
+      function branch(x,y,len,angle,w){
+        const a=x+len*Math.cos(angle), b=y+len*Math.sin(angle);
+        c.lineWidth=w;c.strokeStyle=trunk;
+        c.beginPath();c.moveTo(x,y);c.lineTo(a,b);c.stroke();
+        if(w<5){
+          for(let i=0;i<18;i++){
+            const t=rand(),u=rand.range(-1.4,1.4);
+            c.fillStyle=rand.pick(leaves);
+            c.beginPath();c.ellipse(x*(1-t)+a*t+30*u,y*(1-t)+b*t+rand.range(-15,15),rand.range(7,24),rand.range(3,8),angle+u,0,7);c.fill();
+          }
+        }
+        if(w>1){branch(a,b,len*.74,angle+.41,w*.6);branch(a,b,len*.68,angle-.47,w*.62);}
+      }
+      branch(811,1090,408,-2.15,28);
+      branch(0,20,236,.2,19);
+    });
   }
-  branch(811,1090,408,-2.15,28);
-  branch(0,20,236,.2,19);
-  object(new T.PlaneGeometry(2,1.75),new T.MeshBasicMaterial({map:sky}),1.05,1.55,-1.14);
+  const trees=windowView(T,
+    view({sky:['#a899ac','#ffd4a2','#c5b180'],wall:'#be9e85',window:'#95857a',lights:.04,
+      leaves:['#586438','#92943c','#847547','#c0bb65','#d0bc72'],trunk:'#4b4339'}),
+    view({sky:['#3c416d','#e69c95','#70527b'],wall:'#665a73',window:'#50415e',lights:.23,
+      leaves:['#363858','#59466b','#42384c','#686386','#797693'],trunk:'#272539'}),
+    view({sky:['#09122d','#364778','#2d4362'],wall:'#111e37',window:'#142947',lights:.5,
+      leaves:['#08162d','#11233a','#091724','#172f47','#253f60'],trunk:'#080f1e'}));
+  object(new T.PlaneGeometry(2,1.75),trees,1.05,1.55,-1.14);
+  const droplets=rainGlass(T,scene,1.38,1.34,.885,1.663,-1.081);
   for(const x of [.18,.88,1.58]) {
     block(cream,.042,1.54,.115,x,1.65,-1.02);
     block(spruce,.015,1.54,.025,x-.023,1.65,-1.067);
@@ -230,7 +255,9 @@ export async function setup({THREE:T,scene,camera,rig,perf,cfg,renderer}) {
     o.castShadow=o.isSkinnedMesh||o.position.z>-.81||o.material===leaf;
   });
   const fill=new T.DirectionalLight(0xfff4de,.43);fill.position.set(.8,2,1);
-  scene.add(new T.HemisphereLight(0xd3eaef,0xb5a992,.89),sun,fill);
+  const ambient=new T.HemisphereLight(0xd3eaef,0xb5a992,.89);
+  const cool=new T.Color(0x7eabeb),lamp=new T.Color(0xffd39e),blue=new T.Color(0xa1ace1);
+  scene.add(ambient,sun,fill);
   camera.position.set(-.22,1.69,1.62);camera.lookAt(0,1.275,.14);
 
   const ink=new Ink(scene,perf.writer,rig,71);ink.prefill();
@@ -241,6 +268,19 @@ export async function setup({THREE:T,scene,camera,rig,perf,cfg,renderer}) {
   let looking=false;
   const reader=new T.Vector3(.36,1.53,.82);
   return {
+    weather({dark,rain},t){
+      const daylight=(1-dark)**2;
+      trees.uniforms.dark.value=dark;
+      sun.color.setHex(0xffd6a3).lerp(cool,dark);
+      sun.intensity=.23+1.21*daylight;
+      fill.color.setHex(0xfff4de).lerp(lamp,dark);
+      fill.intensity=.43+.4*dark;
+      ambient.color.setHex(0xd3eaef).lerp(blue,dark);
+      ambient.intensity=.49+.4*daylight;
+      clear.color.setHex(0xffeed1).lerp(blue,dark);
+      clear.opacity=.1-.07*dark;
+      droplets(rain,t);
+    },
     reject(on){
       if(looking===on)return;
       looking=on;
