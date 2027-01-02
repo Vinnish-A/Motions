@@ -20,13 +20,16 @@ export default {
     c.perf.writePause = true;
     c.perf.penInHand = false;
     c.P.penHeld = 0;
+    c.offset = c.rig.bodyOff;
+    c.rig.bodyOff = new V3();
+    c.spread = c.rig.morphX.Fcl_EYE_Spread || 0;
+    c.wide = c.rig.morphX.Fcl_EYE_Surprised || 0;
   },
   run(c) {
     const { P, rig, cfg, t } = c;
     straightenChair(c,c.w(SLAM,SEATED));
     const stage = typeof WW !== 'undefined' ? WW.stage : null;
     const camera = stage?.camera || window.reviewCamera;
-    const canvas = (stage?.renderer || window.reviewRenderer)?.domElement;
 
     c.perf.writeActive = false;
     c.perf.writePause = true;
@@ -38,12 +41,16 @@ export default {
     const brace = c.w(.04,1.16);
     const k = brace * (1 - c.w(LEAVE, SEATED, ease.io));
     const land = c.env4(5.66,6.00,6.03,6.54);
-    P.hip.set(.014*land, .079*k-.017*land, .067*k);
+    // 骨盆和双掌在同一个世界坐标系里进退。镜头、桌面和房间始终不动。
+    const travel = rig.bodyOff.z = .825*k;
+    P.hip.set(.014*land, .047*k-.017*land, .048*k);
     P.lean.set(.15+.39*k+.089*land, -.032*land, .041*land);
-    P.head.set(-.41*k+.045*c.env4(5.95,6.19,6.21,6.64), 0, 0);
+    P.head.set(-.475*k+.045*c.env4(5.95,6.19,6.21,6.64), 0, 0);
     P.gaze.copy(camera ? camera.position : c.look('camera'));
     P.hl.body = 0.024;
     P.eyesWide = t < SEATED;
+    rig.setMorph('Fcl_EYE_Spread', c.spread+.41*k);
+    rig.setMorph('Fcl_EYE_Surprised', c.wide+.34*k);
     // 只有嘴在笑，眼睛不动。
     rig.setMorph('Fcl_MTH_Fun', 0.8 * c.w(SEATED - 0.4, SEATED + 0.8) * (1 - c.w(9.7, 10.4)));
     rig.hairFront = 0.34 * k;
@@ -58,7 +65,8 @@ export default {
       handFlat(h,rest.lerp(new V3(.116*s,1.363,.445),arm),side,0);
       h.straight=true;
       h.pos.x+=s*.043*Math.sin(arm*Math.PI);
-      h.pos.z-=.046*Math.sin(arm*Math.PI);
+      h.pos.z+=travel-.052*k-.046*Math.sin(arm*Math.PI);
+      h.pos.y+=.062*k;
       h.d1.set(.08*s*arm,st-.05*ct,ct+.05*st).normalize();
       h.d2.set(0,-ct,st);
       h.pole.set(.46*s,-.70,-.54);
@@ -71,13 +79,6 @@ export default {
       rig.resetPhysics();
       rig.vrm.scene.visible = true;
     });
-    if (camera && canvas) {
-      const scale = 1 + 2.1 * k;
-      const face = c.head(0, 0.025, 0.08).project(camera);
-      const offset = -face.y * 0.5 * k;
-      if (t >= SLAM) canvas.style.transform = 'scale(' + scale + ') translateY(' + offset * -100 + '%)';
-      if (t >= SLAM) canvas.style.filter = k > 0 ? 'contrast(' + (1 + 0.27 * k) + ') brightness(' + (1 + 0.14 * k) + ')' : '';
-    }
     c.emit(SLAM, 'glass_slam');
     c.emit(LEAVE, 'glass_release');
 
@@ -90,14 +91,14 @@ export default {
     }
   },
   end(c) {
+    c.rig.bodyOff = c.offset;
+    c.rig.setMorph('Fcl_EYE_Spread', c.spread);
+    c.rig.setMorph('Fcl_EYE_Surprised', c.wide);
     c.rig.releaseEmptyChair?.();
     c.rig.vrm.scene.visible = true;
     c.rig.hairFront = 0;
     c.rig.setMorph('Fcl_MTH_Fun', 0);
     c.P.eyesWide = false;
-    const stage = typeof WW !== 'undefined' ? WW.stage : null;
-    const canvas = (stage?.renderer || window.reviewRenderer)?.domElement;
-    if (canvas) canvas.style.transform = canvas.style.filter = '';
     if (!c.completed) c.perf.emit('glass_release');
   },
 };

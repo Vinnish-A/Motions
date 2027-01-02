@@ -183,12 +183,39 @@ export async function setup({THREE:T,scene,camera,rig,perf,cfg,renderer}) {
     m.uniforms.litFactor.value.setRGB(.95,.99,.94);
     m.uniforms.shadeColorFactor.value.setRGB(.41,.60,.52);
   }});
-  const head=rig.nb('head'),frame=mat(0x50271b,{roughness:.28});
-  for (const sign of [-1,1]){
-    object(new T.TorusGeometry(.031,.0018,10,48),frame,sign*.034,.067,.091,head).scale.y=.84;
-    rod(frame,.002,[[sign*.065,.069,.091],[sign*.096,.06,.044],[sign*.096,.057,-.005]],head);
+  // 眼镜固定在标准头骨上，尺寸按头部局部空间的眼窝、眉骨和鼻背取样。
+  // 镜圈中央离鼻背最近，外缘向后包到铰链，避免低头时上沿埋进眉骨。
+  const glasses=new T.Group();
+  glasses.name='study-glasses';
+  rig.nb('head').add(glasses);
+  const acetate=mat(0x48261e,{roughness:.26,metalness:.16});
+  const metal=mat(0xbb8347,{roughness:.22,metalness:.54});
+  const glass=mat(0xd8f5fa,{roughness:.18,transparent:true,opacity:.064,depthWrite:false,side:T.DoubleSide});
+  const pad=mat(0xb08b67,{transparent:true,opacity:.56,depthWrite:false});
+  for(const sign of [-1,1]){
+    const loop=[];
+    for(let i=0;i<64;i++){
+      const t=2*Math.PI*i/64;
+      const x=.041+.031*Math.cos(t),y=.0605+.0295*Math.sin(t);
+      loop.push(new T.Vector3(sign*x,y,.1015-2.7*x*x));
+    }
+    const curve=new T.CatmullRomCurve3(loop,true);
+    object(new T.TubeGeometry(curve,80,.00185,10,true),acetate,0,0,0,glasses);
+    const lens=new T.BufferGeometry().setFromPoints([new T.Vector3(.041*sign,.0605,.099),...loop]);
+    const faces=[];
+    for(let j=0;j<64;j++)faces.push(0,j+1,(j+1)%64+1);
+    lens.setIndex(faces);
+    lens.computeVertexNormals();
+    object(lens,glass,0,0,0,glasses);
+    // 琥珀色桩头、铰链销和弯到耳后的镜腿。
+    rod(acetate,.00225,[[.071*sign,.065,.088],[.077*sign,.065,.086],[.082*sign,.065,.081]],glasses);
+    block(metal,.0042,.0049,.006,.082*sign,.065,.08,glasses);
+    ball(brass,.00115,.00115,.0011,.076*sign,.065,.088,glasses);
+    rod(acetate,.0019,[[.082*sign,.065,.08],[.09*sign,.068,.051],[.095*sign,.079,.005],[.095*sign,.0825,-.009],[.091*sign,.0803,-.021]],glasses);
+    rod(metal,.00085,[[.01*sign,.056,.101],[.012*sign,.054,.1],[.009*sign,.051,.096]],glasses);
+    ball(pad,.0027,.0061,.002,.009*sign,.049,.095,glasses).rotation.z=sign*.26;
   }
-  rod(frame,.002,[[-.004,.069,.091],[0,.071,.093],[.004,.069,.091]],head);
+  rod(metal,.00145,[[-.01,.062,.1012],[0,.066,.104],[.01,.062,.1012]],glasses);
   const sun=new T.DirectionalLight(0xffe6b3,1.58);sun.position.set(2.26,3.15,-.93);
   sun.target.position.set(0,1.15,.16);
   scene.add(sun.target);
